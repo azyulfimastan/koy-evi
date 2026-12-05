@@ -1603,6 +1603,33 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const sx = g > 0 ? Math.round(x / g) * g : x, sy = g > 0 ? Math.round(y / g) * g : y;
     setFull((f) => ({ ...f, floors: f.floors.map((fl, i) => (i === floor ? { ...fl, items: fl.items.map((q) => (q.id === id ? { ...q, x: sx, y: sy } : q)) } : fl)) }));
   };
+  const [hm, setHm] = useState(false);
+  const hbase = useRef<FullData | null>(null);
+  function houseXf(b: FullData, dx: number, dy: number, deg: number): FullData {
+    const f = cloneF(b);
+    const pts = f.floors.flatMap((fl) => fl.walls.flatMap((w) => [w.a, w.b]));
+    if (!pts.length) return f;
+    const cx = (Math.min(...pts.map((q) => q.x)) + Math.max(...pts.map((q) => q.x))) / 2;
+    const cy = (Math.min(...pts.map((q) => q.y)) + Math.max(...pts.map((q) => q.y))) / 2;
+    const an = (deg * Math.PI) / 180, cs = Math.cos(an), sn = Math.sin(an);
+    const T = (q: { x: number; y: number }) => ({ x: cx + dx + cs * (q.x - cx) - sn * (q.y - cy), y: cy + dy + sn * (q.x - cx) + cs * (q.y - cy) });
+    const R = (r: number) => (((r + deg) % 360) + 360) % 360;
+    for (const fl of f.floors) {
+      for (const w of fl.walls) { w.a = T(w.a); w.b = T(w.b); }
+      for (const r of fl.rooms) r.seed = T(r.seed);
+      for (const st of fl.stairs) { const q = T(st); st.x = q.x; st.y = q.y; st.rot = R(st.rot); }
+      for (const it of fl.items) { const q = T(it); it.x = q.x; it.y = q.y; it.rot = R(it.rot); }
+      for (const c of fl.cols ?? []) { const q = T(c); c.x = q.x; c.y = q.y; }
+    }
+    return f;
+  }
+  const nudgeHouse = (dx: number, dy: number, deg = 0) => { const f = fullRef.current; commit(f); setFull(houseXf(f, dx, dy, deg)); };
+  const onHouseDrag = (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => {
+    if (phase === "start") { hbase.current = cloneF(fullRef.current); commit(fullRef.current); return; }
+    if (phase !== "move" || !hbase.current) return;
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    setFull(kind === "move" ? houseXf(hbase.current, r1(dx), r1(dy), 0) : houseXf(hbase.current, 0, 0, r1(dx * 0.5)));
+  };
   const edit3d = (fn: (f: FullData) => FullData) => {
     const f = fullRef.current;
     commit(f);
@@ -1878,7 +1905,20 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       <div className={"stage" + (fs ? " fs fs-" + fs : "")} onPointerDownCapture={stageDownCap} onPointerMoveCapture={stageMoveCap} onPointerUpCapture={stageUpCap}>
         {is3d && !fs && !walk && <button className="fsbtn m3" onClick={() => setFs("main3d")} aria-label="3D görünümü tam ekran yap">⤢ Büyüt</button>}
         {fs && <button className="fsback" onClick={() => setFs(null)} aria-label="Tam ekrandan çık">⤡ Geri dön</button>}
-        {is3d && <View3D full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} />}
+        {is3d && <View3D full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {is3d && hm && !walk && (
+          <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
+            <span className="hmt">🏠 Evin yerini değiştir:</span>
+            <button onClick={() => nudgeHouse(-1, 0)} aria-label="Sola">◀</button>
+            <button onClick={() => nudgeHouse(0, -1)} aria-label="Yukarı (kuzey)">▲</button>
+            <button onClick={() => nudgeHouse(0, 1)} aria-label="Aşağı (güney)">▼</button>
+            <button onClick={() => nudgeHouse(1, 0)} aria-label="Sağa">▶</button>
+            <button onClick={() => nudgeHouse(0, 0, -5)} aria-label="Sola döndür">⟲</button>
+            <button onClick={() => nudgeHouse(0, 0, 5)} aria-label="Sağa döndür">⟳</button>
+            <button onClick={() => setHm(false)}>✕ Kapat</button>
+            <span className="hmt2">Evi tutup sürükle = taşı · Shift veya sağ tuş = döndür · Geri al çalışır</span>
+          </div>
+        )}
         {!is3d && live3 && (
           <div className="live3" aria-label="Canlı 3D önizleme">
             <View3D full={dfull} fi={fi} v3={liveV3} name={name} walk={null} pan={false} sel={null} onPick={noop} onExit={noop} onItemMove={onItemMove} />

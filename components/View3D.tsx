@@ -40,7 +40,7 @@ type Api = {
 
 export type View3DCmd = { preset: Preset; n: number };
 
-export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, secPos = 0, secFlip = false, cmd }: { full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd }) {
+export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd }) {
   const host = useRef<HTMLDivElement>(null);
   const compass = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -734,6 +734,8 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
             <button onClick={() => go("front")}>Ön</button>
             <button onClick={() => go("side")}>Yan</button>
             <button onClick={() => go("top")}>Üst</button>
+            {onFly && <button className="flybtn" onClick={onFly}>🕊<span className="lg"> Serbest uçuş</span><span className="sm"> Uç</span></button>}
+            {onHouseMenu && <button className={"hmbtn" + (hmOn ? " on" : "")} onClick={onHouseMenu}>🏠<span className="lg"> Evin yerini değiştir</span><span className="sm"> Taşı</span></button>}
             <button onClick={snapshot}>📷<span className="lg"> Resim indir</span></button>
             <button className="ph" onClick={openPhoto}>📸<span className="lg"> Gerçekçi fotoğraf</span><span className="sm"> Foto</span></button>
           </>

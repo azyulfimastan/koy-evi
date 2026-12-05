@@ -506,3 +506,12 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
   .wzprev .hmove .hmt, .wzprev .hmove .hmt2 { display: none; }
   .wzprev .hmove button { padding: 4px 8px; min-width: 34px; min-height: 32px; flex: none; }
 }
+
+.stage { position: relative; }
+.hmed { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px; background: rgba(243,239,226,.96); border: 1px solid #e3dcc6; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.hmed button { padding: 6px 11px; border-radius: 9px; font-size: 15px; line-height: 1; min-width: 38px; min-height: 36px; }
+.hmed .hmt { font-size: 13px; font-weight: 700; color: #3f6b2a; }
+.hmed .hmt2 { font-size: 12px; color: var(--muted); flex-basis: 100%; }
+.v3bar .flybtn, .v3bar .hmbtn.on { background: #3f6b2a; color: #fff; }
+.v3bar .sm { display: none; }
+@media (max-width: 700px) { .v3bar .sm { display: inline; } .hmed .hmt, .hmed .hmt2 { display: none; } }
