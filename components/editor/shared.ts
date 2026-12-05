@@ -1,6 +1,6 @@
 import type { FullData, Pt } from "@/lib/types";
 
-export type View = { s: number; ox: number; oy: number };
+export type View = { s: number; ox: number; oy: number; r?: number }; // r: görünüm dönüşü (radyan, tuvalin merkezi etrafında)
 export type Saved = "saved" | "saving" | "error";
 export type Tool = "select" | "plot" | "wall" | "door" | "window" | "room" | "furn" | "env" | "stair" | "xstair" | "trim" | "roof" | "build" | "balcony";
 export type Sel =

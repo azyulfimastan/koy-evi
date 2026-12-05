@@ -49,32 +49,42 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
   g.fillStyle = "#f6f3ea";
   g.fillRect(0, 0, W, H);
   const { s, ox, oy } = view;
+  const rot = view.r ?? 0;
   const S = (p: Pt) => ({ x: p.x * s + ox, y: p.y * s + oy });
+  // görünüm dönüşü: çizim tuvalin merkezi etrafında döner; pusula ve ölçek çubuğu sabit kalır
+  g.save();
+  if (rot) {
+    g.translate(W / 2, H / 2);
+    g.rotate(rot);
+    g.translate(-W / 2, -H / 2);
+  }
+  const D = rot ? Math.hypot(W, H) : 0;
+  const gx0 = rot ? (W - D) / 2 : 0, gx1 = rot ? (W + D) / 2 : W, gy0 = rot ? (H - D) / 2 : 0, gy1 = rot ? (H + D) / 2 : H;
 
   // ızgara
   const steps = [0.1, 0.5, 1, 5, 10, 50, 100, 500];
   const minor = steps.find((m) => m * s >= 12) ?? 500;
   const major = minor * 10;
-  const x0 = Math.floor((0 - ox) / s / minor) * minor;
-  const x1 = Math.ceil((W - ox) / s / minor) * minor;
-  const y0 = Math.floor((0 - oy) / s / minor) * minor;
-  const y1 = Math.ceil((H - oy) / s / minor) * minor;
+  const x0 = Math.floor((gx0 - ox) / s / minor) * minor;
+  const x1 = Math.ceil((gx1 - ox) / s / minor) * minor;
+  const y0 = Math.floor((gy0 - oy) / s / minor) * minor;
+  const y1 = Math.ceil((gy1 - oy) / s / minor) * minor;
   const isMajor = (v: number) => Math.abs(Math.round(v / major) * major - v) < minor / 100;
   g.lineWidth = 1;
   for (let x = x0; x <= x1 + 1e-9; x += minor) {
     const px = Math.round(x * s + ox) + 0.5;
     g.strokeStyle = isMajor(x) ? "#cfc8b4" : "#e6e1d2";
     g.beginPath();
-    g.moveTo(px, 0);
-    g.lineTo(px, H);
+    g.moveTo(px, gy0);
+    g.lineTo(px, gy1);
     g.stroke();
   }
   for (let y = y0; y <= y1 + 1e-9; y += minor) {
     const py = Math.round(y * s + oy) + 0.5;
     g.strokeStyle = isMajor(y) ? "#cfc8b4" : "#e6e1d2";
     g.beginPath();
-    g.moveTo(0, py);
-    g.lineTo(W, py);
+    g.moveTo(gx0, py);
+    g.lineTo(gx1, py);
     g.stroke();
   }
 
@@ -555,6 +565,7 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
     }
   }
 
+  g.restore();
   // pusula (kuzey oku)
   {
     const cx = W - 36;
@@ -568,7 +579,7 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
     g.arc(0, 0, 24, 0, Math.PI * 2);
     g.fill();
     g.stroke();
-    g.rotate((env.sun.north * Math.PI) / 180);
+    g.rotate((env.sun.north * Math.PI) / 180 + rot);
     g.fillStyle = "#b3392b";
     g.beginPath();
     g.moveTo(0, -19);

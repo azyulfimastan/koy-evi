@@ -343,11 +343,35 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const s = Math.min((W - pad) / w, (H - pad - extra) / h);
     setView({ s, ox: W / 2 - ((b.minX + b.maxX) / 2) * s, oy: (H - extra) / 2 - ((b.minY + b.maxY) / 2) * s });
   }
-  const toWorld = (sx: number, sy: number): Pt => ({
-    x: (sx - viewRef.current.ox) / viewRef.current.s,
-    y: (sy - viewRef.current.oy) / viewRef.current.s,
-  });
-  const toScreen = (p: Pt) => ({ x: p.x * viewRef.current.s + viewRef.current.ox, y: p.y * viewRef.current.s + viewRef.current.oy });
+  /** ekran noktası → dönmemiş tuval noktası (görünüm dönüşünü geri al) */
+  const unrot = (sx: number, sy: number) => {
+    const r = viewRef.current.r ?? 0;
+    const el = wrap.current;
+    if (!r || !el) return { x: sx, y: sy };
+    const cx = el.clientWidth / 2, cy = el.clientHeight / 2;
+    const dx = sx - cx, dy = sy - cy, c = Math.cos(r), sn = Math.sin(r);
+    return { x: cx + dx * c + dy * sn, y: cy - dx * sn + dy * c };
+  };
+  const toWorld = (sx: number, sy: number): Pt => {
+    const q = unrot(sx, sy);
+    return { x: (q.x - viewRef.current.ox) / viewRef.current.s, y: (q.y - viewRef.current.oy) / viewRef.current.s };
+  };
+  const toScreen = (p: Pt) => {
+    const v = viewRef.current;
+    const x = p.x * v.s + v.ox, y = p.y * v.s + v.oy;
+    const r = v.r ?? 0;
+    const el = wrap.current;
+    if (!r || !el) return { x, y };
+    const cx = el.clientWidth / 2, cy = el.clientHeight / 2;
+    const dx = x - cx, dy = y - cy, c = Math.cos(r), sn = Math.sin(r);
+    return { x: cx + dx * c - dy * sn, y: cy + dx * sn + dy * c };
+  };
+  /** dünya noktası wp, ekranda m'de kalsın diye ox/oy hesapla (zoom için) */
+  const anchorView = (wp: Pt, m: { x: number; y: number }, ns: number): View => {
+    const v = viewRef.current;
+    const q = unrot(m.x, m.y);
+    return { ...v, s: ns, ox: q.x - wp.x * ns, oy: q.y - wp.y * ns };
+  };
 
   // ---------- yardımcılar ----------
   const sn = (p: Pt): Pt => ({ x: round3(snapTo(p.x, dataRef.current.snap)), y: round3(snapTo(p.y, dataRef.current.snap)) });
@@ -776,7 +800,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     | { kind: "bmove"; id: string; start: Pt; pos0: number; before: FullData; moved: boolean }
     | { kind: "smove"; id: string; start: Pt; x0: number; y0: number; before: FullData; moved: boolean }
     | { kind: "marq"; sx: number; sy: number; moved: boolean; click?: () => void }
-    | { kind: "pinch"; d: number; s: number; cx: number; cy: number };
+    | { kind: "pinch"; d: number; s: number; cx: number; cy: number }
+    | { kind: "rot"; sx: number; r0: number };
   const drag = useRef<Drag>(null);
 
   const local = (e: { clientX: number; clientY: number }) => {
@@ -826,8 +851,13 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const d = dataRef.current;
     const w = toWorld(p.x, p.y);
     const t = toolRef.current;
+    // pusulaya dokun: görünümü kuzeye (yukarı) çevir
+    if ((viewRef.current.r ?? 0) !== 0 && wrap.current && Math.hypot(p.x - (wrap.current.clientWidth - 36), p.y - (wrap.current.clientHeight - 40)) < 28) {
+      setView({ ...viewRef.current, r: 0 });
+      return;
+    }
     const pan = (click?: () => void): Drag => ({ kind: "pan", sx: p.x, sy: p.y, ox: viewRef.current.ox, oy: viewRef.current.oy, moved: false, click });
-    if (e.button === 1) { e.preventDefault(); drag.current = pan(); return; }
+    if (e.button === 1) { e.preventDefault(); drag.current = { kind: "rot", sx: p.x, r0: viewRef.current.r ?? 0 }; return; } // orta tuş basılı: 2D görünümü döndür
     if (cornerEdit) setCornerEdit(null); // orta tuş: sadece gezin, kenar/köşe tutma
 
     if (t === "plot") {
@@ -1166,21 +1196,24 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       const [a, b] = [...ptrs.current.values()];
       const nd = Math.hypot(a.x - b.x, a.y - b.y);
       const ns = Math.min(2000, Math.max(2, d.s * (nd / d.d)));
-      const v = viewRef.current;
-      const wx = (d.cx - v.ox) / v.s;
-      const wy = (d.cy - v.oy) / v.s;
+      const wp = toWorld(d.cx, d.cy);
       const ncx = (a.x + b.x) / 2;
       const ncy = (a.y + b.y) / 2;
-      setView({ s: ns, ox: ncx - wx * ns, oy: ncy - wy * ns });
+      setView(anchorView(wp, { x: ncx, y: ncy }, ns));
       d.cx = ncx;
       d.cy = ncy;
       d.d = nd;
       d.s = ns;
+    } else if (d.kind === "rot") {
+      setView({ ...viewRef.current, r: d.r0 + (p.x - d.sx) * 0.008 });
     } else if (d.kind === "pan") {
       const dx = p.x - d.sx;
       const dy = p.y - d.sy;
       if (Math.hypot(dx, dy) > 6) d.moved = true;
-      if (d.moved) setView({ ...viewRef.current, ox: d.ox + dx, oy: d.oy + dy });
+      if (d.moved) {
+        const r = viewRef.current.r ?? 0, c = Math.cos(r), sn = Math.sin(r);
+        setView({ ...viewRef.current, ox: d.ox + dx * c + dy * sn, oy: d.oy - dx * sn + dy * c });
+      }
       else updateHover();
     } else if (d.kind === "marq") {
       if (Math.hypot(p.x - d.sx, p.y - d.sy) > 6) d.moved = true;
@@ -1354,6 +1387,12 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     ptrs.current.delete(e.pointerId);
     drag.current = null;
     if (!d || d.kind === "pinch") return;
+    if (d.kind === "rot") {
+      // dik açılara (0/90/180/270°) yakınsa yapış
+      const r = viewRef.current.r ?? 0, q = Math.PI / 2, k = Math.round(r / q);
+      if (Math.abs(r - k * q) < 0.06) setView({ ...viewRef.current, r: k % 4 === 0 ? 0 : k * q });
+      return;
+    }
     if (d.kind === "pan") {
       if (!d.moved) d.click?.();
       return;
@@ -1401,9 +1440,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       const my = e.clientY - r.top;
       const v = viewRef.current;
       const ns = Math.min(2000, Math.max(2, v.s * Math.exp(-e.deltaY * 0.0015)));
-      const wx = (mx - v.ox) / v.s;
-      const wy = (my - v.oy) / v.s;
-      setView({ s: ns, ox: mx - wx * ns, oy: my - wy * ns });
+      setView(anchorView(toWorld(mx, my), { x: mx, y: my }, ns));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
