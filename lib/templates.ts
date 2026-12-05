@@ -1,5 +1,5 @@
 /* Hazır ev şablonları: yeni ev oluştururken seçilir. Sunucuda normalizeFull ile tamamlanır. */
-import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3 } from "./ourPlot";
+import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, OUR_SURROUND } from "./ourPlot";
 type P = [number, number];
 let n = 0;
 const uid = () => `t${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -199,13 +199,14 @@ function cabin() {
 }
 
 import { EXAMPLES } from "./exampleHouses";
+import { RUPCA } from "./rupcaHouses";
 
 /** Bizim köy arsası: Google Haritalar uydu görüntüsünden ölçekle (20 m çubuğu) çıkarıldı; ölçüler yaklaşık (±1–2 m), kuzey üstte */
 function ourPlot(poly = OUR_PLOT) {
   const { f } = floor("Zemin kat", 2.8);
   return {
     plot: { points: poly.map((q) => ({ ...q })), closed: true }, snap: 0.1, defT: 0.25, roof: { kind: "hip", pitch: 30, overhang: 0.5, ridge: "auto", color: "#a5523a", tex: "tile" },
-    floors: [f], custom: [], fin, env: env([]),
+    floors: [f], custom: [], fin, env: env(poly === OUR_PLOT ? OUR_SURROUND.map((o) => ({ ...o })) : []),
   };
 }
 
@@ -221,5 +222,6 @@ export const TEMPLATES: { key: string; name: string; desc: string; make: () => u
   { key: "ourplot", name: "Bizim köy arsası", desc: "Haritadan çıkarılan gerçek şekil · ~1460\u00a0m²", make: () => ourPlot() },
   { key: "ourplot2", name: "2. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1735 m²", make: () => ourPlot(OUR_PLOT2) },
   { key: "ourplot3", name: "3. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1848\u00a0m²", make: () => ourPlot(OUR_PLOT3) },
+  ...RUPCA,
   ...EXAMPLES,
 ];

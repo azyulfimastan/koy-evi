@@ -1,4 +1,4 @@
-import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, inside, placeInOurPlot } from "./ourPlot";
+import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, OUR_SURROUND, inside, placeInOurPlot } from "./ourPlot";
 import type { FullData, Floor, Wall, Opening, Item, Room } from "./types";
 import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
@@ -21,6 +21,9 @@ export type WSpec = {
   hx?: number;
   hy?: number;
   hrot?: number;
+  /** ev merkezini arsa içinde doğrudan konumla (m); verilirse otomatik yerleşimin yerine geçer */
+  px?: number;
+  py?: number;
   autoSize: boolean;
   houseW: number;
   houseD: number;
@@ -581,6 +584,7 @@ export function generate(s: WSpec): WResult {
     tcx = pl.cx;
     tcy = pl.cy;
   }
+  if (s.px !== undefined && s.py !== undefined) { tcx = s.px; tcy = s.py; }
   tcx += s.hx ?? 0;
   tcy += s.hy ?? 0;
   const ang = ((s.hrot ?? 0) * Math.PI) / 180, cs = Math.cos(ang), sn = Math.sin(ang);
@@ -609,7 +613,7 @@ export function generate(s: WSpec): WResult {
     fin: { extColor: "#efe6d6", extTex: "plain", intColor: "#f4f0e8", intTex: "plain", doorColor: "#7a4a2a", frameColor: "#ffffff", groundColor: "#8fb45f", baseColor: "#a39b8e", baseTex: "stone" },
     env: {
       sun: { month: 6, hour: 15, lat: 52, north: 0, shadows: true },
-      objs: s.ourPlot ? [] : [
+      objs: s.ourPlot ? (s.plot2 || s.plot3 ? [] : OUR_SURROUND.map((o) => ({ id: uid(), ...o }))) : [
         { id: uid(), rot: 0, kind: "road", name: "Yol", x: cx, y: maxY + my + 2.5, w: s.plotW + 12, d: 5, h: 0.05, color: "#5e5e5e" },
         { id: uid(), rot: 0, kind: "tree", name: "Ağaç", x: minX - mx + 1.8, y: minY - my + 1.8, w: 3.5, d: 3.5, h: 6.5, color: "#5b8f3c" },
         { id: uid(), rot: 0, kind: "pine", name: "Çam", x: maxX + mx - 1.8, y: minY - my + 1.8, w: 2.8, d: 2.8, h: 8.5, color: "#2f6a3a" },
