@@ -515,3 +515,6 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .v3bar .flybtn, .v3bar .hmbtn.on { background: #3f6b2a; color: #fff; }
 .v3bar .sm { display: none; }
 @media (max-width: 700px) { .v3bar .sm { display: inline; } .hmed .hmt, .hmed .hmt2 { display: none; } }
+
+.outb { flex-wrap: wrap; gap: 6px; }
+.outb button { flex: 1 1 auto; min-height: 40px; }

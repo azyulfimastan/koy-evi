@@ -1583,6 +1583,39 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...dataRef.current.env.objs, n] } });
     setSel({ k: "env", id: n.id });
   }
+  /** Hobi yeri / garaj: evin yanında, arsa içinde boş en yakın yere tek tuşla koyar */
+  function addOutbuilding(kind: "hobi" | "garaj1" | "garaj2") {
+    const f = fullRef.current;
+    const spec = { hobi: { name: "Hobi yeri", w: 6, d: 8, h: 3.4, color: "#d9c7a8" }, garaj1: { name: "Garaj (1 araçlık)", w: 3.6, d: 6, h: 3, color: "#cfc9bd" }, garaj2: { name: "Garaj (2 araçlık)", w: 6, d: 6, h: 3, color: "#cfc9bd" } }[kind];
+    const poly = f.plot.points;
+    const pts = f.floors.flatMap((fl) => fl.walls.flatMap((w) => [w.a, w.b]));
+    if (!poly.length) { setNote("Önce arsayı çiz."); return; }
+    const hx0 = pts.length ? Math.min(...pts.map((q) => q.x)) - 3 : 0, hx1 = pts.length ? Math.max(...pts.map((q) => q.x)) + 3 : 0;
+    const hy0 = pts.length ? Math.min(...pts.map((q) => q.y)) - 3 : 0, hy1 = pts.length ? Math.max(...pts.map((q) => q.y)) + 3 : 0;
+    const hc = pts.length ? { x: (hx0 + hx1) / 2, y: (hy0 + hy1) / 2 } : { x: poly.reduce((a, q) => a + q.x, 0) / poly.length, y: poly.reduce((a, q) => a + q.y, 0) / poly.length };
+    const edge = (p: { x: number; y: number }) => {
+      let m = Infinity;
+      for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)); m = Math.min(m, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))); }
+      return m;
+    };
+    const inPoly = (p: { x: number; y: number }) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+    const others = f.env.objs.filter((o) => o.kind === "building" || o.kind === "tree" || o.kind === "pine");
+    const xs = poly.map((q) => q.x), ys = poly.map((q) => q.y);
+    let best: { x: number; y: number; s: number } | null = null;
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.5) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) {
+      const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([i, j]) => ({ x: x + (i * spec.w) / 2, y: y + (j * spec.d) / 2 }));
+      if (!cs.every((c) => inPoly(c) && edge(c) >= 1.5)) continue;
+      if (x + spec.w / 2 > hx0 && x - spec.w / 2 < hx1 && y + spec.d / 2 > hy0 && y - spec.d / 2 < hy1) continue; // ev + 3 m pay
+      if (others.some((o) => Math.hypot(o.x - x, o.y - y) < Math.hypot(o.w, o.d) / 2 + Math.hypot(spec.w, spec.d) / 2 + 0.5)) continue;
+      const s = Math.hypot(x - hc.x, y - hc.y) + (kind === "hobi" ? 0.15 * y : 0.15 * x); // hobi: kuzeye, garaj: batıya (yola) yakın tercih
+      if (!best || s < best.s) best = { x, y, s };
+    }
+    const at = best ?? { x: hc.x, y: hc.y + 8, s: 0 };
+    const o: EnvObj = { id: uid(), kind: "building", name: spec.name, x: round3(at.x), y: round3(at.y), rot: 0, w: spec.w, d: spec.d, h: spec.h, color: spec.color };
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...dataRef.current.env.objs, o] } });
+    setSel({ k: "env", id: o.id });
+    setNote(best ? `${spec.name} eklendi; sürükleyerek yerini değiştirebilirsin.` : `${spec.name} eklendi ama arsada boş yer bulamadım; yerini sen ayarla.`);
+  }
   /** Güneş ayarı: geri alma listesine yazılmaz */
   const setSun = (p: Partial<typeof env.sun>) => setFull({ ...fullRef.current, env: { ...fullRef.current.env, sun: { ...fullRef.current.env.sun, ...p } } });
   /** Başka bir kattaki öğeyi de değiştirebilen genel düzenleme (3D'de seçilenler için) */
@@ -2509,6 +2542,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {tool === "env" && !selEnv && (
               <>
                 <h3>Çevre nesneleri</h3>
+                <div className="row outb">
+                  <button onClick={() => addOutbuilding("hobi")}>🛠 Hobi yeri ekle</button>
+                  <button onClick={() => addOutbuilding("garaj1")}>🚗 Garaj · 1 araç</button>
+                  <button onClick={() => addOutbuilding("garaj2")}>🚗🚗 Garaj · 2 araç</button>
+                </div>
                 <div className="catgrid">
                   {ENV_KINDS.map((k) => (
                     <button key={k.kind} className={envPick === k.kind ? "on" : ""} onClick={() => setEnvPick(k.kind)}>
