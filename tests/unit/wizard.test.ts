@@ -71,7 +71,7 @@ import { roofParts } from "../../lib/roof";
 test("çatı duvarlara göre otomatik parçalanır: dikdörtgen 1, L 2, T 2, U 3, özel E-kanat 2", () => {
   const t = (type: any, w: number, d: number) => ({ id: newId(), type, w, d });
   const rooms = [t("salon", 5, 4), t("mutfak", 3.5, 3), t("yatak", 3.5, 3.5), t("yatak", 3, 3), t("cocuk", 3, 3), t("banyo", 2.2, 2.5)];
-  const base = (): WSpec => ({ ...defaultSpec(), autoSize: false, rooms: [rooms] });
+  const base = (): WSpec => ({ ...defaultSpec(), roof: "gable", autoSize: false, rooms: [rooms] });
   assert.equal(roofParts(generate(base()).full).length, 1);
   const exp: Record<string, number> = { L: 2, T: 2, U: 3 };
   for (const k of ["L", "T", "U"] as const) {
