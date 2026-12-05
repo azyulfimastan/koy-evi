@@ -13,6 +13,12 @@ test("şablonlar geçerli ev verisi üretir", () => {
       assert.equal(raw, null);
       continue;
     }
+    if (t.key === "ourplot") { // sadece arsa: ev yok, 5 köşeli kapalı arsa
+      const pl = normalizeFull(raw).plot;
+      assert.equal(pl.points.length, 5);
+      assert.ok(pl.closed);
+      continue;
+    }
     const d = normalizeFull(raw);
     assert.ok(d.floors.length >= 1, t.key + ": kat yok");
     assert.ok(d.floors[0].walls.length >= 4, t.key + ": duvar yok");
@@ -26,7 +32,7 @@ test("şablonlar geçerli ev verisi üretir", () => {
 });
 
 test("şablon odaları kapalı ve alanları makul", () => {
-  for (const t of TEMPLATES.filter((x) => x.key !== "empty")) {
+  for (const t of TEMPLATES.filter((x) => x.key !== "empty" && x.key !== "ourplot")) {
     const r = computeReport(normalizeFull(t.make()));
     const want = normalizeFull(t.make()).floors.reduce((a, f) => a + f.rooms.length, 0);
     assert.equal(r.rooms.length, want, t.key + ": kapanmayan oda var");

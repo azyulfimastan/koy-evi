@@ -118,10 +118,18 @@ export default function Wizard({ onClose, onCreated }: { onClose: () => void; on
           {step === 0 && (
             <section>
               <h3>Arsan ne kadar?</h3>
-              <div className="wzrow">
-                <Num label="Arsa genişliği (m)" v={s.plotW} on={(n) => upd({ plotW: n })} min={6} max={200} step={1} />
-                <Num label="Arsa derinliği (m)" v={s.plotD} on={(n) => upd({ plotD: n })} min={6} max={200} step={1} />
+              <div className="wzchips">
+                <button className={!s.ourPlot ? "on" : ""} onClick={() => upd({ ourPlot: false })}>📐 Ölçüyü kendim gireyim</button>
+                <button className={s.ourPlot ? "on" : ""} onClick={() => upd({ ourPlot: true })}>🗺 Bizim köy arsası (~1466 m²)</button>
               </div>
+              {s.ourPlot ? (
+                <p className="muted small">Haritadan ölçülen 5 köşeli gerçek şekil kullanılır. Ev arsanın içinde en ferah yere otomatik yerleşir.</p>
+              ) : (
+                <div className="wzrow">
+                  <Num label="Arsa genişliği (m)" v={s.plotW} on={(n) => upd({ plotW: n })} min={6} max={200} step={1} />
+                  <Num label="Arsa derinliği (m)" v={s.plotD} on={(n) => upd({ plotD: n })} min={6} max={200} step={1} />
+                </div>
+              )}
               <h3>Kaç katlı?</h3>
               <div className="wzchips">
                 {[1, 2, 3].map((n) => <button key={n} className={s.floors === n ? "on" : ""} onClick={() => setFloors(n)}>{n} kat</button>)}

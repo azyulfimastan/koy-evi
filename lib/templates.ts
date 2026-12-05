@@ -1,4 +1,5 @@
 /* Hazır ev şablonları: yeni ev oluştururken seçilir. Sunucuda normalizeFull ile tamamlanır. */
+import { OUR_PLOT } from "./ourPlot";
 type P = [number, number];
 let n = 0;
 const uid = () => `t${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -203,7 +204,7 @@ import { EXAMPLES } from "./exampleHouses";
 function ourPlot() {
   const { f } = floor("Zemin kat", 2.8);
   return {
-    plot: { points: [{ x: 26.4, y: 0.0 }, { x: 47.4, y: 33.9 }, { x: 15.6, y: 54.1 }, { x: 0.0, y: 35.5 }, { x: 11.0, y: 6.1 }], closed: true }, snap: 0.1, defT: 0.25, roof: { kind: "hip", pitch: 30, overhang: 0.5, ridge: "auto", color: "#a5523a", tex: "tile" },
+    plot: { points: OUR_PLOT.map((q) => ({ ...q })), closed: true }, snap: 0.1, defT: 0.25, roof: { kind: "hip", pitch: 30, overhang: 0.5, ridge: "auto", color: "#a5523a", tex: "tile" },
     floors: [f], custom: [], fin, env: env([]),
   };
 }

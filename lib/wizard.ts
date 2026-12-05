@@ -1,3 +1,4 @@
+import { OUR_PLOT, placeInOurPlot } from "./ourPlot";
 import type { FullData, Floor, Wall, Opening, Item, Room } from "./types";
 import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
@@ -12,6 +13,8 @@ export type WWing = { id: string; to: number; side: Side; align: 0 | 0.5 | 1; w:
 export type WSpec = {
   plotW: number;
   plotD: number;
+  /** true: arsa olarak "Bizim köy arsası" (haritadan ölçülen 5 köşeli şekil) kullanılır */
+  ourPlot?: boolean;
   autoSize: boolean;
   houseW: number;
   houseD: number;
@@ -562,15 +565,22 @@ export function generate(s: WSpec): WResult {
   }
 
   const cx = (minX + maxX) / 2;
+  let plotPts = [{ x: minX - mx, y: minY - my }, { x: maxX + mx, y: minY - my }, { x: maxX + mx, y: maxY + my }, { x: minX - mx, y: maxY + my }];
+  if (s.ourPlot) {
+    const pl = placeInOurPlot(Wt, Dt);
+    if (!pl.fits) warnings.push("Ev, köy arsasına tam sığmıyor; kenara taşabilir. Evi küçültmeyi veya kat sayısını artırmayı dene.");
+    const dx = (minX + maxX) / 2 - pl.cx, dy = (minY + maxY) / 2 - pl.cy;
+    plotPts = OUR_PLOT.map((q) => ({ x: q.x + dx, y: q.y + dy }));
+  }
   const raw = {
-    plot: { points: [{ x: minX - mx, y: minY - my }, { x: maxX + mx, y: minY - my }, { x: maxX + mx, y: maxY + my }, { x: minX - mx, y: maxY + my }], closed: true },
+    plot: { points: plotPts, closed: true },
     snap: 0.1, defT: 0.25,
     roof: { kind: s.roof, pitch: s.pitch, overhang: 0.5, ridge: "auto", color: "#a5523a", tex: "tile" },
     floors, custom: [], build: { ...defaultBuild(), plinth: Math.max(0, s.plinth) },
     fin: { extColor: "#efe6d6", extTex: "plain", intColor: "#f4f0e8", intTex: "plain", doorColor: "#7a4a2a", frameColor: "#ffffff", groundColor: "#8fb45f", baseColor: "#a39b8e", baseTex: "stone" },
     env: {
       sun: { month: 6, hour: 15, lat: 52, north: 0, shadows: true },
-      objs: [
+      objs: s.ourPlot ? [] : [
         { id: uid(), rot: 0, kind: "road", name: "Yol", x: cx, y: maxY + my + 2.5, w: s.plotW + 12, d: 5, h: 0.05, color: "#5e5e5e" },
         { id: uid(), rot: 0, kind: "tree", name: "Ağaç", x: minX - mx + 1.8, y: minY - my + 1.8, w: 3.5, d: 3.5, h: 6.5, color: "#5b8f3c" },
         { id: uid(), rot: 0, kind: "pine", name: "Çam", x: maxX + mx - 1.8, y: minY - my + 1.8, w: 2.8, d: 2.8, h: 8.5, color: "#2f6a3a" },
