@@ -527,7 +527,7 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
       const cx2 = (a.x + b.x) / 2;
       const cy2 = (a.y + b.y) / 2;
       g.lineWidth = 3;
-      if (kind === "gable") {
+      if (kind === "gable" || kind === "halfhip") {
         g.beginPath();
         if (ri.ridgeAlongX) {
           g.moveTo(a.x, cy2);
@@ -537,7 +537,15 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
           g.lineTo(cx2, b.y);
         }
         g.stroke();
-      } else if (kind === "hip") {
+      } else if (kind === "pyramid") {
+        g.lineWidth = 1.5;
+        for (const [x, y] of [[a.x, a.y], [b.x, a.y], [a.x, b.y], [b.x, b.y]]) {
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(cx2, cy2);
+          g.stroke();
+        }
+      } else if (kind === "hip" || kind === "mansard") {
         const inset = (ri.spanDim / 2) * s;
         g.beginPath();
         if (ri.ridgeAlongX) {

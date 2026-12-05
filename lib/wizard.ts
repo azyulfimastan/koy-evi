@@ -26,7 +26,7 @@ export type WSpec = {
   height: number;
   rooms: WRoom[][]; // her kat için oda listesi
   balconies: WBalcony[];
-  roof: "gable" | "hip" | "shed" | "flat" | "none";
+  roof: "gable" | "hip" | "pyramid" | "halfhip" | "mansard" | "shed" | "flat" | "none";
   pitch: number;
   furnish: boolean;
   plinth: number; // kaide yüksekliği (m)

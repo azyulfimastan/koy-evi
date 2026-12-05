@@ -76,7 +76,7 @@ export type Floor = {
   balconies?: Balcony[];
 };
 export type Roof = {
-  kind: "none" | "gable" | "hip" | "shed" | "flat"; // none = çatı yok (varsayılan)
+  kind: "none" | "gable" | "hip" | "pyramid" | "halfhip" | "mansard" | "shed" | "flat"; // none = çatı yok (varsayılan)
   pitch: number; // derece
   overhang: number; // m
   ridge: "auto" | "x" | "y";

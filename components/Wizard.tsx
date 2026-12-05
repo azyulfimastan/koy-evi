@@ -302,7 +302,7 @@ export default function Wizard({ onClose, onCreated }: { onClose: () => void; on
             <section>
               <h3>Çatı</h3>
               <div className="wzchips">
-                {([["gable", "Beşik"], ["hip", "Kırma"], ["shed", "Tek eğimli"], ["flat", "Düz"], ["none", "Yok"]] as [WSpec["roof"], string][]).map(([k, l]) => <button key={k} className={s.roof === k ? "on" : ""} onClick={() => upd({ roof: k })}>{l}</button>)}
+                {([["gable", "Beşik"], ["hip", "Kırma (4 yön)"], ["pyramid", "Piramit (4 yön, tek tepe)"], ["halfhip", "Yarım kırma"], ["mansard", "Mansard (kırık, 4 yön)"], ["shed", "Tek eğimli"], ["flat", "Düz"], ["none", "Yok"]] as [WSpec["roof"], string][]).map(([k, l]) => <button key={k} className={s.roof === k ? "on" : ""} onClick={() => upd({ roof: k })}>{l}</button>)}
               </div>
               {s.roof !== "flat" && s.roof !== "none" && <Num label="Çatı eğimi (°)" v={s.pitch} on={(n) => upd({ pitch: n })} min={10} max={60} step={1} />}
               <label className="wchk"><input type="checkbox" checked={s.furnish} onChange={(e) => upd({ furnish: e.target.checked })} /> Eşyaları da yerleştir</label>

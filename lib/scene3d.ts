@@ -1241,7 +1241,18 @@ function buildItem(it: Item, base: number, m: Mats, g: THREE.Group) {
 
 /* ---------------- çatı ---------------- */
 function buildRoof(f: FullData, base: number, m: Mats, g: THREE.Group) {
-  for (const ri of roofParts(f)) buildRoofOne(f, ri, base, m, g);
+  for (const ri of roofParts(f)) {
+    if (!ri.rot) { buildRoofOne(f, ri, base, m, g); continue; }
+    // döndürülmüş ev: çatı duvarlara hizalı çerçevede kurulur, sonra dönüş merkezi etrafında evin açısına çevrilir
+    const outer = new THREE.Group();
+    outer.position.set(ri.px!, 0, ri.py!);
+    outer.rotation.y = -ri.rot;
+    const inner = new THREE.Group();
+    inner.position.set(-ri.px!, 0, -ri.py!);
+    outer.add(inner);
+    buildRoofOne(f, ri, base, m, inner);
+    g.add(outer);
+  }
 }
 
 function buildRoofOne(f: FullData, ri: RoofInfo, base: number, m: Mats, g: THREE.Group) {
@@ -1295,6 +1306,48 @@ function buildRoofOne(f: FullData, ri: RoofInfo, base: number, m: Mats, g: THREE
     quad(P(s1, t1, eave), P(s0, t1, eave), P(r0, tc, top), P(r1, tc, top));
     tri(P(s0, t1, eave), P(s0, t0, eave), P(r0, tc, top));
     tri(P(s1, t0, eave), P(s1, t1, eave), P(r1, tc, top));
+  } else if (rf.kind === "pyramid") {
+    const sc = (s0 + s1) / 2;
+    const ap = P(sc, tc, top);
+    tri(P(s0, t0, eave), P(s1, t0, eave), ap);
+    tri(P(s1, t1, eave), P(s0, t1, eave), ap);
+    tri(P(s0, t1, eave), P(s0, t0, eave), ap);
+    tri(P(s1, t0, eave), P(s1, t1, eave), ap);
+  } else if (rf.kind === "halfhip") {
+    // beşik çatı; alın (kaçak) tarafları üstten küçük bir kırma ile kesilir
+    const half = (t1 - t0) / 2;
+    const kk = Math.min(half * 0.5, (s1 - s0) / 4);
+    const fr = 0.55;
+    const hg = eave + (top - eave) * fr;
+    const R0 = P(s0 + kk, tc, top), R1 = P(s1 - kk, tc, top);
+    const ga = (s: number, side: 0 | 1) => P(s, side === 0 ? t0 + fr * half : t1 - fr * half, hg);
+    const hexa = (e0: THREE.Vector3, e1: THREE.Vector3, g1: THREE.Vector3, r1: THREE.Vector3, r0: THREE.Vector3, g0: THREE.Vector3) => { tri(e0, e1, g1); tri(e0, g1, r1); tri(e0, r1, r0); tri(e0, r0, g0); };
+    hexa(P(s0, t0, eave), P(s1, t0, eave), ga(s1, 0), R1, R0, ga(s0, 0));
+    hexa(P(s1, t1, eave), P(s0, t1, eave), ga(s0, 1), R0, R1, ga(s1, 1));
+    tri(ga(s0, 0), ga(s0, 1), R0);
+    tri(ga(s1, 1), ga(s1, 0), R1);
+    for (const [s, sg] of [[sw0, 0], [sw1, 1]] as [number, number][]) {
+      const gw0 = P(s, tw0 + fr * (tc - tw0), hg), gw1 = P(s, tw1 - fr * (tw1 - tc), hg);
+      itri(P(s, tw0, base), P(s, tw1, base), gw1); itri(P(s, tw0, base), gw1, gw0);
+      void sg;
+    }
+  } else if (rf.kind === "mansard") {
+    // iki eğimli 4 yönlü: alt kısım dik (65°), üst kısım yumuşak kırma
+    const span = t1 - t0;
+    const d = span * 0.18;
+    const hb = base + d * Math.tan((65 * Math.PI) / 180);
+    const q0 = s0 + d, q1 = s1 - d, u0 = t0 + d, u1 = t1 - d;
+    quad(P(s0, t0, eave), P(s1, t0, eave), P(q1, u0, hb), P(q0, u0, hb));
+    quad(P(s1, t1, eave), P(s0, t1, eave), P(q0, u1, hb), P(q1, u1, hb));
+    quad(P(s0, t1, eave), P(s0, t0, eave), P(q0, u0, hb), P(q0, u1, hb));
+    quad(P(s1, t0, eave), P(s1, t1, eave), P(q1, u1, hb), P(q1, u0, hb));
+    const uh = (u1 - u0) / 2, utc = (u0 + u1) / 2;
+    let r0 = q0 + uh, r1 = q1 - uh;
+    if (r0 > r1) r0 = r1 = (q0 + q1) / 2;
+    quad(P(q0, u0, hb), P(q1, u0, hb), P(r1, utc, top), P(r0, utc, top));
+    quad(P(q1, u1, hb), P(q0, u1, hb), P(r0, utc, top), P(r1, utc, top));
+    tri(P(q0, u1, hb), P(q0, u0, hb), P(r0, utc, top));
+    tri(P(q1, u0, hb), P(q1, u1, hb), P(r1, utc, top));
   } else {
     const hi = base + tan * (tw1 - tw0 + o);
     quad(P(s0, t0, eave), P(s1, t0, eave), P(s1, t1, hi), P(s0, t1, hi));
@@ -1371,13 +1424,13 @@ function buildRoofOne(f: FullData, ri: RoofInfo, base: number, m: Mats, g: THREE
   const eaveY = eave - 0.06;
   const ins = 0.02;
   const pipes: [number, number, number][] = []; // s, t, dış yön (t ekseninde ±1)
-  if (rf.kind === "gable" || rf.kind === "shed") {
-    const edges = rf.kind === "gable" ? [t0, t1] : [t0];
+  if (rf.kind === "gable" || rf.kind === "halfhip" || rf.kind === "shed") {
+    const edges = rf.kind !== "shed" ? [t0, t1] : [t0];
     for (const te of edges) {
       gut(P(s0, te + (te === t0 ? ins : -ins), eaveY), P(s1, te + (te === t0 ? ins : -ins), eaveY));
       pipes.push([sw0 + 0.18, te, te === t0 ? -1 : 1], [sw1 - 0.18, te, te === t0 ? -1 : 1]);
     }
-  } else if (rf.kind === "hip") {
+  } else if (rf.kind === "hip" || rf.kind === "pyramid" || rf.kind === "mansard") {
     gut(P(s0, t0 + ins, eaveY), P(s1, t0 + ins, eaveY));
     gut(P(s0, t1 - ins, eaveY), P(s1, t1 - ins, eaveY));
     gut(P(s0 + ins, t0, eaveY), P(s0 + ins, t1, eaveY));
@@ -1392,7 +1445,7 @@ function buildRoofOne(f: FullData, ri: RoofInfo, base: number, m: Mats, g: THREE
     ex.push(pipe(a, kink, 0.045), pipe(kink, foot, 0.045));
     ex.push(pipe(foot, P(ps, tw + (dir < 0 ? -0.25 : 0.25), 0.02), 0.045));
   }
-  if (rf.kind === "gable") ex.push(pipe(P(s0 - 0.02, tc, top + THK - 0.01), P(s1 + 0.02, tc, top + THK - 0.01), 0.11, 12));
+  if (rf.kind === "gable" || rf.kind === "halfhip") { const kr = rf.kind === "halfhip" ? Math.min(((t1 - t0) / 2) * 0.5, (s1 - s0) / 4) : 0; ex.push(pipe(P(s0 + kr - 0.02, tc, top + THK - 0.01), P(s1 - kr + 0.02, tc, top + THK - 0.01), 0.11, 12)); }
   if (ex.length) {
     const mg = mergeGeometries(ex.map(ni));
     ex.forEach((q) => q.dispose());
@@ -1405,19 +1458,20 @@ function buildRoofOne(f: FullData, ri: RoofInfo, base: number, m: Mats, g: THREE
   }
   // baca: sobası / şöminesi olan yerde çatıdan çıkar
   const roofY = (s: number, t: number) => {
-    if (rf.kind === "gable") return top - Math.abs(t - tc) * tan;
-    if (rf.kind === "hip") return Math.min(top - Math.abs(t - tc) * tan, base + Math.min(s - sw0, sw1 - s) * tan);
+    if (rf.kind === "gable" || rf.kind === "halfhip") return top - Math.abs(t - tc) * tan;
+    if (rf.kind === "hip" || rf.kind === "pyramid" || rf.kind === "mansard") return Math.min(top - Math.abs(t - tc) * tan, base + Math.min(s - sw0, sw1 - s) * tan);
     return base + tan * (t - tw0 + o);
   };
   const seen: THREE.Vector2[] = [];
   for (const fl of f.floors)
     for (const it of fl.items) {
       if (it.shape !== "stove") continue;
-      const sP = alongX ? it.x : it.y;
-      const tP = alongX ? it.y : it.x;
+      const q = ri.rot ? { x: ri.px! + Math.cos(-ri.rot) * (it.x - ri.px!) - Math.sin(-ri.rot) * (it.y - ri.py!), y: ri.py! + Math.sin(-ri.rot) * (it.x - ri.px!) + Math.cos(-ri.rot) * (it.y - ri.py!) } : { x: it.x, y: it.y };
+      const sP = alongX ? q.x : q.y;
+      const tP = alongX ? q.y : q.x;
       if (sP < sw0 || sP > sw1 || tP < tw0 || tP > tw1) continue;
-      if (seen.some((v) => Math.hypot(v.x - it.x, v.y - it.y) < 1.5)) continue;
-      seen.push(new THREE.Vector2(it.x, it.y));
+      if (seen.some((v) => Math.hypot(v.x - q.x, v.y - q.y) < 1.5)) continue;
+      seen.push(new THREE.Vector2(q.x, q.y));
       const cs = 0.6;
       const ry = Math.max(roofY(sP - cs / 2, tP - cs / 2), roofY(sP + cs / 2, tP + cs / 2), roofY(sP - cs / 2, tP + cs / 2), roofY(sP + cs / 2, tP - cs / 2)) + THK;
       const hTop = ry + 0.7;
@@ -1425,17 +1479,17 @@ function buildRoofOne(f: FullData, ri: RoofInfo, base: number, m: Mats, g: THREE
       const P2 = cb.attributes.position;
       const N2 = cb.attributes.normal;
       const uv2 = cb.attributes.uv;
-      cb.translate(it.x, base + (hTop - base) / 2, it.y);
+      cb.translate(q.x, base + (hTop - base) / 2, q.y);
       for (let i = 0; i < P2.count; i++) uv2.setXY(i, ...worldUV(P2.getX(i), P2.getY(i), P2.getZ(i), N2.getX(i), N2.getY(i), N2.getZ(i), 1));
       const ch = new THREE.Mesh(cb, m.brick);
       ch.castShadow = ch.receiveShadow = true;
       g.add(ch);
       const capG = new THREE.BoxGeometry(cs + 0.12, 0.08, cs + 0.12);
-      capG.translate(it.x, hTop + 0.04, it.y);
+      capG.translate(q.x, hTop + 0.04, q.y);
       const cap = new THREE.Mesh(capG, m.band);
       cap.castShadow = cap.receiveShadow = true;
       g.add(cap);
-      const potG = pipe(new THREE.Vector3(it.x, hTop + 0.08, it.y), new THREE.Vector3(it.x, hTop + 0.32, it.y), 0.09, 12);
+      const potG = pipe(new THREE.Vector3(q.x, hTop + 0.08, q.y), new THREE.Vector3(q.x, hTop + 0.32, q.y), 0.09, 12);
       const pot = new THREE.Mesh(potG, m.gutter);
       pot.castShadow = true;
       g.add(pot);

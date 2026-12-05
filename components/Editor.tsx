@@ -857,7 +857,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       return;
     }
     const pan = (click?: () => void): Drag => ({ kind: "pan", sx: p.x, sy: p.y, ox: viewRef.current.ox, oy: viewRef.current.oy, moved: false, click });
-    if (e.button === 1) { e.preventDefault(); drag.current = { kind: "rot", sx: p.x, r0: viewRef.current.r ?? 0 }; return; } // orta tuş basılı: 2D görünümü döndür
+    if (e.button === 1) { e.preventDefault(); drag.current = e.ctrlKey ? pan() : { kind: "rot", sx: p.x, r0: viewRef.current.r ?? 0 }; return; } // orta tuş: 2D görünümü döndür, Ctrl + orta tuş: haritada gez (kaydır)
     if (cornerEdit) setCornerEdit(null); // orta tuş: sadece gezin, kenar/köşe tutma
 
     if (t === "plot") {
@@ -2651,6 +2651,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                     <option value="none">Çatı yok (3D'de çatı görünmez)</option>
                     <option value="gable">Beşik (iki yöne eğimli)</option>
                     <option value="hip">Kırma (dört yöne eğimli)</option>
+                    <option value="pyramid">Piramit (4 yön, tek tepe)</option>
+                    <option value="halfhip">Yarım kırma</option>
+                    <option value="mansard">Mansard (kırık, 4 yön)</option>
                     <option value="shed">Tek eğimli</option>
                     <option value="flat">Düz</option>
                   </select>
@@ -2664,7 +2667,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                 )}
                 <NumField key={"ov" + full.roof.overhang} label="Saçak çıkıntısı (cm)" value={full.roof.overhang * 100} decimals={0}
                   onCommit={(v) => apply({ ...data, roof: { ...full.roof, overhang: round3(Math.max(0, Math.min(2, v / 100))) } })} />
-                {(full.roof.kind === "gable" || full.roof.kind === "hip" || full.roof.kind === "shed") && (
+                {(full.roof.kind === "gable" || full.roof.kind === "hip" || full.roof.kind === "pyramid" || full.roof.kind === "halfhip" || full.roof.kind === "mansard" || full.roof.kind === "shed") && (
                   <label className="edge">
                     <span>Mahya yönü</span>
                     <select value={full.roof.ridge} onChange={(e) => apply({ ...data, roof: { ...full.roof, ridge: e.target.value as FullData["roof"]["ridge"] } })}>
