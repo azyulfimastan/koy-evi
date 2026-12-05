@@ -1,4 +1,4 @@
-import { OUR_PLOT, placeInOurPlot } from "./ourPlot";
+import { OUR_PLOT, inside, placeInOurPlot } from "./ourPlot";
 import type { FullData, Floor, Wall, Opening, Item, Room } from "./types";
 import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
@@ -15,6 +15,10 @@ export type WSpec = {
   plotD: number;
   /** true: arsa olarak "Bizim köy arsası" (haritadan ölçülen 5 köşeli şekil) kullanılır */
   ourPlot?: boolean;
+  /** evi arsa içinde taşı (m) ve döndür (derece, saat yönü) */
+  hx?: number;
+  hy?: number;
+  hrot?: number;
   autoSize: boolean;
   houseW: number;
   houseD: number;
@@ -566,11 +570,33 @@ export function generate(s: WSpec): WResult {
 
   const cx = (minX + maxX) / 2;
   let plotPts = [{ x: minX - mx, y: minY - my }, { x: maxX + mx, y: minY - my }, { x: maxX + mx, y: maxY + my }, { x: minX - mx, y: maxY + my }];
+  const hcx = (minX + maxX) / 2, hcy = (minY + maxY) / 2;
+  let tcx = hcx, tcy = hcy;
   if (s.ourPlot) {
     const pl = placeInOurPlot(Wt, Dt);
-    if (!pl.fits) warnings.push("Ev, köy arsasına tam sığmıyor; kenara taşabilir. Evi küçültmeyi veya kat sayısını artırmayı dene.");
-    const dx = (minX + maxX) / 2 - pl.cx, dy = (minY + maxY) / 2 - pl.cy;
-    plotPts = OUR_PLOT.map((q) => ({ x: q.x + dx, y: q.y + dy }));
+    plotPts = OUR_PLOT.map((q) => ({ ...q }));
+    tcx = pl.cx;
+    tcy = pl.cy;
+  }
+  tcx += s.hx ?? 0;
+  tcy += s.hy ?? 0;
+  const ang = ((s.hrot ?? 0) * Math.PI) / 180, cs = Math.cos(ang), sn = Math.sin(ang);
+  if (tcx !== hcx || tcy !== hcy || ang !== 0) {
+    // evi (kat planlarını) arsa içinde taşı + döndür
+    const T = (q: { x: number; y: number }) => ({ x: tcx + cs * (q.x - hcx) - sn * (q.y - hcy), y: tcy + sn * (q.x - hcx) + cs * (q.y - hcy) });
+    const deg = (s.hrot ?? 0);
+    for (const fl of floors) {
+      for (const w of fl.walls) { w.a = T(w.a); w.b = T(w.b); }
+      for (const r of fl.rooms) r.seed = T(r.seed);
+      for (const st of fl.stairs) { const q = T(st); st.x = q.x; st.y = q.y; st.rot = (((st.rot + deg) % 360) + 360) % 360; }
+      for (const it of fl.items) { const q = T(it); it.x = q.x; it.y = q.y; it.rot = (((it.rot + deg) % 360) + 360) % 360; }
+      for (const c of fl.cols ?? []) { const q = T(c); c.x = q.x; c.y = q.y; }
+    }
+  }
+  {
+    const pts = floors.flatMap((fl) => fl.walls.flatMap((w) => [w.a, w.b]));
+    const inPlot = (q: { x: number; y: number }) => (s.ourPlot ? inside(q, plotPts) : q.x > plotPts[0].x && q.x < plotPts[1].x && q.y > plotPts[0].y && q.y < plotPts[2].y);
+    if (pts.some((q) => !inPlot(q))) warnings.push("Ev arsanın dışına taşıyor; evi arsanın içine çek.");
   }
   const raw = {
     plot: { points: plotPts, closed: true },

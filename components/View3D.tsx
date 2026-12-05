@@ -40,13 +40,15 @@ type Api = {
 
 export type View3DCmd = { preset: Preset; n: number };
 
-export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, secPos = 0, secFlip = false, cmd }: { full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd }) {
+export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, secPos = 0, secFlip = false, cmd }: { full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd }) {
   const host = useRef<HTMLDivElement>(null);
   const compass = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const viewKey = useRef("");
   const fullRef = useRef(full);
   fullRef.current = full;
+  const onHouseDragRef = useRef(onHouseDrag);
+  onHouseDragRef.current = onHouseDrag;
   const walkRef = useRef(walk);
   walkRef.current = walk;
   const onPickRef = useRef(onPick);
@@ -341,9 +343,28 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
         return;
       }
     };
+    let hdrag: { kind: "move" | "rot"; plane: THREE.Plane; x0: number; z0: number; sx: number; sy: number; pid: number; started: boolean } | null = null;
+    const tryHouseDrag = (e: PointerEvent) => {
+      const a = api.current;
+      if (!a?.root || !onHouseDragRef.current || walkRef.current || (e.button !== 0 && e.button !== 2)) return;
+      const r = dom.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+      for (const h of ray.intersectObject(a.root, true)) {
+        const mt = (h.object as THREE.Mesh).material as THREE.Material;
+        if (mt && mt.transparent) continue;
+        let fl = -1;
+        for (let p: THREE.Object3D | null = h.object; p; p = p.parent) if (fl < 0 && typeof p.userData.floor === "number") fl = p.userData.floor;
+        if (fl < 0) return; // zemine/arsaya basıldı: kamera dönsün
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -h.point.y);
+        hdrag = { kind: e.button === 2 || e.shiftKey ? "rot" : "move", plane, x0: h.point.x, z0: h.point.z, sx: e.clientX, sy: e.clientY, pid: e.pointerId, started: false };
+        return;
+      }
+    };
     const onDown = (e: PointerEvent) => {
       if (e.button === 1) e.preventDefault();
       idrag = null;
+      hdrag = null;
+      if (e.isPrimary) tryHouseDrag(e);
       if (e.isPrimary) tryItemDrag(e);
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now(), ok: e.button === 0 || e.pointerType === "touch" };
@@ -367,6 +388,21 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
       const dy = e.clientY - prev.y;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) tap.ok = false;
+      if (hdrag && e.pointerId === hdrag.pid && ptrs.size === 1) {
+        if (!hdrag.started) {
+          if (Math.hypot(e.clientX - hdrag.sx, e.clientY - hdrag.sy) < 6) return;
+          hdrag.started = true;
+          a_ctl(false);
+          try { dom.setPointerCapture?.(e.pointerId); } catch { /* yoksay */ }
+          onHouseDragRef.current?.(hdrag.kind, 0, 0, "start");
+        }
+        if (hdrag.kind === "rot") onHouseDragRef.current?.("rot", e.clientX - hdrag.sx, e.clientY - hdrag.sy, "move");
+        else {
+          const pt = planePt(e.clientX, e.clientY, hdrag.plane);
+          if (pt) onHouseDragRef.current?.("move", pt.x - hdrag.x0, pt.z - hdrag.z0, "move");
+        }
+        return;
+      }
       if (idrag && e.pointerId === idrag.pid && ptrs.size === 1) {
         if (!idrag.started) {
           if (!tap || tap.ok) return; // 6 px geçilene kadar tıklama sayılır
@@ -396,6 +432,14 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
     };
     const a_ctl = (on: boolean) => { if (api.current) api.current.controls.enabled = on; };
     const onUp = (e: PointerEvent) => {
+      if (hdrag && e.pointerId === hdrag.pid) {
+        if (hdrag.started) {
+          a_ctl(true);
+          onHouseDragRef.current?.(hdrag.kind, 0, 0, "end");
+          tap = null;
+        }
+        hdrag = null;
+      }
       if (idrag && e.pointerId === idrag.pid) {
         if (idrag.started) {
           a_ctl(true);

@@ -4,7 +4,7 @@ export const OUR_PLOT: { x: number; y: number }[] = [
 ];
 export const OUR_PLOT_AREA = 1466;
 
-function inside(p: { x: number; y: number }, poly: { x: number; y: number }[]) {
+export function inside(p: { x: number; y: number }, poly: { x: number; y: number }[]) {
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i], b = poly[j];

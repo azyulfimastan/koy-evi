@@ -1,5 +1,5 @@
 "use client";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { planSvg } from "@/lib/planSvg";
 import { RT, autoHouse, defaultSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
@@ -39,6 +39,8 @@ const mkRoom = (type: RoomType): WRoom => ({ id: newId(), type, w: RT[type].w, d
 
 export default function Wizard({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const [s, setS] = useState<WSpec>(defaultSpec);
+  const sRef = useRef(s);
+  sRef.current = s;
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [fl, setFl] = useState(0);
@@ -48,6 +50,15 @@ export default function Wizard({ onClose, onCreated }: { onClose: () => void; on
   const ds = useDeferredValue(s);
   const res = useMemo(() => generate(ds), [ds]);
   const upd = (p: Partial<WSpec>) => setS((x) => ({ ...x, ...p }));
+  const nudge = (dx: number, dy: number) => setS((x) => ({ ...x, hx: Math.round(((x.hx ?? 0) + dx) * 10) / 10, hy: Math.round(((x.hy ?? 0) + dy) * 10) / 10 }));
+  const hbase = useRef({ hx: 0, hy: 0, hrot: 0 });
+  const onHouseDrag = (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => {
+    if (phase === "start") { hbase.current = { hx: sRef.current.hx ?? 0, hy: sRef.current.hy ?? 0, hrot: sRef.current.hrot ?? 0 }; return; }
+    if (phase !== "move") return;
+    const b = hbase.current;
+    if (kind === "move") setS((x) => ({ ...x, hx: Math.round((b.hx + dx) * 10) / 10, hy: Math.round((b.hy + dy) * 10) / 10 }));
+    else setS((x) => ({ ...x, hrot: Math.round((((b.hrot + dx * 0.5) % 360) + 360) % 360 * 10) / 10 }));
+  };
   const fi = Math.min(fl, res.full.floors.length - 1);
   const svg = useMemo(() => planSvg(res.full, fi, 520, 380), [res.full, fi]);
   const auto = autoHouse(s);
@@ -103,8 +114,19 @@ export default function Wizard({ onClose, onCreated }: { onClose: () => void; on
             ))}
             <span className="wzdim">{res.houseW.toFixed(1).replace(".", ",")} × {res.houseD.toFixed(1).replace(".", ",")} m</span>
           </div>
+          <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
+            <span className="hmt">🏠 Evi taşı:</span>
+            <button onClick={() => nudge(-1, 0)} aria-label="Sola">◀</button>
+            <button onClick={() => nudge(0, -1)} aria-label="Yukarı (kuzey)">▲</button>
+            <button onClick={() => nudge(0, 1)} aria-label="Aşağı (güney)">▼</button>
+            <button onClick={() => nudge(1, 0)} aria-label="Sağa">▶</button>
+            <button onClick={() => upd({ hrot: Math.round((((s.hrot ?? 0) - 5) % 360) * 10) / 10 })} aria-label="Sola döndür">⟲</button>
+            <button onClick={() => upd({ hrot: Math.round((((s.hrot ?? 0) + 5) % 360) * 10) / 10 })} aria-label="Sağa döndür">⟳</button>
+            <button onClick={() => upd({ hx: 0, hy: 0, hrot: 0 })} disabled={!s.hx && !s.hy && !s.hrot}>Sıfırla</button>
+            {mode === "3d" && <span className="hmt2">3D'de evi tutup sürükle · Shift veya sağ tuş: döndür</span>}
+          </div>
           <div className="wzview">
-            {mode === "2d" ? <div className="wzsvg" dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={res.full} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} />}
+            {mode === "2d" ? <div className="wzsvg" dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={res.full} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={onHouseDrag} />}
           </div>
         </div>
 
