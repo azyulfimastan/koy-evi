@@ -1839,7 +1839,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       )}
       {showRep && <Report full={full} name={name} onClose={() => setShowRep(false)} onPrices={(pr) => setFull((f) => ({ ...f, prices: pr }))} />}
       <div className={"stage" + (fs ? " fs fs-" + fs : "")} onPointerDownCapture={stageDownCap} onPointerMoveCapture={stageMoveCap} onPointerUpCapture={stageUpCap}>
-        {is3d && !fs && <button className="fsbtn m3" onClick={() => setFs("main3d")} aria-label="3D görünümü tam ekran yap">⤢ Büyüt</button>}
+        {is3d && !fs && !walk && <button className="fsbtn m3" onClick={() => setFs("main3d")} aria-label="3D görünümü tam ekran yap">⤢ Büyüt</button>}
         {fs && <button className="fsback" onClick={() => setFs(null)} aria-label="Tam ekrandan çık">⤡ Geri dön</button>}
         {is3d && <View3D full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} />}
         {!is3d && live3 && (
@@ -1921,27 +1921,27 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           <aside className="side">
             {is3d ? (
               <>
-                <h3>{walk ? "İç mekan" : "3D görünüm"}</h3>
+                <h3>{walk ? "Serbest uçuş" : "3D görünüm"}</h3>
                 {(() => {
                   const fl = full.floors[fi];
                   const closed = fl?.rooms ?? [];
                   return (
                     <>
                       <label className="edge">
-                        <span>{walk ? "Odaya git" : "Odaya gir"}</span>
+                        <span>{walk ? "Şuraya git" : "Şuradan başla"}</span>
                         <select value={walkRoom} onChange={(e) => setWalkRoom(e.target.value)}>
                           {closed.map((r) => (<option key={r.id} value={r.id}>{r.name}</option>))}
                           <option value="center">Evin ortası</option>
                         </select>
                       </label>
                       <div className="row">
-                        <button className="primary" onClick={() => enterWalk(walkRoom)}>{walk ? "🚶 Git" : "🚶 İçeri gir (360°)"}</button>
-                        {walk && <button onClick={() => setWalk(null)}>Dışarı çık</button>}
+                        <button className="primary" onClick={() => enterWalk(walkRoom)}>{walk ? "🕊 Git" : "🕊 Serbest uçuş"}</button>
+                        {walk && <button onClick={() => setWalk(null)}>Uçuşu bitir</button>}
                       </div>
                     </>
                   );
                 })()}
-                {walk && <div className="muted small">{full.floors[walk.floor]?.name} içindesin. Etrafına bakmak için sürükle (360°), yürümek için ▲▼◀▶ düğmeleri veya W A S D. Kat değiştirmek için üstteki kat düğmelerine dokun.</div>}
+                {walk && <div className="muted small">{full.floors[walk.floor]?.name} için uçuyorsun. Duvarlardan geçebilirsin. Bakmak için sürükle, uçmak için ▲▼◀▶ veya W A S D, yükselmek için Boşluk, alçalmak için C / Shift.</div>}
 
                 {/* 3B'de seçilen nesne: rengini / kaplamasını değiştir */}
                 {(() => {

@@ -99,7 +99,7 @@ def run(p, name, vp, mobile):
         two_ok = before != after
         pg.screenshot(path=f"{OUT}{tag}-{name}-4-3d-twofinger.png")
     # odaya gir
-    pg.click("text=İçeri gir (360°)"); pg.wait_for_timeout(1200)
+    pg.click("text=Serbest uçuş"); pg.wait_for_timeout(1200)
     pg.screenshot(path=f"{OUT}{tag}-{name}-5-walk.png")
     # ileri yürü + etrafa bak
     if mobile:

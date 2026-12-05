@@ -41,7 +41,7 @@ def run(p, name, vp, mobile):
     pg.click("text=Bütün ev"); pg.wait_for_timeout(2500)
     out["butun_ev_kesit_yok"]= pg.locator(".chips.seg").first.locator("button.on").inner_text()
     # yürüme + duvardan geçme
-    pg.select_option(".side select >> nth=0", label="Salon"); pg.click("text=İçeri gir"); pg.wait_for_timeout(2500)
+    pg.select_option(".side select >> nth=0", label="Salon"); pg.click("text=Serbest uçuş"); pg.wait_for_timeout(2500)
     def walk(ms):
         pad=pg.locator(".pad button, .padl button").first
         if mobile:

@@ -20,7 +20,7 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_selector(".cv canvas"); pg.wait_for_timeout(500)
     pg.click(".floors .v3btn >> nth=0"); pg.wait_for_selector(".v3 canvas",timeout=90000); pg.wait_for_timeout(3000)
     if inside:
-        pg.select_option(".side select >> nth=0", label="Salon"); pg.click("text=İçeri gir"); pg.wait_for_timeout(2500)
+        pg.select_option(".side select >> nth=0", label="Salon"); pg.click("text=Serbest uçuş"); pg.wait_for_timeout(2500)
     pg.click(".v3bar .ph"); pg.wait_for_selector(".photo")
     t0=time.time(); last=""
     while time.time()-t0 < 600:

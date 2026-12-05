@@ -95,13 +95,7 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
   const secRef = useRef(v3.sec);
   secRef.current = v3.sec;
   // yürürken duvardan geç
-  const [ghost, setGhost] = useState(() => {
-    try {
-      return localStorage.getItem("kte_ghost") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const ghost = true; // serbest uçuş her zaman açık: duvarlardan geç, istediğin yere git
   const ghostRef = useRef(ghost);
   ghostRef.current = ghost;
   const ws = useRef({ yaw: 0, pitch: 0, x: 0, z: 0, y: 1.6, fov: 70 });
@@ -587,14 +581,6 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cmd?.n]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem("kte_ghost", ghost ? "1" : "0");
-    } catch {
-      /* yok say */
-    }
-  }, [ghost]);
-
   /* ---------- güneş ---------- */
   useEffect(() => {
     const a = api.current;
@@ -694,10 +680,7 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
       <div className="v3bar">
         {walk ? (
           <>
-            <button className="exit" onClick={onExit}>⬅ Dışarı çık</button>
-            <button className={"ghost3" + (ghost ? " on" : "")} onClick={() => setGhost((v) => !v)} title="Serbest uçuş: duvarlardan geç, bakılan yöne uç (Boşluk yüksel, C / Shift alçal)">
-              {ghost ? <>👻 <span className="lg">Serbest uçuş: açık</span><span className="sm">Uçuş: açık</span></> : <>🧱 <span className="lg">Serbest uçuş: kapalı</span><span className="sm">Uçuş: kapalı</span></>}
-            </button>
+            <button className="exit" onClick={onExit}>⬅ Uçuşu bitir</button>
             <button onClick={snapshot}>📷<span className="lg"> Resim indir</span></button>
             <button className="ph" onClick={openPhoto}>📸<span className="lg"> Gerçekçi fotoğraf</span><span className="sm"> Foto</span></button>
           </>

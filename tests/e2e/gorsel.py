@@ -22,7 +22,7 @@ def run(p,name,vp,mobile):
     pg.screenshot(path=f"{OUT}{tag}-{name}-3d.png")
     if "i" in which:
         pg.select_option(".side select >> nth=0", label="Salon") if pg.locator(".side select >> nth=0").count() else None
-        pg.click("text=İçeri gir"); pg.wait_for_timeout(2500)
+        pg.click("text=Serbest uçuş"); pg.wait_for_timeout(2500)
         pg.screenshot(path=f"{OUT}{tag}-{name}-in.png")
         pg.click("text=Dışarı çık >> nth=0"); pg.wait_for_timeout(800)
     if "c" in which:
