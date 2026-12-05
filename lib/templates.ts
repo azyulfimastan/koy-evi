@@ -1,5 +1,5 @@
 /* Hazır ev şablonları: yeni ev oluştururken seçilir. Sunucuda normalizeFull ile tamamlanır. */
-import { OUR_PLOT, OUR_PLOT2 } from "./ourPlot";
+import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3 } from "./ourPlot";
 type P = [number, number];
 let n = 0;
 const uid = () => `t${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -220,5 +220,6 @@ export const TEMPLATES: { key: string; name: string; desc: string; make: () => u
   { key: "empty", name: "Boş arsa", desc: "Sıfırdan kendin çiz", make: () => null },
   { key: "ourplot", name: "Bizim köy arsası", desc: "Haritadan çıkarılan gerçek şekil · ~1460\u00a0m²", make: () => ourPlot() },
   { key: "ourplot2", name: "2. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1735 m²", make: () => ourPlot(OUR_PLOT2) },
+  { key: "ourplot3", name: "3. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1848\u00a0m²", make: () => ourPlot(OUR_PLOT3) },
   ...EXAMPLES,
 ];

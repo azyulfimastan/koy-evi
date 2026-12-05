@@ -141,9 +141,10 @@ export default function Wizard({ onClose, onCreated }: { onClose: () => void; on
             <section>
               <h3>Arsan ne kadar?</h3>
               <div className="wzchips">
-                <button className={!s.ourPlot ? "on" : ""} onClick={() => upd({ ourPlot: false, plot2: false })}>📐 Ölçüyü kendim gireyim</button>
-                <button className={s.ourPlot && !s.plot2 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: false })}>🗺 Bizim köy arsası (~1466 m²)</button>
-                <button className={s.ourPlot && s.plot2 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: true })}>🗺 2. arsa (1735 m²)</button>
+                <button className={!s.ourPlot ? "on" : ""} onClick={() => upd({ ourPlot: false, plot2: false, plot3: false })}>📐 Ölçüyü kendim gireyim</button>
+                <button className={s.ourPlot && !s.plot2 && !s.plot3 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: false, plot3: false })}>🗺 Bizim köy arsası (~1466 m²)</button>
+                <button className={s.ourPlot && s.plot2 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: true, plot3: false })}>🗺 2. arsa (1735 m²)</button>
+                <button className={s.ourPlot && s.plot3 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: false, plot3: true })}>🗺 3. arsa (1848 m²)</button>
               </div>
               {s.ourPlot ? (
                 <p className="muted small">Haritadan ölçülen 5 köşeli gerçek şekil kullanılır. Ev arsanın içinde en ferah yere otomatik yerleşir.</p>

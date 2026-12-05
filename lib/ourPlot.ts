@@ -8,6 +8,10 @@ export const OUR_PLOT2: { x: number; y: number }[] = [
   { x: 17.0, y: 0.0 }, { x: 28.9, y: 9.9 }, { x: 48.5, y: 45.9 }, { x: 18.8, y: 66.7 }, { x: 0.0, y: 44.7 },
 ];
 export const OUR_PLOT2_AREA = 1735;
+/** 3. arsa: Arsa Ölçer ekran görüntüsünden (18,4 / 44,1 / 37,1 / 32,4 / 44,4 m; 1847,9 m²), kuzey üstte */
+export const OUR_PLOT3: { x: number; y: number }[] = [
+  { x: 12.1, y: 0.0 }, { x: 26.7, y: 11.3 }, { x: 50.2, y: 48.6 }, { x: 19.1, y: 68.9 }, { x: 0.0, y: 42.9 },
+];
 
 export function inside(p: { x: number; y: number }, poly: { x: number; y: number }[]) {
   let c = false;
