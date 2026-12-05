@@ -1,4 +1,4 @@
-import { OUR_PLOT, inside, placeInOurPlot } from "./ourPlot";
+import { OUR_PLOT, OUR_PLOT2, inside, placeInOurPlot } from "./ourPlot";
 import type { FullData, Floor, Wall, Opening, Item, Room } from "./types";
 import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
@@ -15,6 +15,7 @@ export type WSpec = {
   plotD: number;
   /** true: arsa olarak "Bizim köy arsası" (haritadan ölçülen 5 köşeli şekil) kullanılır */
   ourPlot?: boolean;
+  plot2?: boolean; // ourPlot ile birlikte: 2. arsa
   /** evi arsa içinde taşı (m) ve döndür (derece, saat yönü) */
   hx?: number;
   hy?: number;
@@ -573,8 +574,9 @@ export function generate(s: WSpec): WResult {
   const hcx = (minX + maxX) / 2, hcy = (minY + maxY) / 2;
   let tcx = hcx, tcy = hcy;
   if (s.ourPlot) {
-    const pl = placeInOurPlot(Wt, Dt);
-    plotPts = OUR_PLOT.map((q) => ({ ...q }));
+    const poly = s.plot2 ? OUR_PLOT2 : OUR_PLOT;
+    const pl = placeInOurPlot(Wt, Dt, 1.5, poly);
+    plotPts = poly.map((q) => ({ ...q }));
     tcx = pl.cx;
     tcy = pl.cy;
   }
