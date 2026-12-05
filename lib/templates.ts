@@ -199,6 +199,15 @@ function cabin() {
 
 import { EXAMPLES } from "./exampleHouses";
 
+/** Bizim köy arsası: Google Haritalar uydu görüntüsünden ölçekle (20 m çubuğu) çıkarıldı; ölçüler yaklaşık (±1–2 m), kuzey üstte */
+function ourPlot() {
+  const { f } = floor("Zemin kat", 2.8);
+  return {
+    plot: { points: [{ x: 26.4, y: 0.0 }, { x: 47.4, y: 33.9 }, { x: 15.6, y: 54.1 }, { x: 0.0, y: 35.5 }, { x: 11.0, y: 6.1 }], closed: true }, snap: 0.1, defT: 0.25, roof: { kind: "hip", pitch: 30, overhang: 0.5, ridge: "auto", color: "#a5523a", tex: "tile" },
+    floors: [f], custom: [], fin, env: env([]),
+  };
+}
+
 export const LEGACY_TEMPLATES: { key: string; name: string; desc: string; make: () => unknown }[] = [
   { key: "small", name: "Küçük köy evi", desc: "Tek kat · 2+1 · 9\u00a0×\u00a07\u00a0m", make: small },
   { key: "big", name: "İki katlı köy evi", desc: "2 kat · 4+1 · 10\u00a0×\u00a08\u00a0m", make: big },
@@ -208,5 +217,6 @@ export const LEGACY_TEMPLATES: { key: string; name: string; desc: string; make: 
 
 export const TEMPLATES: { key: string; name: string; desc: string; make: () => unknown }[] = [
   { key: "empty", name: "Boş arsa", desc: "Sıfırdan kendin çiz", make: () => null },
+  { key: "ourplot", name: "Bizim köy arsası", desc: "Haritadan çıkarılan gerçek şekil · ~1460\u00a0m²", make: ourPlot },
   ...EXAMPLES,
 ];
