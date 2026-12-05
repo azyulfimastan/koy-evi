@@ -45,7 +45,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
     const j = await r.json();
     setRp({ name: j.name, full: normalizeFull(j.data) });
   }
-  const toggle = (id: string) => setSel((a) => (a.includes(id) ? a.filter((x) => x !== id) : a.length >= 4 ? a : [...a, id]));
+  const toggle = (id: string) => setSel((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
 
   async function duplicate(p: Item) {
     setBusy("Kopyalanıyor…");
@@ -99,6 +99,17 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
     if (!r.ok) return setErr("Proje oluşturulamadı.");
     const p = await r.json();
     onOpen(p.id);
+  }
+
+  async function removeSelected() {
+    const ids = sel.filter((id) => items?.some((p) => p.id === id));
+    if (!ids.length) return;
+    if (!window.confirm(`Seçilen ${ids.length} ev çöp kutusuna taşınacak (30 gün içinde geri getirilebilir). Emin misin?`)) return;
+    await Promise.all(ids.map((id) => fetch("/api/projects/" + id, { method: "DELETE" })));
+    setSel([]);
+    setNote(`${ids.length} ev çöp kutusuna taşındı. 30 gün içinde geri getirebilirsin.`);
+    load();
+    loadTrash();
   }
 
   async function remove(id: string) {
@@ -205,10 +216,20 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
       {items === null && <div className="muted">Yükleniyor…</div>}
       {items?.length === 0 && <div className="empty muted">Henüz ev projen yok. Yukarıdan bir ad yazıp “Yeni ev”e dokun; uygulama seni adım adım yönlendirecek.</div>}
 
+      {!!items?.length && (
+        <div className="selbar">
+          <button onClick={() => setSel(sel.length === items.length ? [] : items.map((p) => p.id))}>
+            {sel.length === items.length ? "☐ Seçimi kaldır" : "☑ Tümünü seç"}
+          </button>
+          {sel.length > 0 && <span className="muted small">{sel.length} seçili</span>}
+          {sel.length > 0 && <button className="danger" onClick={removeSelected}>🗑 Seçilenleri sil ({sel.length})</button>}
+        </div>
+      )}
+
       <div className="grid">
         {items?.map((p) => (
           <div className="pcard" key={p.id}>
-            <input type="checkbox" className="psel" checked={sel.includes(p.id)} onChange={() => toggle(p.id)} aria-label={p.name + " karşılaştırmaya ekle"} />
+            <input type="checkbox" className="psel" checked={sel.includes(p.id)} onChange={() => toggle(p.id)} aria-label={p.name + " karşılaştırmaya veya silmeye seç"} />
             <button className="pthumb" onClick={() => onOpen(p.id)} aria-label={p.name + " projesini aç"}>
               {p.thumb ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -243,8 +264,8 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         ))}
       </div>
 
-      {items && items.length >= 2 && sel.length < 2 && <div className="muted small" style={{ margin: "6px 0" }}>Alternatifleri karşılaştırmak için evlerin köşesindeki kutuyu işaretle (en çok 4).</div>}
-      {sel.length >= 2 && (
+      {items && items.length >= 2 && sel.length < 2 && <div className="muted small" style={{ margin: "6px 0" }}>Alternatifleri karşılaştırmak için evlerin köşesindeki kutuyu işaretle (en çok 4). Silmek için “Tümünü seç” de kullanabilirsin.</div>}
+      {sel.length >= 2 && sel.length <= 4 && (
         <div className="cmpbar">
           <button onClick={() => setCmp(true)}>⚖️ {sel.length} evi karşılaştır</button>
         </div>
