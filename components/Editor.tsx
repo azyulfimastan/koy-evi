@@ -15,6 +15,7 @@ import dynamic from "next/dynamic";
 import { floorBases, totalHeight, type V3 } from "@/lib/scene3d";
 import { BASE_TEX, EXT_TEX, FLOOR_DEFAULT, FLOOR_TEX, INT_TEX, ROOF_TEX } from "@/lib/textures";
 import type { Finish, EnvKind, EnvObj } from "@/lib/types";
+import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
 import type { Pick3, View3DCmd, Walk } from "./View3D";
@@ -1584,10 +1585,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...dataRef.current.env.objs, n] } });
     setSel({ k: "env", id: n.id });
   }
-  /** Hobi yeri / garaj: evin yanında, arsa içinde boş en yakın yere tek tuşla koyar */
-  function addOutbuilding(kind: "hobi" | "garaj1" | "garaj2") {
+  /** Hobi yeri / garaj: evin yanında, arsa içinde boş en yakın yere tek tuşla koyar (garajda Honda City ölçüleri) */
+  function addOutbuilding(kind: "hobi" | GarageKind, withCars = true) {
     const f = fullRef.current;
-    const spec = { hobi: { name: "Hobi yeri", w: 6, d: 8, h: 3.4, color: "#d9c7a8" }, garaj1: { name: "Garaj (1 araçlık)", w: 3.6, d: 6, h: 3, color: "#cfc9bd" }, garaj2: { name: "Garaj (2 araçlık)", w: 6, d: 6, h: 3, color: "#cfc9bd" } }[kind];
+    const spec = kind === "hobi" ? { ...HOBI } : { name: GARAGE_NAME[kind], ...garageSize(kind) };
+    const base = kind === "hobi" ? f.env.objs.filter((o) => !isHobi(o)) : f.env.objs.filter((o) => !isGarage(o) && !(o.kind === "car" && f.env.objs.some((g) => isGarage(g) && carsInGarage(g, f.env.objs).includes(o))));
     const poly = f.plot.points;
     const pts = f.floors.flatMap((fl) => fl.walls.flatMap((w) => [w.a, w.b]));
     if (!poly.length) { setNote("Önce arsayı çiz."); return; }
@@ -1600,7 +1602,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       return m;
     };
     const inPoly = (p: { x: number; y: number }) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
-    const others = f.env.objs.filter((o) => o.kind === "building" || o.kind === "tree" || o.kind === "pine");
+    const others = base.filter((o) => o.kind === "building" || o.kind === "tree" || o.kind === "pine");
     const xs = poly.map((q) => q.x), ys = poly.map((q) => q.y);
     let best: { x: number; y: number; s: number } | null = null;
     for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.5) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) {
@@ -1612,10 +1614,27 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       if (!best || s < best.s) best = { x, y, s };
     }
     const at = best ?? { x: hc.x, y: hc.y + 8, s: 0 };
-    const o: EnvObj = { id: uid(), kind: "building", name: spec.name, x: round3(at.x), y: round3(at.y), rot: 0, w: spec.w, d: spec.d, h: spec.h, color: spec.color };
-    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...dataRef.current.env.objs, o] } });
-    setSel({ k: "env", id: o.id });
-    setNote(best ? `${spec.name} eklendi; sürükleyerek yerini değiştirebilirsin.` : `${spec.name} eklendi ama arsada boş yer bulamadım; yerini sen ayarla.`);
+    const nx = round3(at.x), ny = round3(at.y);
+    const add = kind === "hobi" ? [hobiObj(nx, ny, uid())] : garageObjs(kind, nx, ny, withCars, uid);
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...base, ...add] } });
+    setNote(best ? `${spec.name} eklendi; haritada tıklayıp sürükleyerek yerini değiştirebilirsin.` : `${spec.name} eklendi ama arsada boş yer bulamadım; yerini sen ayarla.`);
+  }
+  function removeOutbuilding(kind: "hobi" | "garaj") {
+    const objs = dataRef.current.env.objs;
+    const gone = new Set<string>();
+    for (const o of objs) if (kind === "hobi" ? isHobi(o) : isGarage(o)) { gone.add(o.id); if (kind === "garaj") carsInGarage(o, objs).forEach((c) => gone.add(c.id)); }
+    if (!gone.size) return;
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: objs.filter((o) => !gone.has(o.id)) } });
+    setSel(null);
+    setNote(kind === "hobi" ? "Hobi yeri kaldırıldı." : "Garaj kaldırıldı.");
+  }
+  function toggleGarageCars(g: EnvObj) {
+    const objs = dataRef.current.env.objs;
+    const cars = carsInGarage(g, objs);
+    if (cars.length) { apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: objs.filter((o) => !cars.includes(o)) } }); return; }
+    const k = garageKindOf(g.name) ?? "g1";
+    const add = garageObjs(k, g.x, g.y, true, uid).slice(1);
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...objs, ...add] } });
   }
   /** Güneş ayarı: geri alma listesine yazılmaz */
   const setSun = (p: Partial<typeof env.sun>) => setFull({ ...fullRef.current, env: { ...fullRef.current.env, sun: { ...fullRef.current.env.sun, ...p } } });
@@ -2552,11 +2571,31 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {tool === "env" && !selEnv && (
               <>
                 <h3>Çevre nesneleri</h3>
-                <div className="row outb">
-                  <button onClick={() => addOutbuilding("hobi")}>🛠 Hobi yeri ekle</button>
-                  <button onClick={() => addOutbuilding("garaj1")}>🚗 Garaj · 1 araç</button>
-                  <button onClick={() => addOutbuilding("garaj2")}>🚗🚗 Garaj · 2 araç</button>
-                </div>
+                {(() => {
+                  const hobi = env.objs.find(isHobi);
+                  const gar = env.objs.find(isGarage);
+                  const gk = gar ? garageKindOf(gar.name) : null;
+                  const hasCars = gar ? carsInGarage(gar, env.objs).length > 0 : false;
+                  return (
+                    <div className="outbox">
+                      <div className="outrow"><b>🛠 Hobi yeri</b>
+                        <button className={hobi ? "on" : ""} onClick={() => (hobi ? removeOutbuilding("hobi") : addOutbuilding("hobi"))}>{hobi ? "Kaldır" : "Ekle"}</button></div>
+                      <div className="outrow"><b>🚗 Garaj</b>
+                        <div className="chips">
+                          <button className={!gk ? "on" : ""} onClick={() => removeOutbuilding("garaj")}>Yok</button>
+                          {(["g1", "g2", "g2w"] as GarageKind[]).map((k) => (
+                            <button key={k} className={gk === k ? "on" : ""} onClick={() => addOutbuilding(k, hasCars || !gar)}>{GARAGE_LABEL[k]}</button>
+                          ))}
+                        </div></div>
+                      {gar && (
+                        <div className="outrow small muted">
+                          <span>{gar.w} × {gar.d} m · Honda City 4,41 × 1,70 m · her yanda 0,95 m kapı payı · arkada raf/lastik, solda alet panosu</span>
+                          <button onClick={() => toggleGarageCars(gar)}>{hasCars ? "Örnek arabayı kaldır" : "Örnek araba koy"}</button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="catgrid">
                   {ENV_KINDS.map((k) => (
                     <button key={k.kind} className={envPick === k.kind ? "on" : ""} onClick={() => setEnvPick(k.kind)}>

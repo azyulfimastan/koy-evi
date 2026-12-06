@@ -39,7 +39,7 @@ export type Balcony = {
 export type Shape = "rect" | "round" | "bed" | "sofa" | "chair" | "cooker" | "sink" | "toilet" | "tub" | "shower" | "rug" | "stove" | "wardrobe";
 export type CatItem = { key: string; name: string; cat: string; w: number; d: number; h: number; shape: Shape; color: string; elev?: number };
 export type Item = { id: string; key: string; name: string; shape: Shape; x: number; y: number; rot: number; w: number; d: number; h: number; elev: number; color: string };
-export type EnvKind = "tree" | "pine" | "bush" | "road" | "building" | "fence";
+export type EnvKind = "tree" | "pine" | "bush" | "road" | "building" | "fence" | "car";
 /** Arsa çevresindeki nesneler (ağaç, yol, komşu bina...). w: x yönü, d: y yönü, h: yükseklik (m) */
 export type EnvObj = { id: string; kind: EnvKind; name: string; x: number; y: number; rot: number; w: number; d: number; h: number; color: string };
 export type Sun = { month: number; hour: number; lat: number; north: number; shadows: boolean };

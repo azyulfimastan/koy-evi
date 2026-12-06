@@ -7,6 +7,7 @@ import { inRegion, rasterize, regionAt, wallGeom, outsideMask } from "./rooms";
 export { outsideMask };
 import { roofInfo, roofParts, type RoofInfo } from "./roof";
 import { balconyRect } from "./balcony";
+import { GAR, carSlots, garageKindOf } from "./outb";
 import { terrainFn } from "./terrain";
 import type { Balcony } from "./types";
 import { LAND, stairBox, stairLocal, stairRise, stairSteps, TREAD } from "./stairs";
@@ -1689,6 +1690,50 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
         dm.receiveShadow = true;
         og.add(dm);
       }
+    } else if (o.kind === "car") {
+      // Honda City benzeri sedan: gövde + kabin + camlar + 4 tekerlek (uzun eksen x)
+      const body = std(o.color, 0.35);
+      body.flatShading = false;
+      const glass = new THREE.MeshStandardMaterial({ color: "#2b3947", roughness: 0.1, metalness: 0.4 });
+      const tyre = std("#1c1c1c", 1);
+      const L = w, Wd = d;
+      add(new THREE.BoxGeometry(L, 0.62, Wd), body, 0, 0.19 + 0.31, 0);
+      add(new THREE.BoxGeometry(L * 0.46, 0.5, Wd * 0.88), body, -L * 0.04, 0.81 + 0.25, 0);
+      add(new THREE.BoxGeometry(L * 0.47, 0.4, Wd * 0.9), glass, -L * 0.04, 0.86 + 0.2, 0).scale.set(1.001, 1, 1);
+      add(new THREE.BoxGeometry(0.05, 0.14, Wd * 0.8), std("#d33", 0.5), -L / 2, 0.62, 0); // stop
+      add(new THREE.BoxGeometry(0.05, 0.14, Wd * 0.8), std("#fff6c8", 0.5), L / 2, 0.58, 0); // far
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const wh = add(new THREE.CylinderGeometry(0.31, 0.31, 0.19, 18), tyre, sx * L * 0.33, 0.31, sz * (Wd / 2 - 0.08));
+        wh.rotation.x = Math.PI / 2;
+      }
+    } else if (o.kind === "building" && /^Garaj/.test(o.name)) {
+      const gk = garageKindOf(o.name) ?? "g1";
+      const T = GAR.T;
+      const wallM = std(o.color);
+      const slots = carSlots(gk);
+      add(new THREE.BoxGeometry(w, 0.06, d), std("#8d8d88", 1), 0, 0.03, 0); // zemin
+      add(new THREE.BoxGeometry(w, h, T), wallM, 0, h / 2, -d / 2 + T / 2); // arka
+      add(new THREE.BoxGeometry(T, h, d), wallM, -w / 2 + T / 2, h / 2, 0); // sol
+      add(new THREE.BoxGeometry(T, h, d), wallM, w / 2 - T / 2, h / 2, 0); // sağ
+      // ön duvar: her araç ekseninde 2,5 m × 2,1 m kapı açıklığı
+      const dh = 2.1;
+      const edges = [-w / 2 + T, ...slots.flatMap((c) => [c.x - GAR.door / 2, c.x + GAR.door / 2]), w / 2 - T];
+      for (let i = 0; i < edges.length; i += 2) {
+        const a0 = i === 0 ? -w / 2 : edges[i], a1 = i + 1 >= edges.length - 1 ? w / 2 : edges[i + 1];
+        if (a1 - a0 > 0.02) add(new THREE.BoxGeometry(a1 - a0, h, T), wallM, (a0 + a1) / 2, h / 2, d / 2 - T / 2);
+      }
+      for (const c of slots) add(new THREE.BoxGeometry(GAR.door, h - dh, T), wallM, c.x, dh + (h - dh) / 2, d / 2 - T / 2);
+      if (gk === "g2w") add(new THREE.BoxGeometry(T, h, d - 2 * T), wallM, (slots[0].x + slots[1].x) / 2, h / 2, 0);
+      add(new THREE.BoxGeometry(w + 0.5, 0.16, d + 0.5), std("#6e6a64"), 0, h + 0.08, 0); // düz çatı
+      // alet panosu (sol duvar) ve aletler
+      add(new THREE.BoxGeometry(0.04, 1.2, d - 1.6), std("#b9894f"), -w / 2 + T + 0.03, 1.5, 0);
+      const toolCols = ["#c0392b", "#2c7fb8", "#e0a030", "#555", "#3a8f4a"];
+      for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.06, 0.1 + (i % 3) * 0.09, 0.05 + (i % 2) * 0.05), std(toolCols[i % 5]), -w / 2 + T + 0.09, 1.5 + (i % 3 - 1) * 0.3, -d / 2 + 1.1 + i * ((d - 2.4) / 8));
+      // arka duvar rafı + yedek lastikler
+      add(new THREE.BoxGeometry(w - 2 * T - GAR.tool, 0.04, 0.45), std("#b9894f"), GAR.tool / 2, 1.0, -d / 2 + T + 0.23);
+      add(new THREE.BoxGeometry(w - 2 * T - GAR.tool, 0.04, 0.45), std("#b9894f"), GAR.tool / 2, 1.7, -d / 2 + T + 0.23);
+      const tyre2 = std("#1c1c1c", 1);
+      for (let s = 0; s < 2; s++) for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.31, 0.31, 0.175, 16), tyre2, w / 2 - T - 0.4 - s * 0.7, 0.0875 + i * 0.175 + 0.06, -d / 2 + T + 0.34);
     } else if (o.kind === "building") {
       const rh = Math.min(h * 0.5, Math.min(w, d) * 0.35);
       add(new THREE.BoxGeometry(w, h, d), std(o.color), 0, h / 2, 0);

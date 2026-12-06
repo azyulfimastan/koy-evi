@@ -1,4 +1,5 @@
 import type { EnvKind, EnvObj, Sun } from "./types";
+import { CAR, GAR, carSlots, garageKindOf } from "./outb";
 
 export const ENV_KINDS: { kind: EnvKind; name: string; w: number; d: number; h: number; color: string }[] = [
   { kind: "tree", name: "Ağaç", w: 4, d: 4, h: 6, color: "#4f8a3a" },
@@ -7,6 +8,7 @@ export const ENV_KINDS: { kind: EnvKind; name: string; w: number; d: number; h: 
   { kind: "road", name: "Yol", w: 4, d: 20, h: 0.05, color: "#6a6a6a" },
   { kind: "building", name: "Komşu bina", w: 8, d: 10, h: 6, color: "#d8cdb8" },
   { kind: "fence", name: "Çit / duvar", w: 10, d: 0.2, h: 1.5, color: "#9a7b55" },
+  { kind: "car", name: "Araba (Honda City)", w: 4.41, d: 1.7, h: 1.47, color: "#8f98a3" },
 ];
 
 export const envDefaults = (kind: EnvKind) => ENV_KINDS.find((k) => k.kind === kind)!;
@@ -68,6 +70,63 @@ export function drawEnv(g: CanvasRenderingContext2D, o: Pick<EnvObj, "kind" | "x
     }
     g.stroke();
     g.setLineDash([]);
+  } else if (o.kind === "car") {
+    g.fillStyle = o.color;
+    g.beginPath();
+    g.roundRect(-w / 2, -d / 2, w, d, Math.min(0.35, d * 0.2));
+    g.fill();
+    g.stroke();
+    g.fillStyle = "rgba(40,60,80,0.55)"; // ön ve arka cam
+    g.fillRect(w * 0.12, -d * 0.38, w * 0.13, d * 0.76);
+    g.fillRect(-w * 0.3, -d * 0.38, w * 0.1, d * 0.76);
+    g.fillStyle = "rgba(0,0,0,0.25)"; // tavan
+    g.fillRect(-w * 0.18, -d * 0.36, w * 0.3, d * 0.72);
+    g.fillStyle = "#222"; // aynalar
+    g.fillRect(w * 0.1, -d / 2 - 0.12, 0.16, 0.12);
+    g.fillRect(w * 0.1, d / 2, 0.16, 0.12);
+  } else if (o.kind === "building" && /^Garaj/.test(o.name)) {
+    // garaj planı: dış kabuk, araba yerleri, kapı açıklıkları, alet panosu ve lastik/raf şeritleri
+    const k = garageKindOf(o.name) ?? "g1";
+    const T = GAR.T;
+    g.fillStyle = "#ece7da";
+    g.fillRect(-w / 2, -d / 2, w, d);
+    g.fillStyle = "#6b6455";
+    g.fillRect(-w / 2, -d / 2, w, T); // arka duvar
+    g.fillRect(-w / 2, -d / 2, T, d); // sol duvar
+    g.fillRect(w / 2 - T, -d / 2, T, d); // sağ duvar
+    const slots = carSlots(k);
+    // ön duvar: araç eksenlerinde 2,5 m kapı açıklığı
+    g.fillRect(-w / 2, d / 2 - T, w, T);
+    g.fillStyle = "#ece7da";
+    for (const c of slots) g.fillRect(c.x - GAR.door / 2, d / 2 - T - 0.01, GAR.door, T + 0.02);
+    if (k === "g2w") { g.fillStyle = "#6b6455"; g.fillRect((slots[0].x + slots[1].x) / 2 - T / 2, -d / 2, T, d - T); }
+    // alet panosu (sol) ve raf/lastik (arka) şeritleri
+    g.fillStyle = "rgba(217,130,43,0.35)";
+    g.fillRect(-w / 2 + T, -d / 2 + T, GAR.tool, d - 2 * T);
+    g.fillStyle = "rgba(60,120,200,0.30)";
+    g.fillRect(-w / 2 + T + GAR.tool, -d / 2 + T, w - 2 * T - GAR.tool, GAR.back);
+    for (let i = 0; i < 4; i++) { g.fillStyle = "#333"; g.beginPath(); g.arc(w / 2 - T - 0.45 - i * 0.7, -d / 2 + T + 0.3, 0.3, 0, Math.PI * 2); g.fill(); } // yedek lastikler
+    // arabalar
+    for (const c of slots) {
+      g.save();
+      g.translate(c.x, c.y);
+      g.rotate(Math.PI / 2);
+      g.fillStyle = "rgba(143,152,163,0.9)";
+      g.beginPath();
+      g.roundRect(-CAR.L / 2, -CAR.W / 2, CAR.L, CAR.W, 0.3);
+      g.fill();
+      g.lineWidth = 1 / s;
+      g.stroke();
+      g.restore();
+      // kapı açma payı (her iki yanda 0,95 m)
+      g.strokeStyle = "rgba(60,160,80,0.8)";
+      g.setLineDash([4 / s, 3 / s]);
+      g.strokeRect(c.x - CAR.W / 2 - GAR.side, c.y - CAR.L / 2, CAR.W + 2 * GAR.side, CAR.L);
+      g.setLineDash([]);
+      g.strokeStyle = opt.selected ? "#d9822b" : "rgba(40,50,30,0.7)";
+    }
+    g.lineWidth = (opt.selected ? 2.5 : 1.2) / s;
+    g.strokeRect(-w / 2, -d / 2, w, d);
   } else if (o.kind === "building") {
     g.fillStyle = "#c9c2b4";
     g.fillRect(-w / 2, -d / 2, w, d);

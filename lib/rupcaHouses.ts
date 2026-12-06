@@ -1,3 +1,4 @@
+import { garageObjs, hobiObj } from "./outb";
 /* RUPCA EV SON 1–3: alt 120 m² + üst 120 m² (+2 balkon ≈ 140 m²), önü verande / kış bahçesi.
    Evler "Bizim köy arsası"na, güneye (GGD) bakacak şekilde yerleştirilmiş gelir; konum scripts/place.ts ile hesaplandı. */
 import { defaultSpec, generate, newId } from "./wizard";
@@ -68,11 +69,10 @@ export const RUPCA: { key: string; name: string; desc: string; ask?: "triangle";
     full.plot.points = (opt?.tri ? PLOT_R_FULL : PLOT_R_MAIN).map((q) => ({ ...q }));
     // hobi yeri (kuzey, evin arkası) + garaj (batı yola yakın, girişte); yerleri ev konumuna göre hesaplandı
     const two = v === 2;
+    const gk = two ? "g2" : "g1";
     full.env.objs.push(
-      { id: newId(), kind: "building", name: "Hobi yeri", x: 23.5, y: 8, rot: 0, w: 6, d: 8, h: 3.4, color: "#d9c7a8" },
-      two
-        ? { id: newId(), kind: "building", name: "Garaj (2 araçlık)", x: 6.5, y: 33.5, rot: 0, w: 6, d: 6, h: 3, color: "#cfc9bd" }
-        : { id: newId(), kind: "building", name: "Garaj (1 araçlık)", x: 5.5, y: 33, rot: 0, w: 3.6, d: 6, h: 3, color: "#cfc9bd" },
+      hobiObj(23.5, 8, newId()),
+      ...garageObjs(gk, two ? 7.5 : 6, 33.5, true, newId),
     );
     return full;
   },
