@@ -2057,8 +2057,15 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     root.addEventListener("click", click);
     return () => { mo.disconnect(); root.removeEventListener("click", click); };
   });
-  const EXTRA_TOOLS: Tool[] = ["env", "build", "roof"];
-  const showMore = more || EXTRA_TOOLS.includes(tool) || EXTRA_TOOLS.includes(guideTool as Tool);
+  const GROUPS: [string, string, Tool[]][] = [
+    ["ciz", "✏️ Çiz", ["plot", "wall", "trim", "door", "window", "room"]],
+    ["yer", "🪑 Yerleştir", ["furn", "env", "stair", "xstair", "balcony"]],
+    ["yapi", "🏠 Yapı", ["build", "roof"]],
+  ];
+  const [grp, setGrp] = useState<string | null>(null);
+  const toolGrp = GROUPS.find((g) => g[2].includes(tool))?.[0] ?? null;
+  const curGrp = grp ?? toolGrp;
+  useEffect(() => { setGrp(null); }, [tool]);
   const modes: [Tool, string][] = [
     ["select", "Seç"],
     ["plot", "Arsa"],
@@ -2131,16 +2138,23 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         </span>
       </div>
       {!is3d && (<>
-      <div className="tools modes">
-        {modes.filter(([t]) => !EXTRA_TOOLS.includes(t) || showMore).map(([t, l]) => (
-          <button key={t} className={(tool === t ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => chooseTool(t)}>
-            {l}
+      <div className="tools modes groups">
+        <button className={tool === "select" ? "on" : ""} onClick={() => { chooseTool("select"); setGrp(null); }}>Seç</button>
+        {GROUPS.map(([g, l, ts]) => (
+          <button key={g} className={"grp" + (curGrp === g ? " on" : "") + (guideTool && ts.includes(guideTool as Tool) && curGrp !== g ? " glow" : "")} aria-expanded={curGrp === g} onClick={() => setGrp(curGrp === g ? null : g)}>
+            {l} {curGrp === g ? "▴" : "▾"}
           </button>
         ))}
-        {!(EXTRA_TOOLS.includes(tool) && showMore && more === false) && (
-          <button className="more" onClick={() => setMore((v) => !v)} aria-expanded={showMore}>{showMore ? "Daha az ▴" : "Daha fazla ▾"}</button>
-        )}
       </div>
+      {curGrp && (
+        <div className="tools modes subtools">
+          {GROUPS.find((x) => x[0] === curGrp)![2].map((t) => (
+            <button key={t} className={(tool === t ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => chooseTool(t)}>
+              {modes.find((m) => m[0] === t)![1]}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="tools">
         <button onClick={undo} disabled={!past.current.length}>↶ Geri al</button>
         <button onClick={redo} disabled={!future.current.length}>↷ İleri al</button>
@@ -2292,7 +2306,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           )}
         </div>
 
-        {panel && (
+        {panel && !(!is3d && tool === "select" && !sel) && (
           <aside className="side">
             {is3d ? (
               <>

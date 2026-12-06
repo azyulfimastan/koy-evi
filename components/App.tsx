@@ -4,7 +4,7 @@ import Login from "./Login";
 import ProjectList from "./ProjectList";
 import Editor from "./Editor";
 
-export const VERSION = "v3.31";
+export const VERSION = "v3.32";
 
 export default function App() {
   const [auth, setAuth] = useState<null | boolean>(null);

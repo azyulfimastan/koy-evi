@@ -555,3 +555,5 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .todrow button.on { background: #2f3b5a; color: #fff; border-color: #2f3b5a; }
 
 .facades{display:flex;flex-direction:column;gap:4px;margin:4px 0 8px}.facades button{text-align:left;font-size:13px;padding:6px 8px}
+
+.modes.groups .grp{font-weight:600}.modes.subtools{background:#f3efe4;border-top:1px solid var(--line)}
