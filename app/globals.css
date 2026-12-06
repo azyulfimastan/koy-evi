@@ -528,3 +528,5 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .outrow .chips{display:flex;flex-wrap:wrap;gap:4px}
 .outrow button{padding:5px 9px;border-radius:8px;border:1px solid #cbbf9f;background:#fff;font-size:13px}
 .outrow button.on{background:#d9822b;color:#fff;border-color:#d9822b}
+.mvbtns{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-start}
+.mvbtns button{min-width:40px}

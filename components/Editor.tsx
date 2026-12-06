@@ -1636,6 +1636,31 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const add = garageObjs(k, g.x, g.y, true, uid).slice(1);
     apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...objs, ...add] } });
   }
+  const renderOutBox = () => {
+                  const hobi = env.objs.find(isHobi);
+                  const gar = env.objs.find(isGarage);
+                  const gk = gar ? garageKindOf(gar.name) : null;
+                  const hasCars = gar ? carsInGarage(gar, env.objs).length > 0 : false;
+                  return (
+                    <div className="outbox">
+                      <div className="outrow"><b>🛠 Hobi yeri</b>
+                        <button className={hobi ? "on" : ""} onClick={() => (hobi ? removeOutbuilding("hobi") : addOutbuilding("hobi"))}>{hobi ? "Kaldır" : "Ekle"}</button></div>
+                      <div className="outrow"><b>🚗 Garaj</b>
+                        <div className="chips">
+                          <button className={!gk ? "on" : ""} onClick={() => removeOutbuilding("garaj")}>Yok</button>
+                          {(["g1", "g2", "g2w"] as GarageKind[]).map((k) => (
+                            <button key={k} className={gk === k ? "on" : ""} onClick={() => addOutbuilding(k, hasCars || !gar)}>{GARAGE_LABEL[k]}</button>
+                          ))}
+                        </div></div>
+                      {gar && (
+                        <div className="outrow small muted">
+                          <span>{gar.w} × {gar.d} m · Honda City 4,41 × 1,70 m · her yanda 0,95 m kapı payı · arkada raf/lastik, solda alet panosu</span>
+                          <button onClick={() => toggleGarageCars(gar)}>{hasCars ? "Örnek arabayı kaldır" : "Örnek araba koy"}</button>
+                        </div>
+                      )}
+                    </div>
+                  );
+  };
   /** Güneş ayarı: geri alma listesine yazılmaz */
   const setSun = (p: Partial<typeof env.sun>) => setFull({ ...fullRef.current, env: { ...fullRef.current.env, sun: { ...fullRef.current.env.sun, ...p } } });
   /** Başka bir kattaki öğeyi de değiştirebilen genel düzenleme (3D'de seçilenler için) */
@@ -2571,31 +2596,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {tool === "env" && !selEnv && (
               <>
                 <h3>Çevre nesneleri</h3>
-                {(() => {
-                  const hobi = env.objs.find(isHobi);
-                  const gar = env.objs.find(isGarage);
-                  const gk = gar ? garageKindOf(gar.name) : null;
-                  const hasCars = gar ? carsInGarage(gar, env.objs).length > 0 : false;
-                  return (
-                    <div className="outbox">
-                      <div className="outrow"><b>🛠 Hobi yeri</b>
-                        <button className={hobi ? "on" : ""} onClick={() => (hobi ? removeOutbuilding("hobi") : addOutbuilding("hobi"))}>{hobi ? "Kaldır" : "Ekle"}</button></div>
-                      <div className="outrow"><b>🚗 Garaj</b>
-                        <div className="chips">
-                          <button className={!gk ? "on" : ""} onClick={() => removeOutbuilding("garaj")}>Yok</button>
-                          {(["g1", "g2", "g2w"] as GarageKind[]).map((k) => (
-                            <button key={k} className={gk === k ? "on" : ""} onClick={() => addOutbuilding(k, hasCars || !gar)}>{GARAGE_LABEL[k]}</button>
-                          ))}
-                        </div></div>
-                      {gar && (
-                        <div className="outrow small muted">
-                          <span>{gar.w} × {gar.d} m · Honda City 4,41 × 1,70 m · her yanda 0,95 m kapı payı · arkada raf/lastik, solda alet panosu</span>
-                          <button onClick={() => toggleGarageCars(gar)}>{hasCars ? "Örnek arabayı kaldır" : "Örnek araba koy"}</button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                {renderOutBox()}
                 <div className="catgrid">
                   {ENV_KINDS.map((k) => (
                     <button key={k.kind} className={envPick === k.kind ? "on" : ""} onClick={() => setEnvPick(k.kind)}>
@@ -2846,6 +2847,19 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   {fi > 0 && <button onClick={copyBelow}>Alt katın duvarlarını kopyala</button>}
                   {full.floors.length > 1 && <button className="danger" onClick={deleteFloor}>Bu katı sil</button>}
                 </div>
+                <div className="outbox movebox">
+                  <div className="outrow"><b>🏠 Evi taşı / yönünü değiştir</b></div>
+                  <div className="outrow mvbtns">
+                    <button onClick={() => nudgeHouse(-1, 0)} aria-label="Batıya 1 m">◀</button>
+                    <button onClick={() => nudgeHouse(0, -1)} aria-label="Kuzeye 1 m">▲</button>
+                    <button onClick={() => nudgeHouse(0, 1)} aria-label="Güneye 1 m">▼</button>
+                    <button onClick={() => nudgeHouse(1, 0)} aria-label="Doğuya 1 m">▶</button>
+                    <button onClick={() => nudgeHouse(0, 0, -5)} aria-label="Sola döndür">⟲ 5°</button>
+                    <button onClick={() => nudgeHouse(0, 0, 5)} aria-label="Sağa döndür">⟳ 5°</button>
+                  </div>
+                  <div className="muted small">Her tık 1 m / 5°. Geri al çalışır. 3D'de “Evin yerini değiştir” ile sürükleyebilirsin.</div>
+                </div>
+                {renderOutBox()}
                 <div className="stats">
                   <div><span>Arsa</span><b>{plot.closed ? fmt(area(plot.points)) + " m²" : "—"}</b></div>
                   <div><span>Oda toplamı</span><b>{fmt(totalRoomArea)} m²</b></div>
