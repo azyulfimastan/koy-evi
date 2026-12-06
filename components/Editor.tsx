@@ -16,7 +16,7 @@ import { floorBases, totalHeight, type V3 } from "@/lib/scene3d";
 import { FACADES, applyFacade } from "@/lib/facade";
 import { BASE_TEX, EXT_TEX, FLOOR_DEFAULT, FLOOR_TEX, INT_TEX, ROOF_TEX } from "@/lib/textures";
 import type { Finish, EnvKind, EnvObj } from "@/lib/types";
-import { FENCES, TREE_ROWS, ZONES, fenceKeyOf, fenceTrees, isFenceTree, isGround, isLamp, isPerimeterFence, lampObj, outdoorLights, perimeterFence, treeKeyOf, zoneObj, type FenceKey, type TreeKey, type ZoneKey } from "@/lib/land";
+import { GATE_KINDS, gateKeyOf, gateName, gateOpen, isGate, FENCES, TREE_ROWS, ZONES, fenceKeyOf, fenceTrees, isFenceTree, isGround, isLamp, isPerimeterFence, lampObj, outdoorLights, perimeterFence, treeKeyOf, zoneObj, type FenceKey, type GateKey, type TreeKey, type ZoneKey } from "@/lib/land";
 import { entranceDoor } from "@/lib/solar";
 import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
@@ -1764,7 +1764,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   );
   };
   /* ---- peyzaj: çit, ağaç sırası, bahçe alanları, ışıklar ---- */
-  const gateOf = () => { const g = dataRef.current.env.objs.find((o) => o.name === "Arsa giriş kapısı"); return g ? { x: g.x, y: g.y } : undefined; };
+  const gateOf = () => { const g = dataRef.current.env.objs.find(isGate); return g ? { x: g.x, y: g.y } : undefined; };
   function setFenceStyle(key: FenceKey | null) {
     const f = fullRef.current;
     if (!f.plot.points.length) { setNote("Önce arsayı çiz."); return; }
@@ -1772,6 +1772,48 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const add = key ? perimeterFence(f.plot.points, key, uid, gateOf()) : [];
     apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...base, ...add] } });
     setNote(key ? `${FENCES.find((x) => x.key === key)!.name} arsanın çevresine çekildi.` : "Arsa çiti kaldırıldı.");
+  }
+  /** giriş kapısı türünü değiştir (yoksa evin giriş kapısına en yakın arsa kenarına koyar) */
+  function setGate(key: GateKey) {
+    const f = fullRef.current;
+    let objs = f.env.objs;
+    let g = objs.find(isGate);
+    let created = false;
+    if (!g) {
+      const pl = f.plot.points;
+      if (pl.length < 3) { setNote("Önce arsayı çiz."); return; }
+      const door = entranceDoor(f);
+      const ref = door ?? { x: pl.reduce((a, q) => a + q.x, 0) / pl.length, y: pl.reduce((a, q) => a + q.y, 0) / pl.length };
+      let best: { x: number; y: number; rot: number; d: number } | null = null;
+      for (let i = 0; i < pl.length; i++) {
+        const a = pl[i], b = pl[(i + 1) % pl.length];
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        if (L < 5) continue;
+        const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+        const t = Math.max(2, Math.min(L - 2, (ref.x - a.x) * ux + (ref.y - a.y) * uy));
+        const x = a.x + ux * t, y = a.y + uy * t, d = Math.hypot(ref.x - x, ref.y - y);
+        if (!best || d < best.d) best = { x, y, rot: (Math.atan2(uy, ux) * 180) / Math.PI, d };
+      }
+      if (!best) return;
+      g = { id: uid(), kind: "fence", name: gateName("normal", false), x: best.x, y: best.y, rot: best.rot, w: 3.6, d: 0.25, h: 1.6, color: "#6b4a2b" };
+      objs = [...objs, g];
+      created = true;
+    }
+    const open = gateOpen(g.name);
+    const ng = { ...g, name: gateName(key, open), w: key === "normal" ? 3.6 : 3.8, h: key === "normal" ? 1.6 : 1.8 };
+    objs = objs.map((q) => (q.id === g!.id ? ng : q));
+    const fenceObj = objs.find(isPerimeterFence);
+    const fk = fenceObj ? fenceKeyOf(fenceObj.name) : null;
+    if (created && fk) objs = [...objs.filter((o) => !isPerimeterFence(o)), ...perimeterFence(f.plot.points, fk, uid, { x: ng.x, y: ng.y })];
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs } });
+    setNote(key === "normal" ? "Giriş kapısı normal (ahşap) yapıldı." : `${GATE_KINDS.find((k) => k.key === key)!.name} kapı konuldu. Kumandayla açıp kapatabilirsin.`);
+  }
+  function toggleGate() {
+    const g = dataRef.current.env.objs.find(isGate);
+    if (!g || gateKeyOf(g.name) === "normal") return;
+    const o = gateOpen(g.name);
+    patchEnv(g.id, (q) => ({ ...q, name: gateName(gateKeyOf(q.name), !o) }));
+    setNote(o ? "Kapı kumandayla kapandı." : "Kapı kumandayla açıldı.");
   }
   function setTreeRow(key: TreeKey | null) {
     const f = fullRef.current;
@@ -1832,6 +1874,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const fk = objs.find(isPerimeterFence) ? fenceKeyOf(objs.find(isPerimeterFence)!.name) : null;
     const tkObj = objs.find(isFenceTree);
     const tk = tkObj ? (tkObj.name.startsWith("Çit ağacı · Karışık") ? "karisik" : treeKeyOf(tkObj.name)) : null;
+    const gObj = objs.find(isGate);
+    const gk = gObj ? gateKeyOf(gObj.name) : "normal";
+    const gOpen = gObj ? gateOpen(gObj.name) : false;
     const lights = objs.some(isLamp);
     const zones = objs.filter((o) => isGround(o) && !/Yürüme|Araç/.test(o.name)).length;
     return (
@@ -1840,6 +1885,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           <div className="chips">
             <button className={!fk ? "on" : ""} onClick={() => setFenceStyle(null)}>Yok</button>
             {FENCES.map((x) => (<button key={x.key} className={fk === x.key ? "on" : ""} onClick={() => setFenceStyle(x.key)}>{x.name}</button>))}
+          </div></div>
+        <div className="outrow"><b>🚪 Giriş kapısı</b>
+          <div className="chips">
+            {GATE_KINDS.map((x) => (<button key={x.key} className={gk === x.key ? "on" : ""} onClick={() => setGate(x.key)}>{x.name}</button>))}
+            {gk !== "normal" && <button className="remote" onClick={toggleGate}>📡 Kumanda: {gOpen ? "Kapat" : "Aç"}</button>}
           </div></div>
         <div className="outrow"><b>🌳 Çit arkası ağaç</b>
           <div className="chips">
@@ -2889,6 +2939,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   <span>Renk</span>
                   <input type="color" value={selEnv.color} onChange={(e) => patchEnv(selEnv.id, (q) => ({ ...q, color: e.target.value }))} />
                 </label>
+                {isGate(selEnv) && gateKeyOf(selEnv.name) !== "normal" && (
+                  <button className="remote" onClick={toggleGate}>📡 Kumanda: {gateOpen(selEnv.name) ? "Kapıyı kapat" : "Kapıyı aç"}</button>
+                )}
                 <div className="row">
                   <button onClick={() => patchEnv(selEnv.id, (q) => ({ ...q, rot: (q.rot + 90) % 360 }))}>↻ 90° döndür</button>
                   <button onClick={() => dupEnv(selEnv)}>Çoğalt</button>

@@ -1,6 +1,6 @@
 import type { EnvKind, EnvObj, Sun } from "./types";
 import { CAR, GAR, carSlots, garageKindOf } from "./outb";
-import { fenceKeyOf, zoneKeyOf } from "./land";
+import { fenceKeyOf, gateKeyOf, gateOpen, isGate, zoneKeyOf } from "./land";
 
 export const ENV_KINDS: { kind: EnvKind; name: string; w: number; d: number; h: number; color: string }[] = [
   { kind: "tree", name: "Ağaç", w: 4, d: 4, h: 6, color: "#4f8a3a" },
@@ -114,6 +114,17 @@ export function drawEnv(g: CanvasRenderingContext2D, o: Pick<EnvObj, "kind" | "x
     g.fillStyle = "#ffcf6a";
     g.strokeStyle = "#7a5a1a";
     g.beginPath(); g.arc(0, 0, 0.22, 0, Math.PI * 2); g.fill(); g.stroke();
+  } else if (o.kind === "fence" && isGate(o) && gateKeyOf(o.name) !== "normal") {
+    const gk = gateKeyOf(o.name), op = gateOpen(o.name);
+    g.fillStyle = "#a8a8a2"; g.fillRect(-w / 2, -0.2, 0.4, 0.4); g.fillRect(w / 2 - 0.4, -0.2, 0.4, 0.4);
+    g.strokeStyle = "#33373b"; g.lineWidth = Math.max(2 / s, 0.07);
+    const LW = w - 0.8;
+    g.beginPath();
+    if (gk === "surgulu") { const x0 = op ? LW / 2 - 0.1 : -LW / 2; g.moveTo(x0, op ? 0.3 : 0); g.lineTo(x0 + LW, op ? 0.3 : 0); if (op) g.setLineDash([4 / s, 3 / s]); }
+    else if (!op) { g.moveTo(-LW / 2, 0); g.lineTo(LW / 2, 0); }
+    else { g.moveTo(-LW / 2, 0); g.lineTo(-LW / 2, LW / 2); g.moveTo(LW / 2, 0); g.lineTo(LW / 2, LW / 2); }
+    g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#ff9a1a"; g.beginPath(); g.arc(-w / 2 + 0.2, 0, 0.1, 0, Math.PI * 2); g.fill();
   } else if (o.kind === "fence" && fenceKeyOf(o.name)) {
     const fk = fenceKeyOf(o.name)!, th = Math.max(d, 0.12);
     if (fk === "cali") { g.fillStyle = "#4e8c3f"; g.fillRect(-w / 2, -th, w, th * 2); g.strokeStyle = "rgba(30,70,30,0.8)"; g.strokeRect(-w / 2, -th, w, th * 2); }

@@ -8,7 +8,7 @@ export { outsideMask };
 import { roofInfo, roofParts, type RoofInfo } from "./roof";
 import { balconyRect } from "./balcony";
 import { GAR, carSlots, garageKindOf } from "./outb";
-import { fenceKeyOf, zoneKeyOf } from "./land";
+import { fenceKeyOf, gateKeyOf, gateOpen, isGate, zoneKeyOf } from "./land";
 import { terrainFn } from "./terrain";
 import type { Balcony } from "./types";
 import { LAND, stairBox, stairLocal, stairRise, stairSteps, TREAD } from "./stairs";
@@ -1864,6 +1864,49 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
       lt.position.set(0, topY + 0.3, 0);
       lt.userData.lampLight = true;
       og.add(lt);
+    } else if (isGate(o) && gateKeyOf(o.name) !== "normal") {
+      // elektrikli giriş kapısı: taş sütunlar, antrasit dikey lamalı kanat(lar), kumanda lambası
+      const gk = gateKeyOf(o.name), open = gateOpen(o.name);
+      const gh = 1.8;
+      const stoneM = std("#9a9488", 1); stoneM.flatShading = false; stoneM.map = getTex("stone") ?? null;
+      const darkM = std("#33373b", 0.5); darkM.metalness = 0.35; darkM.flatShading = false;
+      const capM = std("#6f6a62", 0.9);
+      const post = (x: number) => {
+        add(new THREE.BoxGeometry(0.4, gh + 0.2, 0.4), stoneM, x, (gh + 0.2) / 2, 0);
+        add(new THREE.BoxGeometry(0.48, 0.07, 0.48), capM, x, gh + 0.235, 0);
+      };
+      post(-w / 2 + 0.2); post(w / 2 - 0.2);
+      const LW = w - 0.8; // iki sütun arası açıklık
+      const leaf = (len: number) => {
+        const lg = new THREE.Group();
+        const part = (gw: number, gh2: number, x: number, y: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(gw, gh2, 0.05), darkM); m.position.set(x, y, 0); m.castShadow = true; m.receiveShadow = true; lg.add(m); };
+        part(len, 0.08, 0, 0.18); part(len, 0.08, 0, gh - 0.05);
+        part(0.06, gh - 0.2, -len / 2 + 0.03, gh / 2 + 0.05); part(0.06, gh - 0.2, len / 2 - 0.03, gh / 2 + 0.05);
+        const ns = Math.max(3, Math.floor(len / 0.13));
+        for (let i = 0; i < ns; i++) part(0.05, gh - 0.3, -len / 2 + 0.12 + i * ((len - 0.24) / Math.max(1, ns - 1)), gh / 2 + 0.05);
+        return lg;
+      };
+      if (gk === "surgulu") {
+        const lg = leaf(LW);
+        lg.position.set(open ? LW - 0.1 : 0, 0, 0.3); // açılınca çitin arkasına kayar
+        og.add(lg);
+        add(new THREE.BoxGeometry(LW * 2, 0.05, 0.1), std("#5a5f66", 0.6), LW / 2, 0.025, 0.3); // ray
+      } else {
+        const half = LW / 2;
+        for (const sd of [-1, 1]) {
+          const lg = leaf(half - 0.02);
+          const piv = new THREE.Group();
+          piv.position.set(sd * (LW / 2), 0, 0);
+          lg.position.set(-sd * (half / 2), 0, 0);
+          piv.add(lg);
+          piv.rotation.y = open ? sd * (Math.PI / 2) * 0.95 : 0;
+          og.add(piv);
+        }
+      }
+      // kumanda kutusu + lamba (gece parlar)
+      add(new THREE.BoxGeometry(0.12, 0.3, 0.1), std("#2a2d31", 0.6), w / 2 - 0.2, 1.1, 0.26);
+      const gl = add(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: "#ff9a1a", emissive: "#ff9a1a", emissiveIntensity: open ? 1.6 : 0.5 }), -w / 2 + 0.2, gh + 0.34, 0);
+      gl.castShadow = false;
     } else if (o.kind === "fence" && fenceKeyOf(o.name) && fenceKeyOf(o.name) !== "tahta") {
       const fk = fenceKeyOf(o.name)!;
       const along = w >= d;
