@@ -2063,8 +2063,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     ["yapi", "🏠 Yapı", ["build", "roof"]],
   ];
   const [grp, setGrp] = useState<string | null>(null);
+  const leave3d = () => { setIs3d(false); setSel(null); setChain(null); setWalk(null); setPick3(null); setPlaying(false); };
   const toolGrp = GROUPS.find((g) => g[2].includes(tool))?.[0] ?? null;
-  const curGrp = grp ?? toolGrp;
+  const curGrp = is3d ? grp : grp ?? toolGrp;
   useEffect(() => { setGrp(null); }, [tool]);
   const modes: [Tool, string][] = [
     ["select", "Seç"],
@@ -2137,9 +2138,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           )}
         </span>
       </div>
-      {!is3d && (<>
       <div className="tools modes groups">
-        <button className={tool === "select" ? "on" : ""} onClick={() => { chooseTool("select"); setGrp(null); }}>Seç</button>
+        <button className={!is3d && tool === "select" ? "on" : ""} onClick={() => { if (is3d) leave3d(); chooseTool("select"); setGrp(null); }}>Seç</button>
         {GROUPS.map(([g, l, ts]) => (
           <button key={g} className={"grp" + (curGrp === g ? " on" : "") + (guideTool && ts.includes(guideTool as Tool) && curGrp !== g ? " glow" : "")} aria-expanded={curGrp === g} onClick={() => setGrp(curGrp === g ? null : g)}>
             {l} {curGrp === g ? "▴" : "▾"}
@@ -2149,12 +2149,13 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       {curGrp && (
         <div className="tools modes subtools">
           {GROUPS.find((x) => x[0] === curGrp)![2].map((t) => (
-            <button key={t} className={(tool === t ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => chooseTool(t)}>
+            <button key={t} className={(tool === t ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => { if (is3d) leave3d(); chooseTool(t); }}>
               {modes.find((m) => m[0] === t)![1]}
             </button>
           ))}
         </div>
       )}
+      {!is3d && (<>
       <div className="tools">
         <button onClick={undo} disabled={!past.current.length}>↶ Geri al</button>
         <button onClick={redo} disabled={!future.current.length}>↷ İleri al</button>
