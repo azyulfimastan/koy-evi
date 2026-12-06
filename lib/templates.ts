@@ -217,7 +217,7 @@ export const LEGACY_TEMPLATES: { key: string; name: string; desc: string; make: 
   { key: "cabin", name: "Bağ evi", desc: "Tek oda + banyo · 6\u00a0×\u00a05\u00a0m", make: cabin },
 ];
 
-export const TEMPLATES: { key: string; name: string; desc: string; make: () => unknown }[] = [
+export const TEMPLATES: { key: string; name: string; desc: string; ask?: "triangle"; make: (opt?: { tri?: boolean }) => unknown }[] = [
   { key: "empty", name: "Boş arsa", desc: "Sıfırdan kendin çiz", make: () => null },
   { key: "ourplot", name: "Bizim köy arsası", desc: "Haritadan çıkarılan gerçek şekil · ~1460\u00a0m²", make: () => ourPlot() },
   { key: "ourplot2", name: "2. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1735 m²", make: () => ourPlot(OUR_PLOT2) },

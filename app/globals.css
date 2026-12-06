@@ -518,3 +518,8 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 
 .outb { flex-wrap: wrap; gap: 6px; }
 .outb button { flex: 1 1 auto; min-height: 40px; }
+
+.triask { margin: 10px 0; padding: 10px 12px; border: 1px solid #e3dcc6; background: #f8f4e6; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
+.triask .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.triask .row button { flex: 1 1 auto; min-height: 38px; }
+.triask .row button.on { background: #3f6b2a; color: #fff; }

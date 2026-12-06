@@ -1,6 +1,7 @@
 /* RUPCA EV SON 1–3: alt 120 m² + üst 120 m² (+2 balkon ≈ 140 m²), önü verande / kış bahçesi.
    Evler "Bizim köy arsası"na, güneye (GGD) bakacak şekilde yerleştirilmiş gelir; konum scripts/place.ts ile hesaplandı. */
 import { defaultSpec, generate, newId } from "./wizard";
+import { PLOT_R_FULL, PLOT_R_MAIN } from "./ourPlot";
 import type { RoomType, WRoom, WSpec } from "./wizard";
 
 type RDef = [RoomType, number, number];
@@ -57,12 +58,14 @@ export const RUPCA_POS: Record<1 | 2 | 3, Pos> = {
   3: { px: 25, py: 29.5, hrot: -30 },
 };
 const RN = { 1: "Dikdörtgen · geniş verande", 2: "Dikdörtgen · cam kış bahçesi", 3: "L şekilli · yan kış bahçesi" } as const;
-export const RUPCA: { key: string; name: string; desc: string; make: () => unknown }[] = ([1, 2, 3] as const).map((v) => ({
+export const RUPCA: { key: string; name: string; desc: string; ask?: "triangle"; make: (opt?: { tri?: boolean }) => unknown }[] = ([1, 2, 3] as const).map((v) => ({
   key: `rupca${v}`,
   name: `RUPCA EV SON ${v}`,
-  desc: `${RN[v]} · alt ~120 m² · üst ~120 m² + 2 balkon · hobi yeri + garaj dahil · güneydoğuya bakar`,
-  make: () => {
+  desc: `${RN[v]} · arsa 1618 m² (+176 m² üçgen seçilebilir) · alt ~120 m² · üst ~120 m² + 2 balkon · hobi yeri + garaj dahil · güneydoğuya bakar`,
+  ask: "triangle",
+  make: (opt?: { tri?: boolean }) => {
     const full = buildRupca(v, RUPCA_POS[v]).full;
+    full.plot.points = (opt?.tri ? PLOT_R_FULL : PLOT_R_MAIN).map((q) => ({ ...q }));
     // hobi yeri (kuzey, evin arkası) + garaj (batı yola yakın, girişte); yerleri ev konumuna göre hesaplandı
     const two = v === 2;
     full.env.objs.push(

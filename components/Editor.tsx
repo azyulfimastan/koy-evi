@@ -15,6 +15,7 @@ import dynamic from "next/dynamic";
 import { floorBases, totalHeight, type V3 } from "@/lib/scene3d";
 import { BASE_TEX, EXT_TEX, FLOOR_DEFAULT, FLOOR_TEX, INT_TEX, ROOF_TEX } from "@/lib/textures";
 import type { Finish, EnvKind, EnvObj } from "@/lib/types";
+import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
 import type { Pick3, View3DCmd, Walk } from "./View3D";
 
@@ -2294,6 +2295,15 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                       <div><span>Alan</span><b>{fmt(area(plot.points))} m²</b></div>
                       <div><span>Çevre</span><b>{fmt(perimeter(plot.points, true))} m</b></div>
                     </div>
+                    {plotRState(plot.points) && (
+                      <div className="triask">
+                        <b>Üstteki 176 m² üçgen arsaya dahil mi?</b>
+                        <div className="row">
+                          <button className={plotRState(plot.points) === "main" ? "on" : ""} onClick={() => apply({ ...data, plot: { ...plot, points: PLOT_R_MAIN.map((q) => ({ ...q })) } })}>Dahil değil · 1618 m²</button>
+                          <button className={plotRState(plot.points) === "full" ? "on" : ""} onClick={() => apply({ ...data, plot: { ...plot, points: PLOT_R_FULL.map((q) => ({ ...q })) } })}>Dahil · 1794 m²</button>
+                        </div>
+                      </div>
+                    )}
                     <h4>Arsa eğimi</h4>
                     <NumField key={"slope" + (full.terrain?.slope ?? 0)} label="Eğim (%)" value={full.terrain?.slope ?? 0} decimals={1}
                       onCommit={(v) => edit3d((f) => ({ ...f, terrain: { slope: Math.max(0, Math.min(25, Math.round(v * 10) / 10)), dir: f.terrain?.dir ?? 0 } }))} />

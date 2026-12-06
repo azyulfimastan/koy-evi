@@ -29,6 +29,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [tpl, setTpl] = useState("empty");
+  const [tri, setTri] = useState(false); // RUPCA evleri: üstteki 176 m² üçgen arsaya dahil mi?
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [trash, setTrash] = useState<Trash[] | null>(null);
@@ -94,7 +95,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
     const r = await fetch("/api/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name || (tpl !== "empty" ? TEMPLATES.find((t) => t.key === tpl)?.name : ""), data: TEMPLATES.find((t) => t.key === tpl)?.make() ?? undefined }),
+      body: JSON.stringify({ name: name || (tpl !== "empty" ? TEMPLATES.find((t) => t.key === tpl)?.name : ""), data: TEMPLATES.find((t) => t.key === tpl)?.make({ tri }) ?? undefined }),
     });
     if (!r.ok) return setErr("Proje oluşturulamadı.");
     const p = await r.json();
@@ -202,6 +203,16 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
             </button>
           ))}
         </div>
+        {TEMPLATES.find((t) => t.key === tpl)?.ask === "triangle" && (
+          <div className="triask" role="group" aria-label="Üçgen arsa">
+            <b>Arsanın üstündeki 176 m² üçgen sizin mi?</b>
+            <div className="row">
+              <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Dahil değil · 1618 m²</button>
+              <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Dahil · 1794 m²</button>
+            </div>
+            <span className="muted small">Emin değilseniz sonra değiştirebilirsiniz: Arsa aracında "Üçgen" düğmesi.</span>
+          </div>
+        )}
       </form>
 
       <div className="bkbar">
