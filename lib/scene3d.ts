@@ -95,7 +95,10 @@ function makeMats(clip: THREE.Plane[], fin: Finish) {
   const side = clip.length ? THREE.DoubleSide : THREE.FrontSide;
   const ns = (k: string, v = 1) => ({ normalMap: getNormal(k), normalScale: new THREE.Vector2(v, v) });
   const baseTex = fin.baseTex ?? "stone";
+  const altCache: Record<string, THREE.MeshStandardMaterial> = {};
   return {
+    /** tek duvarın farklı dış kaplaması (ör. ahşap vurgu bölümü) */
+    extAlt: (tex: string) => (altCache[tex] ??= std("#ffffff", { vertexColors: true, map: getTex(tex), ...ns(tex), roughness: ROUGH[tex] ?? 0.92, side })),
     wallExt: std("#ffffff", { vertexColors: true, map: getTex(fin.extTex), ...ns(fin.extTex), roughness: ROUGH[fin.extTex] ?? 0.92, side }),
     wallInt: std("#ffffff", { vertexColors: true, map: getTex(fin.intTex), ...ns(fin.intTex, 0.6), roughness: ROUGH[fin.intTex] ?? 0.92, side }),
     wallSide: std("#ffffff", { vertexColors: true, side }),
@@ -257,6 +260,7 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
   const bExt = mkB();
   const bInt = mkB();
   const bSide = mkB();
+  const altExt = new Map<string, Bucket>();
   const fin = m.fin;
   const sizeExt = TEX_SIZE[fin.extTex] ?? 1;
   const sizeInt = TEX_SIZE[fin.intTex] ?? 1;
@@ -336,6 +340,11 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
           b = faceOut ? bExt : bInt;
           col = faceOut ? cExt : cInt;
           size = faceOut ? sizeExt : sizeInt;
+          if (faceOut && w.extTex && w.extTex !== fin.extTex) {
+            if (!altExt.has(w.extTex)) altExt.set(w.extTex, mkB());
+            b = altExt.get(w.extTex)!;
+            size = TEX_SIZE[w.extTex] ?? 1;
+          }
         }
         b.ids.push(w.id);
         for (let k = 0; k < 3; k++) {
@@ -477,6 +486,15 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
     if (!bg) continue;
     const mesh = new THREE.Mesh(bg, mat);
     mesh.userData = { pick: "wall", face, ids: b.ids };
+    mesh.castShadow = !cut;
+    mesh.receiveShadow = !cut;
+    g.add(mesh);
+  }
+  for (const [tex, b] of altExt) {
+    const bg = bucketGeo(b);
+    if (!bg) continue;
+    const mesh = new THREE.Mesh(bg, m.extAlt(tex));
+    mesh.userData = { pick: "wall", face: "ext", ids: b.ids };
     mesh.castShadow = !cut;
     mesh.receiveShadow = !cut;
     g.add(mesh);

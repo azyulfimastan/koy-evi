@@ -13,6 +13,7 @@ import type { Region } from "@/lib/rooms";
 import { VERSION } from "./App";
 import dynamic from "next/dynamic";
 import { floorBases, totalHeight, type V3 } from "@/lib/scene3d";
+import { FACADES, applyFacade } from "@/lib/facade";
 import { BASE_TEX, EXT_TEX, FLOOR_DEFAULT, FLOOR_TEX, INT_TEX, ROOF_TEX } from "@/lib/textures";
 import type { Finish, EnvKind, EnvObj } from "@/lib/types";
 import { FENCES, TREE_ROWS, ZONES, fenceKeyOf, fenceTrees, isFenceTree, isGround, isLamp, isPerimeterFence, lampObj, outdoorLights, perimeterFence, treeKeyOf, zoneObj, type FenceKey, type TreeKey, type ZoneKey } from "@/lib/land";
@@ -2522,6 +2523,10 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   </>
                 )}
                 <h4>Malzeme ve renkler</h4>
+                <div className="muted small">Hazır cephe stili (tek tık):</div>
+                <div className="facades">
+                  {FACADES.map((st) => (<button key={st.key} onClick={() => { commit(fullRef.current); setFull(applyFacade(fullRef.current, st)); }}>{st.name}</button>))}
+                </div>
                 <MatRow label="Dış duvar" color={full.fin.extColor} tex={full.fin.extTex} opts={EXT_TEX}
                   onColor={(c) => setFin({ extColor: c })} onTex={(t) => setFin({ extTex: t })} />
                 <MatRow label="İç duvar" color={full.fin.intColor} tex={full.fin.intTex} opts={INT_TEX}
@@ -2653,6 +2658,13 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                 </label>
                 <h4>Boya / kaplama rengi (3D)</h4>
                 <label className="edge">
+                  <span>Dış kaplama (vurgu)</span>
+                  <select value={selWall.extTex ?? ""} onChange={(e) => patchWall(selWall.id, (w) => ({ ...w, extTex: e.target.value || undefined }))}>
+                    <option value="">Genel ({EXT_TEX.find((t) => t[0] === full.fin.extTex)?.[1] ?? "düz"})</option>
+                    {EXT_TEX.map(([k, n]) => (<option key={k} value={k}>{n}</option>))}
+                  </select>
+                </label>
+                <label className="edge">
                   <span>Dış yüz</span>
                   <input type="color" value={selWall.ext ?? full.fin.extColor} onChange={(e) => patchWall(selWall.id, (w) => ({ ...w, ext: e.target.value }))} />
                 </label>
@@ -2660,8 +2672,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   <span>İç yüz</span>
                   <input type="color" value={selWall.int ?? full.fin.intColor} onChange={(e) => patchWall(selWall.id, (w) => ({ ...w, int: e.target.value }))} />
                 </label>
-                {(selWall.ext || selWall.int) && (
-                  <button onClick={() => patchWall(selWall.id, (w) => ({ ...w, ext: undefined, int: undefined }))}>Genel renge dön</button>
+                {(selWall.ext || selWall.int || selWall.extTex) && (
+                  <button onClick={() => patchWall(selWall.id, (w) => ({ ...w, ext: undefined, int: undefined, extTex: undefined }))}>Genel renge dön</button>
                 )}
                 <div className="muted small">Uçlardaki turuncu noktaları sürükleyerek uzat, duvarın gövdesini sürükleyerek taşı.</div>
                 <button className="danger" onClick={deleteSel}>Duvarı sil</button>
