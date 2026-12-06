@@ -198,7 +198,7 @@ function cabin() {
   };
 }
 
-import { EXAMPLES } from "./exampleHouses";
+import { EXAMPLES, REVIZE } from "./exampleHouses";
 import { RUPCA } from "./rupcaHouses";
 
 /** Bizim köy arsası: Google Haritalar uydu görüntüsünden ölçekle (20 m çubuğu) çıkarıldı; ölçüler yaklaşık (±1–2 m), kuzey üstte */
@@ -224,4 +224,5 @@ export const TEMPLATES: { key: string; name: string; desc: string; ask?: "triang
   { key: "ourplot3", name: "3. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1848\u00a0m²", make: () => ourPlot(OUR_PLOT3) },
   ...RUPCA,
   ...EXAMPLES,
+  ...REVIZE,
 ];

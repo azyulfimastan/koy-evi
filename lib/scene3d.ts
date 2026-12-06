@@ -1696,10 +1696,18 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
       body.flatShading = false;
       const glass = new THREE.MeshStandardMaterial({ color: "#2b3947", roughness: 0.1, metalness: 0.4 });
       const tyre = std("#1c1c1c", 1);
-      const L = w, Wd = d;
-      add(new THREE.BoxGeometry(L, 0.62, Wd), body, 0, 0.19 + 0.31, 0);
-      add(new THREE.BoxGeometry(L * 0.46, 0.5, Wd * 0.88), body, -L * 0.04, 0.81 + 0.25, 0);
-      add(new THREE.BoxGeometry(L * 0.47, 0.4, Wd * 0.9), glass, -L * 0.04, 0.86 + 0.2, 0).scale.set(1.001, 1, 1);
+      const L = w, Wd = d, k = L / 4.41, hk = h / 1.47;
+      // yan görünüş silüeti (Honda City planından): ön kaput, ön cam eğimi, tavan, arka cam, bagaj
+      const pr = (pts: number[][], depth: number) => {
+        const sh = new THREE.Shape();
+        pts.forEach(([x, y], i) => (i ? sh.lineTo(x * k, y * hk) : sh.moveTo(x * k, y * hk)));
+        const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false });
+        g.translate(0, 0, -depth / 2);
+        return g;
+      };
+      add(pr([[-2.2, 0.28], [-2.2, 0.62], [-1.95, 0.9], [-1.4, 0.98], [-0.8, 1.0], [0.75, 1.0], [1.3, 0.92], [2.0, 0.8], [2.2, 0.62], [2.2, 0.28]], Wd * 0.96), body);
+      add(pr([[-1.3, 0.98], [-0.78, 1.42], [0.1, 1.46], [0.72, 1.0]], Wd * 0.99), glass);
+      add(pr([[-0.78, 1.42], [0.1, 1.46], [0.1, 1.47], [-0.78, 1.47]], Wd * 0.9), body);
       add(new THREE.BoxGeometry(0.05, 0.14, Wd * 0.8), std("#d33", 0.5), -L / 2, 0.62, 0); // stop
       add(new THREE.BoxGeometry(0.05, 0.14, Wd * 0.8), std("#fff6c8", 0.5), L / 2, 0.58, 0); // far
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {

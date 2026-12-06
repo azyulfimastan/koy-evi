@@ -3,6 +3,8 @@
    Evler sihirbaz üreticisiyle kurulur; sihirbazda açıp değiştirilebilir. */
 import { defaultSpec, generate, newId, RT } from "./wizard";
 import type { RoomType, WRoom, WSpec, WWing } from "./wizard";
+import { garageObjs, hobiObj } from "./outb";
+import { PLOT_R_FULL, PLOT_R_MAIN } from "./ourPlot";
 
 type Struct = "sundurma" | "garaj" | "kisbahcesi" | "caybahcesi";
 type Shape = "rect" | "square" | "L";
@@ -25,7 +27,7 @@ const room = (type: RoomType, w: number, d: number, block?: number, band?: "S" |
 
 const SIZE: Record<Struct, [number, number]> = { sundurma: [6, 3.5], garaj: [3.5, 6], kisbahcesi: [4.5, 4.5], caybahcesi: [4.5, 4.5] };
 
-function build(ex: Ex): ReturnType<typeof generate> {
+function build(ex: Ex, rv = false): ReturnType<typeof generate> {
   const s: WSpec = defaultSpec();
   const inside = ex.shape !== "L" && !ex.detached; // yan yapı ev gövdesinin içinde (birleşik)
   const [sw, sd] = SIZE[ex.struct];
@@ -68,11 +70,12 @@ function build(ex: Ex): ReturnType<typeof generate> {
   s.shape = ex.shape === "L" ? "custom" : "rect";
   s.plotW = ex.detached ? 36 : 28;
   s.plotD = 32;
+  if (rv) { s.ourPlot = true; s.px = 24.5; s.py = 30; s.hrot = -30; } // bizim arsa: RUPCA ile aynı yerleşim
   void RT;
   return generate(s);
 }
 
-export type ExampleDef = { key: string; name: string; desc: string; make: () => unknown };
+export type ExampleDef = { key: string; name: string; desc: string; ask?: "triangle"; make: (opt?: { tri?: boolean }) => unknown };
 
 function mk(ex: Ex, n: number): ExampleDef {
   const stairs = ex.stairs === "in" ? "iç merdiven" : "dış merdiven";
@@ -120,3 +123,18 @@ const LIST: Ex[] = [
 
 export const EXAMPLES: ExampleDef[] = LIST.map((e, i) => mk(e, i + 1));
 export const buildExample = build;
+
+/** revize1..16: aynı 16 ev, bizim arsa (1618 m², istenirse +176 m² üçgen) + çevre + hobi yeri; "ayrı garajlı" olanlara Honda City ölçülü garaj */
+export const REVIZE: ExampleDef[] = LIST.map((ex, i) => ({
+  key: `rev${i + 1}`,
+  name: `revize${i + 1}`,
+  desc: `${EXAMPLES[i].name.replace(/^\d+\.\s*/, "")} · bizim arsaya göre · alt 120 · üst 140 m² · hobi yeri${ex.detached ? " + garaj" : ""}`,
+  ask: "triangle" as const,
+  make: (opt?: { tri?: boolean }) => {
+    const full = build(ex, true).full;
+    full.plot.points = (opt?.tri ? PLOT_R_FULL : PLOT_R_MAIN).map((q) => ({ ...q }));
+    full.env.objs.push(hobiObj(23.5, 8, newId()));
+    if (ex.detached) full.env.objs.push(...garageObjs("g1", 6, 33.5, true, newId));
+    return full;
+  },
+}));
