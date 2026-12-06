@@ -8,6 +8,7 @@ export { outsideMask };
 import { roofInfo, roofParts, type RoofInfo } from "./roof";
 import { balconyRect } from "./balcony";
 import { GAR, carSlots, garageKindOf } from "./outb";
+import { fenceKeyOf, zoneKeyOf } from "./land";
 import { terrainFn } from "./terrain";
 import type { Balcony } from "./types";
 import { LAND, stairBox, stairLocal, stairRise, stairSteps, TREAD } from "./stairs";
@@ -1779,6 +1780,115 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
               add(gg, win);
             }
       }
+    } else if (o.kind === "ground") {
+      const zk = zoneKeyOf(o.name);
+      const hh = Math.max(0.03, h);
+      const gm = std(o.color, 1);
+      gm.flatShading = false;
+      add(new THREE.BoxGeometry(w, hh, d), gm, 0, hh / 2, 0);
+      const along = w >= d;
+      const L = along ? d : w, M = along ? w : d; // L: sıralar arası yön, M: sıra uzunluğu
+      const place = (geo: THREE.BufferGeometry, mat: THREE.Material, t: number, u: number, y: number) => {
+        const m2 = add(geo, mat, along ? u : t, y, along ? t : u);
+        return m2;
+      };
+      if (zk === "ekim" || zk === "domates" || zk === "salata") {
+        const step = zk === "ekim" ? 0.8 : 1.0;
+        const nr = Math.max(2, Math.floor(L / step));
+        const ridge = std("#4a321b", 1);
+        ridge.flatShading = false;
+        for (let i = 0; i < nr; i++) {
+          const t = -L / 2 + (i + 0.5) * (L / nr);
+          const rg = new THREE.BoxGeometry(along ? M - 0.3 : 0.34, 0.14, along ? 0.34 : M - 0.3);
+          add(rg, ridge, along ? 0 : t, hh + 0.07, along ? t : 0);
+          if (zk === "ekim") {
+            // yeşeren fide sıraları
+            const np = Math.floor((M - 0.5) / 0.35);
+            const sm = std("#5da34a", 1);
+            for (let j = 0; j < np; j += 1) { const u = -M / 2 + 0.3 + j * 0.35; place(new THREE.ConeGeometry(0.06, 0.16, 5), sm, t, u, hh + 0.22); }
+          } else if (zk === "domates") {
+            const np = Math.max(2, Math.floor((M - 0.6) / 1.1));
+            const sm = std("#3f8a37", 1), tm = std("#d6402d", 0.6), pm = std("#8b6b3d", 1);
+            for (let j = 0; j < np; j++) {
+              const u = -M / 2 + 0.5 + j * ((M - 1.0) / Math.max(1, np - 1));
+              place(new THREE.CylinderGeometry(0.02, 0.02, 1.3, 5), pm, t, u, hh + 0.7); // herek
+              place(new THREE.SphereGeometry(0.3, 6, 5), sm, t, u, hh + 0.7).scale.set(1, 1.6, 1);
+              for (let q = 0; q < 3; q++) place(new THREE.SphereGeometry(0.07, 6, 5), tm, t + (q - 1) * 0.12, u + (q % 2 ? 0.1 : -0.1), hh + 0.3 + q * 0.28);
+            }
+          } else {
+            const np = Math.max(2, Math.floor((M - 0.5) / 0.4));
+            const sm = std("#7cc24c", 1), sm2 = std("#5fa83c", 1);
+            for (let j = 0; j < np; j++) { const u = -M / 2 + 0.35 + j * ((M - 0.7) / Math.max(1, np - 1)); const lf = place(new THREE.SphereGeometry(0.17, 6, 4), j % 2 ? sm : sm2, t, u, hh + 0.2); lf.scale.set(1, 0.55, 1); }
+          }
+        }
+      } else if (zk === "tas") {
+        const ln = std("#6f6753", 1);
+        for (let x = -w / 2 + 0.45; x < w / 2 - 0.1; x += 0.45) add(new THREE.BoxGeometry(0.03, 0.012, d), ln, x, hh + 0.006, 0);
+        for (let y = -d / 2 + 0.45; y < d / 2 - 0.1; y += 0.45) add(new THREE.BoxGeometry(w, 0.012, 0.03), ln, 0, hh + 0.006, y);
+      } else if (zk === "asfalt") {
+        const dash = std("#e8e8e8", 1);
+        const n = Math.floor(M / 3);
+        for (let i = 0; i < n; i++) { const t = -M / 2 + (i + 0.5) * (M / n); add(new THREE.BoxGeometry(along ? 1.2 : 0.1, 0.01, along ? 0.1 : 1.2), dash, along ? t : 0, hh + 0.006, along ? 0 : t); }
+      }
+    } else if (o.kind === "lamp") {
+      const wallLamp = /^Duvar/.test(o.name);
+      const metal = std("#2b2b2b", 0.5);
+      const glow = new THREE.MeshStandardMaterial({ color: "#fff1d0", emissive: "#ffcf80", emissiveIntensity: 0, roughness: 0.4 });
+      const topY = wallLamp ? 2.3 : h;
+      if (!wallLamp) {
+        add(new THREE.CylinderGeometry(0.04, 0.06, h, 8), metal, 0, h / 2, 0);
+        add(new THREE.CylinderGeometry(0.16, 0.1, 0.06, 10), metal, 0, h + 0.03, 0);
+      } else add(new THREE.BoxGeometry(0.1, 0.22, 0.1), metal, 0, topY, 0);
+      const gl = add(new THREE.SphereGeometry(wallLamp ? 0.1 : 0.13, 10, 8), glow, 0, topY + (wallLamp ? 0.18 : 0.14), 0);
+      gl.userData.lampGlow = true;
+      gl.castShadow = false;
+      const lt = new THREE.PointLight(0xffc27a, 0, wallLamp ? 9 : 12, 2);
+      lt.position.set(0, topY + 0.3, 0);
+      lt.userData.lampLight = true;
+      og.add(lt);
+    } else if (o.kind === "fence" && fenceKeyOf(o.name) && fenceKeyOf(o.name) !== "tahta") {
+      const fk = fenceKeyOf(o.name)!;
+      const along = w >= d;
+      const L = along ? w : d;
+      const bx = (a0: number, a1: number, y0: number, y1: number, th: number, mat: THREE.Material, off = 0) => add(new THREE.BoxGeometry(along ? a1 - a0 : th, y1 - y0, along ? th : a1 - a0), mat, along ? (a0 + a1) / 2 : off, (y0 + y1) / 2, along ? off : (a0 + a1) / 2);
+      if (fk === "cali") {
+        const n = Math.max(2, Math.round(L / 1.6));
+        for (let i = 0; i < n; i++) {
+          const t = -L / 2 + (i + 0.5) * (L / n);
+          const mt = leafMat("#ffffff");
+          mt.color = shade(o.color, i);
+          const bm = add(blob(hs * 0.37 + i * 2.3, 0.2), mt, along ? t : 0, h * 0.5, along ? 0 : t);
+          bm.scale.set(along ? (L / n) * 0.62 : 0.6, h * 0.5, along ? 0.6 : (L / n) * 0.62);
+        }
+      } else if (fk === "tas") {
+        const sm = std(o.color, 1);
+        sm.flatShading = false;
+        sm.map = getTex("stone") ?? null;
+        bx(-L / 2, L / 2, 0, h, 0.35, sm);
+        const cap = std("#8e8878", 1);
+        bx(-L / 2 - 0.03, L / 2 + 0.03, h, h + 0.07, 0.42, cap);
+        const jn = std("#7b7566", 1);
+        for (let y = 0.3; y < h; y += 0.3) bx(-L / 2, L / 2, y, y + 0.015, 0.36, jn);
+      } else if (fk === "demir") {
+        const im = std(o.color, 0.4);
+        im.metalness = 0.5;
+        im.flatShading = false;
+        bx(-L / 2, L / 2, 0.1, 0.16, 0.05, im);
+        bx(-L / 2, L / 2, h - 0.08, h - 0.02, 0.05, im);
+        const nb = Math.floor(L / 0.13);
+        for (let i = 0; i <= nb; i++) { const t = -L / 2 + (i * L) / nb; bx(t - 0.012, t + 0.012, 0, h, 0.025, im); }
+        const np = Math.max(2, Math.round(L / 2.5) + 1);
+        for (let i = 0; i < np; i++) { const t = -L / 2 + (i * L) / (np - 1); bx(t - 0.04, t + 0.04, 0, h + 0.12, 0.08, im); }
+      } else {
+        // tel örgü: dikmeler + ince yatay/dikey teller
+        const pm = std("#595f66", 0.6);
+        const wm = std("#aab2ba", 0.4);
+        const np = Math.max(2, Math.round(L / 2.5) + 1);
+        for (let i = 0; i < np; i++) { const t = -L / 2 + (i * L) / (np - 1); bx(t - 0.04, t + 0.04, 0, h + 0.1, 0.08, pm); }
+        for (let y = 0.15; y < h; y += 0.15) bx(-L / 2, L / 2, y, y + 0.012, 0.012, wm);
+        const nv = Math.floor(L / 0.15);
+        for (let i = 0; i <= nv; i++) { const t = -L / 2 + (i * L) / nv; bx(t - 0.005, t + 0.005, 0.05, h, 0.01, wm); }
+      }
     } else if (o.kind === "fence") {
       // ahşap çit: dikmeler, iki kuşak ve tahtalar
       const along = w >= d;
@@ -1945,6 +2055,8 @@ export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plan
 /** Gece: pencereler içeriden sıcak ışıkla parlar */
 export function setNight(root: THREE.Object3D, night: number) {
   root.traverse((o) => {
+    if (o.userData.lampGlow) { const gm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; gm.emissiveIntensity = night > 0.05 ? 0.4 + 2.4 * night : 0; return; }
+    if (o.userData.lampLight) { (o as THREE.PointLight).intensity = night > 0.05 ? 30 * night : 0; return; }
     if (!o.userData.glass) return;
     const mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
     mt.emissive.set("#ffc27a");

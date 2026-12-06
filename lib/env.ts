@@ -1,5 +1,6 @@
 import type { EnvKind, EnvObj, Sun } from "./types";
 import { CAR, GAR, carSlots, garageKindOf } from "./outb";
+import { fenceKeyOf, zoneKeyOf } from "./land";
 
 export const ENV_KINDS: { kind: EnvKind; name: string; w: number; d: number; h: number; color: string }[] = [
   { kind: "tree", name: "Ağaç", w: 4, d: 4, h: 6, color: "#4f8a3a" },
@@ -8,6 +9,8 @@ export const ENV_KINDS: { kind: EnvKind; name: string; w: number; d: number; h: 
   { kind: "road", name: "Yol", w: 4, d: 20, h: 0.05, color: "#6a6a6a" },
   { kind: "building", name: "Komşu bina", w: 8, d: 10, h: 6, color: "#d8cdb8" },
   { kind: "fence", name: "Çit / duvar", w: 10, d: 0.2, h: 1.5, color: "#9a7b55" },
+  { kind: "ground", name: "Zemin (peyzaj)", w: 4, d: 4, h: 0.05, color: "#b7ae98" },
+  { kind: "lamp", name: "Bahçe lambası", w: 0.3, d: 0.3, h: 1.1, color: "#ffd9a0" },
   { kind: "car", name: "Araba (Honda City)", w: 4.41, d: 1.7, h: 1.47, color: "#8f98a3" },
 ];
 
@@ -84,6 +87,47 @@ export function drawEnv(g: CanvasRenderingContext2D, o: Pick<EnvObj, "kind" | "x
     g.fillStyle = "#222"; // aynalar
     g.fillRect(w * 0.1, -d / 2 - 0.12, 0.16, 0.12);
     g.fillRect(w * 0.1, d / 2, 0.16, 0.12);
+  } else if (o.kind === "ground") {
+    const k = zoneKeyOf(o.name);
+    g.fillStyle = o.color;
+    g.fillRect(-w / 2, -d / 2, w, d);
+    g.lineWidth = 1 / s;
+    if (k === "ekim" || k === "domates" || k === "salata") {
+      // sıra sıra yükseltilmiş tarlalar
+      const along = w >= d, L = along ? d : w, n = Math.max(2, Math.floor(L / (k === "ekim" ? 0.8 : 1.0)));
+      g.strokeStyle = k === "ekim" ? "rgba(255,255,255,0.35)" : k === "domates" ? "rgba(70,140,60,0.9)" : "rgba(110,190,70,0.95)";
+      g.lineWidth = (k === "ekim" ? 1.5 : 3) / s;
+      for (let i = 0; i < n; i++) { const t = -L / 2 + (i + 0.5) * (L / n); g.beginPath(); if (along) { g.moveTo(-w / 2 + 0.2, t); g.lineTo(w / 2 - 0.2, t); } else { g.moveTo(t, -d / 2 + 0.2); g.lineTo(t, d / 2 - 0.2); } g.stroke(); }
+      if (k === "domates") { g.fillStyle = "#d6402d"; for (let i = 0; i < n; i++) { const t = -L / 2 + (i + 0.5) * (L / n); for (let j = 0; j < 4; j++) { const q = -(along ? w : d) / 2 + 0.6 + j * ((along ? w : d) - 1.2) / 3; g.beginPath(); g.arc(along ? q : t, along ? t : q, 0.12, 0, Math.PI * 2); g.fill(); } } }
+    } else if (k === "tas") {
+      g.strokeStyle = "rgba(90,80,60,0.55)";
+      g.lineWidth = 1 / s;
+      for (let x = -w / 2; x < w / 2; x += 0.45) { g.beginPath(); g.moveTo(x, -d / 2); g.lineTo(x, d / 2); g.stroke(); }
+      for (let y = -d / 2; y < d / 2; y += 0.45) { g.beginPath(); g.moveTo(-w / 2, y); g.lineTo(w / 2, y); g.stroke(); }
+    } else if (k === "asfalt") {
+      g.strokeStyle = "rgba(255,255,255,0.45)";
+      g.setLineDash([10 / s, 8 / s]);
+      g.beginPath();
+      if (d >= w) { g.moveTo(0, -d / 2); g.lineTo(0, d / 2); } else { g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); }
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.strokeStyle = opt.selected ? "#d9822b" : "rgba(40,50,30,0.55)";
+    g.lineWidth = (opt.selected ? 2.5 : 1.2) / s;
+    g.strokeRect(-w / 2, -d / 2, w, d);
+  } else if (o.kind === "lamp") {
+    g.fillStyle = "rgba(255,217,160,0.35)";
+    g.beginPath(); g.arc(0, 0, 0.9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#ffcf6a";
+    g.strokeStyle = "#7a5a1a";
+    g.beginPath(); g.arc(0, 0, 0.22, 0, Math.PI * 2); g.fill(); g.stroke();
+  } else if (o.kind === "fence" && fenceKeyOf(o.name)) {
+    const fk = fenceKeyOf(o.name)!, th = Math.max(d, 0.12);
+    if (fk === "cali") { g.fillStyle = "#4e8c3f"; g.fillRect(-w / 2, -th, w, th * 2); g.strokeStyle = "rgba(30,70,30,0.8)"; g.strokeRect(-w / 2, -th, w, th * 2); }
+    else if (fk === "tas") { g.fillStyle = "#b5afa0"; g.fillRect(-w / 2, -th / 2, w, th); g.strokeStyle = "rgba(70,65,55,0.9)"; g.strokeRect(-w / 2, -th / 2, w, th); }
+    else if (fk === "demir") { g.fillStyle = "#2f3338"; g.fillRect(-w / 2, -0.05, w, 0.1); for (let x = -w / 2; x <= w / 2; x += 0.4) g.fillRect(x - 0.03, -0.14, 0.06, 0.28); }
+    else if (fk === "tel") { g.strokeStyle = "#7d8791"; g.setLineDash([3 / s, 2 / s]); g.lineWidth = 2 / s; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.setLineDash([]); g.fillStyle = "#555"; for (let x = -w / 2; x <= w / 2 + 0.01; x += 2.5) g.fillRect(x - 0.06, -0.1, 0.12, 0.2); }
+    else { g.fillStyle = o.color; g.fillRect(-w / 2, -th / 2, w, th); g.strokeStyle = "rgba(60,40,20,0.9)"; g.strokeRect(-w / 2, -th / 2, w, th); }
   } else if (o.kind === "building" && /^Garaj/.test(o.name)) {
     // garaj planı: dış kabuk, araba yerleri, kapı açıklıkları, alet panosu ve lastik/raf şeritleri
     const k = garageKindOf(o.name) ?? "g1";

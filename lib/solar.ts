@@ -1,3 +1,4 @@
+import { ZONES, fenceTrees, outdoorLights, perimeterFence, zoneObj } from "./land";
 /* Güneş yönüne göre pencere uyarlaması + arsa girişi (kapı, araç yolu, yürüme yolu).
    Cephe sınıfı gerçek pusula yönüne göre (kuzey üstte, y aşağı): G büyük, D orta, B küçük, K küçük.
    Ölçüler enlem ~43° için pratik oranlardır; kesin mimari hesap değildir. */
@@ -67,7 +68,7 @@ export function siteEntrance(full: FullData, newId: () => string, opt: { gate: {
   out.push({ id: newId(), kind: "fence", name: "Arsa giriş kapısı", x: g.x, y: g.y, rot, w: 3.6, d: 0.25, h: 1.6, color: "#6b4a2b" });
   if (opt.garage) {
     const gx = opt.garage.x, gy = opt.garage.y + opt.garage.d / 2 + 1.8;
-    out.push({ id: newId(), kind: "road", name: "Araç girişi (yola ve garaja)", x: (gx + g.x - 1.5) / 2, y: (gy + g.y) / 2, rot: (Math.atan2(gy - g.y, gx - g.x) * 180) / Math.PI, w: Math.hypot(gx - g.x, gy - g.y) + 3, d: 3.2, h: 0.03, color: "#b8b2a6" });
+    out.push({ id: newId(), kind: "ground", name: "Asfalt · Araç girişi", x: (gx + g.x - 1.5) / 2, y: (gy + g.y) / 2, rot: (Math.atan2(gy - g.y, gx - g.x) * 180) / Math.PI, w: Math.hypot(gx - g.x, gy - g.y) + 3, d: 3.2, h: 0.04, color: "#4f5054" });
   }
   let dr = entranceDoor(full);
   if (!dr) {
@@ -116,8 +117,35 @@ export function siteEntrance(full: FullData, newId: () => string, opt: { gate: {
     const best = (ok.length ? ok : routes).sort((a, b) => a.reduce((t, p, i) => t + (i ? dist(a[i - 1], p) : 0), 0) - b.reduce((t, p, i) => t + (i ? dist(b[i - 1], p) : 0), 0))[0];
     for (let i = 1; i < best.length; i++) {
       const a = best[i - 1], b = best[i], L = dist(a, b);
-      out.push({ id: newId(), kind: "road", name: "Yürüme yolu (ev girişine)", x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, rot: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI, w: L + 1.2, d: 1.2, h: 0.03, color: "#c9c0a8" });
+      out.push({ id: newId(), kind: "ground", name: "Kaldırım taşı · Yürüme yolu", x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, rot: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI, w: L + 1.2, d: 1.2, h: 0.05, color: "#b7ae98" });
     }
   }
   return out;
+}
+
+/** hazır evlere varsayılan peyzaj: ahşap çit (kapı boşluklu), meşe sırası, bahçe alanları, dış ışıklar */
+export function siteLandscape(full: FullData, newId: () => string, gate: { x: number; y: number }) {
+  const pl = full.plot.points;
+  full.env.sun.lat = 42.9;
+  full.env.objs.push(...perimeterFence(pl, "tahta", newId, gate));
+  full.env.objs.push(...fenceTrees(pl, "mese", newId, full.env.objs, gate));
+  const pts = full.floors.flatMap((f) => f.walls.flatMap((w) => [w.a, w.b]));
+  const hx0 = Math.min(...pts.map((q) => q.x)) - 2, hx1 = Math.max(...pts.map((q) => q.x)) + 2;
+  const hy0 = Math.min(...pts.map((q) => q.y)) - 2, hy1 = Math.max(...pts.map((q) => q.y)) + 2;
+  const hc = { x: (hx0 + hx1) / 2, y: (hy0 + hy1) / 2 };
+  const inP = (p: { x: number; y: number }) => { let c = false; for (let i = 0, j = pl.length - 1; i < pl.length; j = i++) { const a = pl[i], b = pl[j]; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+  const xs = pl.map((q) => q.x), ys = pl.map((q) => q.y);
+  for (const k of ["ekim", "domates", "salata"] as const) {
+    const z = ZONES.find((q) => q.key === k)!;
+    let best: { x: number; y: number; s: number } | null = null;
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.5) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) {
+      if (![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => inP({ x: x + (i * (z.w + 1)) / 2, y: y + (j * (z.d + 1)) / 2 }))) continue;
+      if (x + z.w / 2 > hx0 - 1 && x - z.w / 2 < hx1 + 1 && y + z.d / 2 > hy0 - 1 && y - z.d / 2 < hy1 + 1) continue;
+      if (full.env.objs.some((o) => o.kind !== "fence" && o.kind !== "lamp" && Math.abs(o.x - x) < (o.w + z.w) / 2 + 1 && Math.abs(o.y - y) < (o.d + z.d) / 2 + 1)) continue;
+      const sc = Math.hypot(x - hc.x, y - hc.y);
+      if (!best || sc < best.s) best = { x, y, s: sc };
+    }
+    if (best) full.env.objs.push(zoneObj(k, best.x, best.y, newId()));
+  }
+  full.env.objs.push(...outdoorLights(full, newId, entranceDoor(full)));
 }

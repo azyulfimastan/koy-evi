@@ -15,6 +15,8 @@ import dynamic from "next/dynamic";
 import { floorBases, totalHeight, type V3 } from "@/lib/scene3d";
 import { BASE_TEX, EXT_TEX, FLOOR_DEFAULT, FLOOR_TEX, INT_TEX, ROOF_TEX } from "@/lib/textures";
 import type { Finish, EnvKind, EnvObj } from "@/lib/types";
+import { FENCES, TREE_ROWS, ZONES, fenceKeyOf, fenceTrees, isFenceTree, isGround, isLamp, isPerimeterFence, lampObj, outdoorLights, perimeterFence, treeKeyOf, zoneObj, type FenceKey, type TreeKey, type ZoneKey } from "@/lib/land";
+import { entranceDoor } from "@/lib/solar";
 import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
@@ -1662,6 +1664,100 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                     </div>
                   );
   };
+  /* ---- peyzaj: çit, ağaç sırası, bahçe alanları, ışıklar ---- */
+  const gateOf = () => { const g = dataRef.current.env.objs.find((o) => o.name === "Arsa giriş kapısı"); return g ? { x: g.x, y: g.y } : undefined; };
+  function setFenceStyle(key: FenceKey | null) {
+    const f = fullRef.current;
+    if (!f.plot.points.length) { setNote("Önce arsayı çiz."); return; }
+    const base = f.env.objs.filter((o) => !isPerimeterFence(o));
+    const add = key ? perimeterFence(f.plot.points, key, uid, gateOf()) : [];
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...base, ...add] } });
+    setNote(key ? `${FENCES.find((x) => x.key === key)!.name} arsanın çevresine çekildi.` : "Arsa çiti kaldırıldı.");
+  }
+  function setTreeRow(key: TreeKey | null) {
+    const f = fullRef.current;
+    if (!f.plot.points.length) { setNote("Önce arsayı çiz."); return; }
+    const base = f.env.objs.filter((o) => !isFenceTree(o));
+    const add = key ? fenceTrees(f.plot.points, key, uid, base, gateOf()) : [];
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...base, ...add] } });
+    setNote(key ? `Çitin arkasına ${TREE_ROWS.find((x) => x.key === key)!.name.toLowerCase()} sırası eklendi (${add.length} ağaç).` : "Çit arkası ağaçlar kaldırıldı.");
+  }
+  function addZone(key: ZoneKey) {
+    const f = fullRef.current;
+    const z = ZONES.find((q) => q.key === key)!;
+    const poly = f.plot.points;
+    if (!poly.length) { setNote("Önce arsayı çiz."); return; }
+    const pts = f.floors.flatMap((fl) => fl.walls.flatMap((w) => [w.a, w.b]));
+    const hx0 = pts.length ? Math.min(...pts.map((q) => q.x)) - 2 : 0, hx1 = pts.length ? Math.max(...pts.map((q) => q.x)) + 2 : 0;
+    const hy0 = pts.length ? Math.min(...pts.map((q) => q.y)) - 2 : 0, hy1 = pts.length ? Math.max(...pts.map((q) => q.y)) + 2 : 0;
+    const hc = { x: (hx0 + hx1) / 2, y: (hy0 + hy1) / 2 };
+    const inPoly = (p: { x: number; y: number }) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+    const others = f.env.objs.filter((o) => o.kind === "building" || o.kind === "tree" || o.kind === "pine" || o.kind === "car" || (o.kind === "ground" && !/Yürüme|Araç/.test(o.name)));
+    const xs = poly.map((q) => q.x), ys = poly.map((q) => q.y);
+    let best: { x: number; y: number; s: number } | null = null;
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.5) for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) {
+      const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([i, j]) => ({ x: x + (i * z.w) / 2, y: y + (j * z.d) / 2 }));
+      if (!cs.every(inPoly)) continue;
+      if (x + z.w / 2 > hx0 && x - z.w / 2 < hx1 && y + z.d / 2 > hy0 && y - z.d / 2 < hy1) continue;
+      if (others.some((o) => Math.abs(o.x - x) < (o.w + z.w) / 2 + 0.5 && Math.abs(o.y - y) < (o.d + z.d) / 2 + 0.5)) continue;
+      const sc = Math.hypot(x - hc.x, y - hc.y) - 0.25 * (y - hc.y); // evin güneyine yakın tercih
+      if (!best || sc < best.s) best = { x, y, s: sc };
+    }
+    const at = best ?? { x: hc.x + 8, y: hc.y + 6, s: 0 };
+    const o = zoneObj(key, Math.round(at.x * 10) / 10, Math.round(at.y * 10) / 10, uid());
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...dataRef.current.env.objs, o] } });
+    setNote(best ? `${z.name} eklendi; haritada sürükleyerek taşı, tıklayıp boyutunu değiştir.` : `${z.name} eklendi ama boş yer bulamadım; yerini sen ayarla.`);
+  }
+  function removeZones() {
+    const objs = dataRef.current.env.objs.filter((o) => !(isGround(o) && !/Yürüme|Araç/.test(o.name)));
+    if (objs.length === dataRef.current.env.objs.length) return;
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs } });
+    setNote("Bahçe/zemin alanları kaldırıldı (giriş yolları kalır).");
+  }
+  function toggleLights() {
+    const f = fullRef.current;
+    const has = f.env.objs.some(isLamp);
+    const base = f.env.objs.filter((o) => !isLamp(o));
+    const add = has ? [] : outdoorLights(f, uid, entranceDoor(f));
+    apply({ ...dataRef.current, env: { ...dataRef.current.env, objs: [...base, ...add] } });
+    setNote(has ? "Dış ışıklar kaldırıldı." : `${add.length} dış ışık eklendi; 3D'de “Gece” düğmesiyle gör.`);
+  }
+  function setTimeOfDay(mode: "day" | "dusk" | "night") {
+    const sun = fullRef.current.env.sun;
+    let dusk = 19.5;
+    for (let h = 12; h <= 24; h += 0.25) if (sunPos({ ...sun, hour: h }).alt <= -3) { dusk = h; break; }
+    setSun({ hour: mode === "day" ? 14 : mode === "dusk" ? Math.max(12.5, dusk - 0.5) : Math.min(23.75, dusk + 2.25) });
+  }
+  const renderLandBox = () => {
+    const objs = env.objs;
+    const fk = objs.find(isPerimeterFence) ? fenceKeyOf(objs.find(isPerimeterFence)!.name) : null;
+    const tkObj = objs.find(isFenceTree);
+    const tk = tkObj ? (tkObj.name.endsWith("Karışık") ? "karisik" : treeKeyOf(tkObj.name)) : null;
+    const lights = objs.some(isLamp);
+    const zones = objs.filter((o) => isGround(o) && !/Yürüme|Araç/.test(o.name)).length;
+    return (
+      <div className="outbox landbox">
+        <div className="outrow"><b>🧱 Arsa çiti</b>
+          <div className="chips">
+            <button className={!fk ? "on" : ""} onClick={() => setFenceStyle(null)}>Yok</button>
+            {FENCES.map((x) => (<button key={x.key} className={fk === x.key ? "on" : ""} onClick={() => setFenceStyle(x.key)}>{x.name}</button>))}
+          </div></div>
+        <div className="outrow"><b>🌳 Çit arkası ağaç</b>
+          <div className="chips">
+            <button className={!tk ? "on" : ""} onClick={() => setTreeRow(null)}>Yok</button>
+            {TREE_ROWS.map((x) => (<button key={x.key} className={tk === x.key ? "on" : ""} onClick={() => setTreeRow(x.key)}>{x.name}</button>))}
+          </div></div>
+        <div className="outrow"><b>🌱 Bahçe / zemin ekle</b>
+          <div className="chips">
+            {ZONES.map((x) => (<button key={x.key} onClick={() => addZone(x.key)}>+ {x.name}</button>))}
+            {zones > 0 && <button className="danger" onClick={removeZones}>Hepsini kaldır ({zones})</button>}
+          </div></div>
+        <div className="outrow"><b>💡 Dış ışıklar</b>
+          <button className={lights ? "on" : ""} onClick={toggleLights}>{lights ? "Kaldır" : "Ekle"}</button></div>
+        <div className="muted small">Eklenen bahçe alanını haritada tıkla: sürükle, boyutunu/dönüşünü değiştir, Sil. Çit ve ağaçlar da tek tek seçilip silinebilir.</div>
+      </div>
+    );
+  };
   /** Güneş ayarı: geri alma listesine yazılmaz */
   const setSun = (p: Partial<typeof env.sun>) => setFull({ ...fullRef.current, env: { ...fullRef.current.env, sun: { ...fullRef.current.env.sun, ...p } } });
   /** Başka bir kattaki öğeyi de değiştirebilen genel düzenleme (3D'de seçilenler için) */
@@ -2080,6 +2176,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {is3d ? (
               <>
                 <h3>{walk ? "Serbest uçuş" : "3D görünüm"}</h3>
+                <div className="todrow" role="group" aria-label="Günün saati">
+                  <button onClick={() => setTimeOfDay("day")}>☀️ Gündüz</button>
+                  <button onClick={() => setTimeOfDay("dusk")}>🌆 Akşam</button>
+                  <button onClick={() => setTimeOfDay("night")}>🌙 Gece</button>
+                </div>
                 {(() => {
                   const fl = full.floors[fi];
                   const closed = fl?.rooms ?? [];
@@ -2600,6 +2701,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
               <>
                 <h3>Çevre nesneleri</h3>
                 {renderOutBox()}
+                {renderLandBox()}
                 <div className="catgrid">
                   {ENV_KINDS.map((k) => (
                     <button key={k.kind} className={envPick === k.kind ? "on" : ""} onClick={() => setEnvPick(k.kind)}>
@@ -2863,6 +2965,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   <div className="muted small">Her tık 1 m / 5°. Geri al çalışır. 3D'de “Evin yerini değiştir” ile sürükleyebilirsin.</div>
                 </div>
                 {renderOutBox()}
+                {renderLandBox()}
                 <div className="stats">
                   <div><span>Arsa</span><b>{plot.closed ? fmt(area(plot.points)) + " m²" : "—"}</b></div>
                   <div><span>Oda toplamı</span><b>{fmt(totalRoomArea)} m²</b></div>

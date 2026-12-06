@@ -532,3 +532,8 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .mvbtns button{min-width:40px}
 .tools.modes button.glow{box-shadow:0 0 0 3px #e0a030;animation:gl 1.2s ease-in-out infinite}
 @keyframes gl{0%,100%{box-shadow:0 0 0 2px #e0a030}50%{box-shadow:0 0 0 5px rgba(224,160,48,.45)}}
+.todrow{display:flex;gap:6px;margin:4px 0 10px}
+.todrow button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid #cbbf9f;background:#fff;font-size:14px}
+.landbox .chips{display:flex;flex-wrap:wrap;gap:4px}
+.landbox .outrow{align-items:flex-start;flex-direction:column}
+.landbox .outrow button.danger{color:#a23;border-color:#d99}

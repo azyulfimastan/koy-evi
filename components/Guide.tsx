@@ -17,8 +17,8 @@ const STEPS: Step[] = [
   { title: "7. Balkon / veranda", text: "İstersen balkon aracıyla bir dış duvara dokun. İstemiyorsan Atla.", btn: "Balkon aracını seç", act: "balcony", done: (f, s) => s.seen.includes("balcony") },
   { title: "8. Şimdi çatıyı seç", text: "Çatı aracında çatı türünü (beşik, kırma…) ve eğimi seç.", btn: "Çatı aracını seç", act: "roof", done: (f, s) => s.seen.includes("roof") },
   { title: "9. Şimdi eşya yerleştir", text: "Eşya aracını seç, listeden bir eşya al, plana dokun.", btn: "Eşya aracını seç", act: "furn", done: (f) => f.floors.some((l) => l.items.length > 0) },
-  { title: "10. Hobi yeri, garaj, çevre", text: "Çevre aracında (veya ana panelde) hobi yeri, garaj, ağaç ve yol ekleyebilirsin.", btn: "Çevre aracını seç", act: "env", done: (f, s) => s.seen.includes("env") },
-  { title: "11. 3D'de gör", text: "Evini 3D görüntüle, içine girip gez, renk ve malzeme seç.", btn: "3D görünüme geç", act: "3d", done: (_f, s) => s.saw3d },
+  { title: "10. Çit, ağaç, bahçe ister misin?", text: "İstersen Çevre aracında hobi yeri, garaj, arsa çiti (5 model), çit arkası ağaç (meşe vb.), bahçe/ekim alanı, asfalt/kaldırım taşı ve dış ışıkları seç.", btn: "Çevre aracını seç", act: "env", done: (f, s) => s.seen.includes("env") },
+  { title: "11. 3D'de gör", text: "Evini 3D görüntüle; Gündüz / Akşam / Gece düğmeleriyle ışıkları gör, içine girip gez.", btn: "3D görünüme geç", act: "3d", done: (_f, s) => s.saw3d },
   { title: "12. Rapor al", text: "Alanları, malzeme miktarlarını gör ve PDF indir.", btn: "Raporu aç", act: "report", done: (_f, s) => s.sawRep },
 ];
 
