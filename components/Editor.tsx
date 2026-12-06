@@ -2070,39 +2070,62 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     return TOOL_HINT[tool];
   }
 
-  // 3D panelindeki başlıklar tıklanınca bölüm açılır / kapanır (telefonda varsayılan: sık kullanılmayanlar kapalı)
+  // Sağ paneldeki bütün başlıklar ve çevre/peyzaj satırları: ok ile açılır/kapanır (varsayılan kapalı; kapalıyken seçili değer yanında görünür)
   const foldState = useRef<Record<string, boolean>>({});
   useEffect(() => {
-    if (!is3d) return;
     const root = document.querySelector<HTMLElement>(".editor .side");
     if (!root) return;
-    const phone = (() => { try { return window.innerWidth < 700 && localStorage.getItem("kte_fold") !== "open"; } catch { return false; } })();
-    const closedByDefault = (t: string) => phone && /Kesit|Kata tepeden|Güneş|Malzeme/.test(t);
     const apply = () => {
+      const kids = Array.from(root.children) as HTMLElement[];
+      const heads = kids.filter((el) => el.tagName === "H4" && !el.textContent?.startsWith("Seçilen"));
+      const few = heads.length <= 2; // az bölümlü panelde hepsi açık
       let cur: HTMLElement | null = null;
-      for (const el of Array.from(root.children) as HTMLElement[]) {
-        if (el.tagName === "H4" && !el.textContent?.startsWith("Seçilen")) {
+      for (const el of kids) {
+        if (heads.includes(el)) {
           cur = el;
-          const key = el.textContent ?? "";
-          if (foldState.current[key] === undefined) foldState.current[key] = closedByDefault(key);
+          const key = "h:" + (el.textContent ?? "");
+          if (foldState.current[key] === undefined) foldState.current[key] = !few;
           el.classList.add("foldh");
           el.classList.toggle("closed", foldState.current[key]);
           el.setAttribute("role", "button");
           continue;
         }
         if (el.tagName === "H4" || el.tagName === "H3") { cur = null; el.classList.remove("fold-hide"); continue; }
-        el.classList.toggle("fold-hide", !!cur && foldState.current[cur.textContent ?? ""] === true);
+        el.classList.toggle("fold-hide", !!cur && foldState.current["h:" + (cur.textContent ?? "")] === true && !el.classList.contains("danger") && !el.classList.contains("keep"));
+      }
+      // çevre / peyzaj satırları (outrow)
+      for (const row of Array.from(root.querySelectorAll<HTMLElement>(".outrow"))) {
+        const bt = row.querySelector<HTMLElement>(":scope > b");
+        if (!bt) continue;
+        const title = Array.from(bt.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+        const key = "r:" + title;
+        if (foldState.current[key] === undefined) foldState.current[key] = true;
+        row.classList.add("foldr");
+        row.classList.toggle("closed", foldState.current[key]);
+        const vals = Array.from(row.querySelectorAll<HTMLElement>("button.on")).map((q) => q.textContent?.trim()).filter(Boolean);
+        let fv = bt.querySelector<HTMLElement>(".fval");
+        if (!fv) { fv = document.createElement("span"); fv.className = "fval"; bt.appendChild(fv); }
+        fv.textContent = foldState.current[key] ? vals.join(", ") : "";
       }
     };
     apply();
-    const mo = new MutationObserver(() => { mo.disconnect(); apply(); mo.observe(root, { childList: true, subtree: false }); });
-    mo.observe(root, { childList: true });
+    const mo = new MutationObserver(() => { mo.disconnect(); apply(); mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); });
+    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     const click = (e: Event) => {
-      const h = (e.target as HTMLElement).closest("h4.foldh") as HTMLElement | null;
-      if (!h) return;
-      const key = h.textContent ?? "";
-      foldState.current[key] = !foldState.current[key];
-      apply();
+      const t = e.target as HTMLElement;
+      const h = t.closest("h4.foldh") as HTMLElement | null;
+      if (h && h.parentElement === root) {
+        const key = "h:" + (h.textContent ?? "");
+        foldState.current[key] = !foldState.current[key];
+        apply();
+        return;
+      }
+      const bt = t.closest(".outrow.foldr > b") as HTMLElement | null;
+      if (bt) {
+        const title = Array.from(bt.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+        foldState.current["r:" + title] = !foldState.current["r:" + title];
+        apply();
+      }
     };
     root.addEventListener("click", click);
     return () => { mo.disconnect(); root.removeEventListener("click", click); };

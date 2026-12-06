@@ -557,3 +557,12 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .facades{display:flex;flex-direction:column;gap:4px;margin:4px 0 8px}.facades button{text-align:left;font-size:13px;padding:6px 8px}
 
 .modes.groups .grp{font-weight:600}.modes.subtools{background:#f3efe4;border-top:1px solid var(--line)}
+
+.outrow.foldr > b{display:flex;align-items:center;cursor:pointer;user-select:none;gap:6px}
+.outrow.foldr > b::after{content:"▴";font-size:12px;color:#8a8576;margin-left:auto}
+.outrow.foldr.closed > b::after{content:"▾"}
+.outrow.foldr.closed > :not(b){display:none !important}
+.outrow.foldr .fval{font-weight:400;font-size:12px;color:#8a8576;margin-left:auto;margin-right:4px;text-align:right}
+.outrow.foldr .fval:not(:empty) + *{}
+.outrow.foldr > b::after{margin-left:0}
+.outrow.foldr .fval{flex:1;margin-left:0}
