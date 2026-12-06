@@ -52,14 +52,25 @@ export function buildRupca(variant: 1 | 2 | 3, pos?: Pos): ReturnType<typeof gen
 }
 
 export const RUPCA_POS: Record<1 | 2 | 3, Pos> = {
-  1: { px: 24, py: 29.5, hrot: -30 },
-  2: { px: 24, py: 29.5, hrot: -30 },
-  3: { px: 24.5, py: 28.5, hrot: -30 },
+  1: { px: 24.5, py: 30, hrot: -30 },
+  2: { px: 24.5, py: 30, hrot: -30 },
+  3: { px: 25, py: 29.5, hrot: -30 },
 };
 const RN = { 1: "Dikdörtgen · geniş verande", 2: "Dikdörtgen · cam kış bahçesi", 3: "L şekilli · yan kış bahçesi" } as const;
 export const RUPCA: { key: string; name: string; desc: string; make: () => unknown }[] = ([1, 2, 3] as const).map((v) => ({
   key: `rupca${v}`,
   name: `RUPCA EV SON ${v}`,
-  desc: `${RN[v]} · alt ~120 m² · üst ~120 m² + 2 balkon · güneydoğuya bakar`,
-  make: () => buildRupca(v, RUPCA_POS[v]).full,
+  desc: `${RN[v]} · alt ~120 m² · üst ~120 m² + 2 balkon · hobi yeri + garaj dahil · güneydoğuya bakar`,
+  make: () => {
+    const full = buildRupca(v, RUPCA_POS[v]).full;
+    // hobi yeri (kuzey, evin arkası) + garaj (batı yola yakın, girişte); yerleri ev konumuna göre hesaplandı
+    const two = v === 2;
+    full.env.objs.push(
+      { id: newId(), kind: "building", name: "Hobi yeri", x: 23.5, y: 8, rot: 0, w: 6, d: 8, h: 3.4, color: "#d9c7a8" },
+      two
+        ? { id: newId(), kind: "building", name: "Garaj (2 araçlık)", x: 6.5, y: 33.5, rot: 0, w: 6, d: 6, h: 3, color: "#cfc9bd" }
+        : { id: newId(), kind: "building", name: "Garaj (1 araçlık)", x: 5.5, y: 33, rot: 0, w: 3.6, d: 6, h: 3, color: "#cfc9bd" },
+    );
+    return full;
+  },
 }));
