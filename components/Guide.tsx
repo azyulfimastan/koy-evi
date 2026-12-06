@@ -31,14 +31,8 @@ export default function Guide({ full, is3d, tool, onAct, onHint, forceOpen, onFo
   useEffect(() => { setSeen((a) => (a.includes(tool) ? a : [...a, tool])); }, [tool]);
 
   useEffect(() => {
-    let off = false;
-    try {
-      off = localStorage.getItem("kte_guide") === "off";
-    } catch {
-      /* yok say */
-    }
     const empty = !full.plot.closed || !full.floors.some((l) => l.walls.length > 0);
-    setOpen(!off && empty);
+    setOpen(empty); // yeni/boş projede her zaman açılır; ✕ yalnız bu açılışı kapatır
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -57,14 +51,7 @@ export default function Guide({ full, is3d, tool, onAct, onHint, forceOpen, onFo
   const hint = open && idx >= 0 ? STEPS[idx].act : null;
   useEffect(() => { onHint?.(hint); }, [hint]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open) return null;
-  const close = () => {
-    setOpen(false);
-    try {
-      localStorage.setItem("kte_guide", "off");
-    } catch {
-      /* yok say */
-    }
-  };
+  const close = () => setOpen(false);
   if (idx < 0)
     return (
       <div className="guide">
