@@ -85,6 +85,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const [showRep, setShowRep] = useState(false);
   const [showBak, setShowBak] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [guideTool, setGuideTool] = useState<string | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [replayOpen, setReplayOpen] = useState(false);
   const [helpMenu, setHelpMenu] = useState(false);
@@ -1861,7 +1862,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     return () => { mo.disconnect(); root.removeEventListener("click", click); };
   });
   const EXTRA_TOOLS: Tool[] = ["env", "build", "roof"];
-  const showMore = more || EXTRA_TOOLS.includes(tool);
+  const showMore = more || EXTRA_TOOLS.includes(tool) || EXTRA_TOOLS.includes(guideTool as Tool);
   const modes: [Tool, string][] = [
     ["select", "Seç"],
     ["plot", "Arsa"],
@@ -1916,7 +1917,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       {!is3d && (<>
       <div className="tools modes">
         {modes.filter(([t]) => !EXTRA_TOOLS.includes(t) || showMore).map(([t, l]) => (
-          <button key={t} className={tool === t ? "on" : ""} onClick={() => chooseTool(t)}>
+          <button key={t} className={(tool === t ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => chooseTool(t)}>
             {l}
           </button>
         ))}
@@ -1949,6 +1950,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         <Guide
           full={full}
           is3d={is3d}
+          tool={tool}
+          onHint={setGuideTool}
           forceOpen={guideOpen}
           onForceDone={() => setGuideOpen(false)}
           onAct={(a) => {
