@@ -4,6 +4,7 @@
 import { defaultSpec, generate, newId, RT } from "./wizard";
 import type { RoomType, WRoom, WSpec, WWing } from "./wizard";
 import { garageObjs, hobiObj } from "./outb";
+import { siteEntrance, solarFit } from "./solar";
 import { PLOT_R_FULL, PLOT_R_MAIN } from "./ourPlot";
 
 type Struct = "sundurma" | "garaj" | "kisbahcesi" | "caybahcesi";
@@ -70,7 +71,7 @@ function build(ex: Ex, rv = false): ReturnType<typeof generate> {
   s.shape = ex.shape === "L" ? "custom" : "rect";
   s.plotW = ex.detached ? 36 : 28;
   s.plotD = 32;
-  if (rv) { s.ourPlot = true; s.px = 24.5; s.py = 30; s.hrot = -30; } // bizim arsa: RUPCA ile aynı yerleşim
+  if (rv) { s.ourPlot = true; s.px = 24.5; s.py = 30; s.hrot = -30; s.entrySide = "W"; } // bizim arsa: RUPCA ile aynı yerleşim
   void RT;
   return generate(s);
 }
@@ -135,6 +136,8 @@ export const REVIZE: ExampleDef[] = LIST.map((ex, i) => ({
     full.plot.points = (opt?.tri ? PLOT_R_FULL : PLOT_R_MAIN).map((q) => ({ ...q }));
     full.env.objs.push(hobiObj(23.5, 8, newId()));
     if (ex.detached) full.env.objs.push(...garageObjs("g1", 6, 33.5, true, newId));
+    solarFit(full);
+    full.env.objs.push(...siteEntrance(full, newId, { gate: { x: 3.0, y: 38.5 }, garage: ex.detached ? { x: 6, y: 33.5, d: 6.3 } : undefined }));
     return full;
   },
 }));

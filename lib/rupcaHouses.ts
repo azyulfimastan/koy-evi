@@ -1,4 +1,5 @@
 import { garageObjs, hobiObj } from "./outb";
+import { siteEntrance, solarFit } from "./solar";
 /* RUPCA EV SON 1–3: alt 120 m² + üst 120 m² (+2 balkon ≈ 140 m²), önü verande / kış bahçesi.
    Evler "Bizim köy arsası"na, güneye (GGD) bakacak şekilde yerleştirilmiş gelir; konum scripts/place.ts ile hesaplandı. */
 import { defaultSpec, generate, newId } from "./wizard";
@@ -49,7 +50,7 @@ export function buildRupca(variant: 1 | 2 | 3, pos?: Pos): ReturnType<typeof gen
   }
   s.rooms = [f0, f1];
   s.pitch = 30;
-  if (pos) { s.px = pos.px; s.py = pos.py; s.hrot = pos.hrot; }
+  if (pos) { s.px = pos.px; s.py = pos.py; s.hrot = pos.hrot; s.entrySide = "W"; }
   return generate(s);
 }
 
@@ -70,10 +71,13 @@ export const RUPCA: { key: string; name: string; desc: string; ask?: "triangle";
     // hobi yeri (kuzey, evin arkası) + garaj (batı yola yakın, girişte); yerleri ev konumuna göre hesaplandı
     const two = v === 2;
     const gk = two ? "g2" : "g1";
+    const garX = two ? 7.5 : 6;
     full.env.objs.push(
       hobiObj(23.5, 8, newId()),
-      ...garageObjs(gk, two ? 7.5 : 6, 33.5, true, newId),
+      ...garageObjs(gk, garX, 33.5, true, newId),
     );
+    solarFit(full);
+    full.env.objs.push(...siteEntrance(full, newId, { gate: { x: 3.0, y: 38.5 }, garage: { x: garX, y: 33.5, d: 6.3 } }));
     return full;
   },
 }));

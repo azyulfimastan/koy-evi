@@ -23,6 +23,7 @@ export type WSpec = {
   hrot?: number;
   /** ev merkezini arsa içinde doğrudan konumla (m); verilirse otomatik yerleşimin yerine geçer */
   px?: number;
+  entrySide?: Side; // giriş kapısı için tercih edilen cephe (ev yerel ekseni)
   py?: number;
   autoSize: boolean;
   houseW: number;
@@ -404,9 +405,21 @@ export function generate(s: WSpec): WResult {
     const hasPorch = cells.some((c) => c.type === "sundurma");
     if (fi === 0 && !hasPorch) {
       const cand = [hubCell, ...cells.filter((c) => c.b === 0 && c !== hubCell), ...cells.filter((c) => c.b !== 0)].filter((c) => c.type !== "garaj" && c.type !== "sundurma");
-      outer: for (const c of cand) {
+      if (s.entrySide) {
+        // tercih edilen cephede (ör. yola bakan batı) ortak alan odasından giriş
+        pref: for (const c of cand.filter((x) => ["hol", "salon", "salonmutfak", "mutfak"].includes(x.type))) {
+          const hit = cellExt(c).filter((e) => e.side === s.entrySide).sort((a, b) => b.hi - b.lo - (a.hi - a.lo))[0];
+          if (hit && hit.hi - hit.lo >= 1.4) {
+            const pos = O(hit.pc.wall, posIn(hit.pc, (hit.lo + hit.hi) / 2), 1.0, 2.2, 0, "door");
+            reserved.push({ wall: hit.pc.wall.id, pos, half: 1.0 });
+            entrance = { side: s.entrySide, wall: hit.pc.wall, pos, cell: c };
+            break pref;
+          }
+        }
+      }
+      outer: for (const c of entrance ? [] : cand) {
         const ex = cellExt(c);
-        for (const sd of ["S", "E", "W", "N"] as Side[]) {
+        for (const sd of (s.entrySide ? [s.entrySide, ...(["S", "E", "W", "N"] as Side[]).filter((x) => x !== s.entrySide)] : ["S", "E", "W", "N"]) as Side[]) {
           const hit = ex.filter((e) => e.side === sd).sort((a, b) => b.hi - b.lo - (a.hi - a.lo))[0];
           if (hit && hit.hi - hit.lo >= 1.4) {
             const pos = O(hit.pc.wall, posIn(hit.pc, (hit.lo + hit.hi) / 2), 1.0, 2.2, 0, "door");
