@@ -4,6 +4,7 @@ import { VERSION } from "./App";
 import { HouseLogo } from "./HouseArt";
 import { TEMPLATES } from "@/lib/templates";
 import Summary from "./Summary";
+import { getWho, setWho } from "@/lib/who";
 import Compare from "./Compare";
 import Replay from "./Replay";
 import Wizard from "./Wizard";
@@ -11,7 +12,7 @@ import { normalizeFull } from "@/lib/types";
 import type { FullData } from "@/lib/types";
 import { downloadBackup, parseBackup, stamp } from "@/lib/backup";
 
-type Item = { id: string; name: string; updatedAt: number; thumb?: string };
+type Item = { id: string; name: string; updatedAt: number; thumb?: string; by?: string; votes?: number };
 type Trash = { id: string; name: string; deletedAt: number; thumb?: string };
 
 function ago(t: number) {
@@ -38,6 +39,20 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const [sel, setSel] = useState<string[]>([]);
   const [cmp, setCmp] = useState(false);
   const [wiz, setWiz] = useState(false);
+  const [who, setWhoS] = useState("");
+  const [whoEdit, setWhoEdit] = useState(false);
+  const [whoIn, setWhoIn] = useState("");
+  useEffect(() => {
+    const w = getWho();
+    setWhoS(w);
+    setWhoIn(w);
+  }, []);
+  const saveWho = () => {
+    if (!whoIn.trim()) return;
+    setWho(whoIn);
+    setWhoS(whoIn.trim());
+    setWhoEdit(false);
+  };
   const [sumId, setSumId] = useState<string | null>(null);
   const [rp, setRp] = useState<{ name: string; full: FullData } | null>(null);
   async function watch(p: Item) {
@@ -56,7 +71,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
       const src = await r.json();
       const base = p.name.replace(/\s*\(alternatif \d+\)$/, "");
       const n = (items ?? []).filter((q) => q.name.startsWith(base)).length + 1;
-      const c = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: `${base} (alternatif ${n})`, data: src.data }) });
+      const c = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: `${base} (alternatif ${n})`, data: src.data, by: getWho() }) });
       if (!c.ok) throw new Error();
       const np = await c.json();
       if (src.thumb) await fetch("/api/projects/" + np.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thumb: src.thumb }) });
@@ -95,7 +110,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
     const r = await fetch("/api/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name || (tpl !== "empty" ? TEMPLATES.find((t) => t.key === tpl)?.name : ""), data: TEMPLATES.find((t) => t.key === tpl)?.make({ tri }) ?? undefined }),
+      body: JSON.stringify({ name: name || (tpl !== "empty" ? TEMPLATES.find((t) => t.key === tpl)?.name : ""), data: TEMPLATES.find((t) => t.key === tpl)?.make({ tri }) ?? undefined, by: getWho() }),
     });
     if (!r.ok) return setErr("Proje oluşturulamadı.");
     const p = await r.json();
@@ -185,6 +200,21 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         <button onClick={onLogout}>Çıkış</button>
       </header>
 
+      {who && !whoEdit ? (
+        <div className="whorow">
+          👤 Çalışan: <b>{who}</b>
+          <button onClick={() => setWhoEdit(true)}>Değiştir</button>
+          <span className="muted small">Yaptığın değişiklikler bu adla görünür.</span>
+        </div>
+      ) : (
+        <form className="whorow need" onSubmit={(e) => { e.preventDefault(); saveWho(); }}>
+          👤 Kim çalışıyor?
+          <input placeholder="Adın (ör. Ahmet, Anne)" value={whoIn} onChange={(e) => setWhoIn(e.target.value)} maxLength={30} aria-label="Adın" />
+          <button disabled={!whoIn.trim()}>Tamam</button>
+          <span className="muted small">Aileden kim neyi değiştirdi, görünsün diye.</span>
+        </form>
+      )}
+
       <button type="button" className="wizbtn" onClick={() => setWiz(true)}>
         <b>✨ Hadi beraber oluşturalım</b>
         <span>Çizmeden, sadece rakam gir: oda, kat, balkon… Ev kendiliğinden 2D ve 3D çıksın.</span>
@@ -255,7 +285,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
             <div className="pinfo">
               <button className="link" onClick={() => onOpen(p.id)}>
                 <b>{p.name}</b>
-                <span className="muted">{ago(p.updatedAt)}</span>
+                <span className="muted">{ago(p.updatedAt)}{p.by ? ` · ${p.by}` : ""}{p.votes ? ` · 💬 ${p.votes}` : ""}</span>
               </button>
               {confirmDel === p.id ? (
                 <div className="row">

@@ -25,6 +25,9 @@ import type { Pick3, View3DCmd, Walk } from "./View3D";
 import Replay from "./Replay";
 import Tour, { type DemoKind } from "./Tour";
 import Guide from "./Guide";
+import FamilyVotes from "./FamilyVotes";
+import { getWho } from "@/lib/who";
+import type { FamilyVote } from "@/lib/types";
 const Backup = dynamic(() => import("./Backup"), { ssr: false });
 const Report = dynamic(() => import("./Report"), { ssr: false });
 const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <div className="v3 v3load">3D hazırlanıyor…</div> });
@@ -191,6 +194,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         if (dead) return;
         const d = normalizeFull(p.data);
         hasThumb.current = !!p.thumb;
+        base.current = p.updatedAt ?? 0;
+        setVotes(d.family?.votes ?? []);
         setName(p.name);
         setFull(d);
         setFi(0);
@@ -214,20 +219,113 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const ver = useRef(0);
   const first = useRef(true);
 
+  // aile çakışma koruması: sunucudaki son sürüm (base) bizden yeniyse kayıt 409 döner
+  const base = useRef(0);
+  const saveQ = useRef<Promise<void>>(Promise.resolve());
+  const conflictRef = useRef<{ by: string } | null>(null);
+  const [conflict, setConflict] = useState<{ by: string } | null>(null);
+  const [votes, setVotes] = useState<FamilyVote[]>([]);
+  const [showFam, setShowFam] = useState(false);
+
   const putNow = useCallback(
-    async (keepalive = false) => {
-      const v = ver.current;
-      const body = JSON.stringify({ name: latest.current.name, data: latest.current.full });
-      try {
-        const r = await fetch("/api/projects/" + id, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive });
-        if (r.ok && v === ver.current) dirty.current = false;
-        setSaved(r.ok ? (v === ver.current ? "saved" : "saving") : "error");
-      } catch {
-        setSaved("error");
-      }
+    (keepalive = false, force = false) => {
+      const run = async () => {
+        if (conflictRef.current && !force) return;
+        const v = ver.current;
+        const body = JSON.stringify({ name: latest.current.name, data: latest.current.full, by: getWho(), base: base.current, force: force || undefined });
+        try {
+          const r = await fetch("/api/projects/" + id, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive });
+          if (r.status === 409) {
+            const j = (await r.json().catch(() => ({}))) as { by?: string };
+            conflictRef.current = { by: j.by ?? "" };
+            setConflict(conflictRef.current);
+            setSaved("error");
+            return;
+          }
+          if (r.ok) {
+            const j = (await r.json().catch(() => null)) as { updatedAt?: number } | null;
+            if (j?.updatedAt) base.current = j.updatedAt;
+            if (v === ver.current) dirty.current = false;
+          }
+          setSaved(r.ok ? (v === ver.current ? "saved" : "saving") : "error");
+        } catch {
+          setSaved("error");
+        }
+      };
+      // kayıtlar sırayla gider (ikisi aynı anda gidip birbirini çakışma sanmasın)
+      const p = saveQ.current.then(run, run);
+      saveQ.current = p;
+      return p;
     },
     [id]
   );
+
+  /** sunucudaki güncel hâli aç (başkasının değişikliği) */
+  const reloadServer = useCallback(
+    async (msg?: string) => {
+      const r = await fetch("/api/projects/" + id).catch(() => null);
+      if (!r?.ok) return setNote("Yüklenemedi, bağlantıyı kontrol et.");
+      const p = await r.json();
+      const d = normalizeFull(p.data);
+      base.current = p.updatedAt ?? 0;
+      first.current = true; // bu yükleme yeni kayıt sayılmasın
+      dirty.current = false;
+      conflictRef.current = null;
+      setConflict(null);
+      past.current = [];
+      future.current = [];
+      setVotes(d.family?.votes ?? []);
+      setName(p.name);
+      setFull(d);
+      setFi((f) => Math.min(f, d.floors.length - 1));
+      setSaved("saved");
+      if (msg) setNote(msg);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [id]
+  );
+
+  // pencereye dönünce: başkası bu arada değiştirdiyse göster (değişikliğim yoksa kendiliğinden yükle)
+  useEffect(() => {
+    if (!loaded) return;
+    let lastCheck = 0;
+    const check = async () => {
+      if (document.visibilityState !== "visible" || conflictRef.current || Date.now() - lastCheck < 8000) return;
+      lastCheck = Date.now();
+      try {
+        const r = await fetch("/api/projects/" + id + "?meta=1");
+        if (!r.ok) return;
+        const m = (await r.json()) as { updatedAt: number; by: string };
+        if (m.updatedAt <= base.current) return;
+        if (!dirty.current) reloadServer(`${m.by || "Başka biri"} bu evde değişiklik yaptı; güncel hâli yüklendi.`);
+        else {
+          conflictRef.current = { by: m.by };
+          setConflict(conflictRef.current);
+        }
+      } catch {
+        /* çevrimdışı: sonra tekrar bakılır */
+      }
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [loaded, id, reloadServer]);
+
+  async function saveMineAsCopy() {
+    const nm = (latest.current.name || "Ev") + " (benim hâlim)";
+    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nm, data: latest.current.full, by: getWho() }) }).catch(() => null);
+    if (!r?.ok) return setNote("Kopya kaydedilemedi.");
+    await reloadServer(`Senin hâlin “${nm}” adıyla Evlerim'e kaydedildi; burada onun hâli açık.`);
+  }
+  function overwriteMine() {
+    conflictRef.current = null;
+    setConflict(null);
+    setSaved("saving");
+    putNow(false, true).then(() => setNote("Senin hâlin kaydedildi; öbür hâl Yedek → sürüm geçmişinde duruyor."));
+  }
 
   useEffect(() => {
     if (!loaded) return;
@@ -1732,7 +1830,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const objs = env.objs;
     const fk = objs.find(isPerimeterFence) ? fenceKeyOf(objs.find(isPerimeterFence)!.name) : null;
     const tkObj = objs.find(isFenceTree);
-    const tk = tkObj ? (tkObj.name.endsWith("Karışık") ? "karisik" : treeKeyOf(tkObj.name)) : null;
+    const tk = tkObj ? (tkObj.name.startsWith("Çit ağacı · Karışık") ? "karisik" : treeKeyOf(tkObj.name)) : null;
     const lights = objs.some(isLamp);
     const zones = objs.filter((o) => isGround(o) && !/Yürüme|Araç/.test(o.name)).length;
     return (
@@ -1747,6 +1845,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             <button className={!tk ? "on" : ""} onClick={() => setTreeRow(null)}>Yok</button>
             {TREE_ROWS.map((x) => (<button key={x.key} className={tk === x.key ? "on" : ""} onClick={() => setTreeRow(x.key)}>{x.name}</button>))}
           </div></div>
+        {(tk === "mese" || tk === "cam" || tk === "karisik") && <div className="muted small">☀️ Güney kenarına uzun ağaç yerine alçak meyve ağacı kondu: kışın alçak güneşi evin önünü gölgelemesin.</div>}
         <div className="outrow"><b>🌱 Bahçe / zemin ekle</b>
           <div className="chips">
             {ZONES.map((x) => (<button key={x.key} onClick={() => addZone(x.key)}>+ {x.name}</button>))}
@@ -1895,7 +1994,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
 
   // ---------- panel ----------
   const nP = plot.points.length;
-  const stat = saved === "saving" ? "Kaydediliyor…" : saved === "error" ? "Kaydedilemedi!" : "Kaydedildi ✓";
+  const stat = conflict ? "Karar bekliyor" : saved === "saving" ? "Kaydediliyor…" : saved === "error" ? "Kaydedilemedi!" : "Kaydedildi ✓";
   const selWall = sel?.k === "wall" ? walls.find((w) => w.id === sel.id) : undefined;
   const selOp = sel?.k === "op" ? openings.find((o) => o.id === sel.id) : undefined;
   const selOpWall = selOp ? walls.find((w) => w.id === selOp.wall) : undefined;
@@ -1981,10 +2080,30 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       <div className="bar">
         <button onClick={goBack} disabled={leaving}>{leaving ? "Kaydediliyor…" : "← Evlerim"}</button>
         <input className="nm" value={name} onChange={(e) => setName(e.target.value)} aria-label="Ev adı" />
-        <span className={"stat " + saved}>{stat}</span>
+        <span className={"stat " + saved}><span className="lg">{stat}</span><span className="sm">{saved === "saving" ? "…" : saved === "error" ? "⚠️" : "✓"}</span></span>
+        <button className="fam" onClick={() => setShowFam(true)} title="Aile görüşleri ve notları">💬<span className="lg"> Aile</span>{votes.length > 0 && <span className="cnt">{votes.length}</span>}</button>
         <button className="bak" onClick={() => setShowBak(true)} title="Yedek ve sürüm geçmişi">💾<span className="lg"> Yedek</span></button>
         <span className="ver">Köy Evi Tasarım {VERSION}</span>
       </div>
+      {conflict && (
+        <div className="conflict" role="alert">
+          <b>⚠️ Bu evi {conflict.by || "başka biri"} az önce değiştirdi.</b> Senin son değişikliklerin kaydedilmedi; ne yapalım?
+          <div className="cbtns">
+            <button onClick={() => reloadServer(`${conflict.by || "Öbür"} hâli açıldı.`)}>Onun hâlini aç</button>
+            <button onClick={saveMineAsCopy}>Benimkini ayrı kopya kaydet</button>
+            <button className="danger" onClick={overwriteMine}>Benimkiyle üzerine yaz</button>
+          </div>
+        </div>
+      )}
+      {showFam && (
+        <div className="modal" role="dialog" aria-label="Aile görüşleri" onClick={(e) => e.target === e.currentTarget && setShowFam(false)}>
+          <div className="mcard fambox">
+            <div className="mhead"><b>💬 Aile görüşleri</b><button className="ghost" onClick={() => setShowFam(false)} aria-label="Kapat">✕</button></div>
+            <p className="muted small" style={{ margin: 0 }}>{name} · Herkes kendi adıyla puan ve not bırakır; evin çizimi değişmez.</p>
+            <FamilyVotes id={id} votes={votes} onVotes={setVotes} />
+          </div>
+        </div>
+      )}
 
       <div className="tools floors">
         {full.floors.map((fl, i) => (
@@ -2067,7 +2186,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           flush={async () => {
             if (dirty.current) await putNow();
           }}
-          onRestore={(d) => {
+          onRestore={(d, at) => {
+            if (at) base.current = at; // sunucudaki geri yüklenmiş sürüm artık esas
             past.current.push(full);
             future.current = [];
             const nd = normalizeFull(d);
@@ -2078,7 +2198,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           onClose={() => setShowBak(false)}
         />
       )}
-      {showRep && <Report full={full} name={name} onClose={() => setShowRep(false)} onPrices={(pr) => setFull((f) => ({ ...f, prices: pr }))} />}
+      {showRep && <Report full={full} name={name} onClose={() => setShowRep(false)} onPrices={(pr, c) => setFull((f) => ({ ...f, prices: pr, cur: c }))} />}
       <div className={"stage" + (fs ? " fs fs-" + fs : "")} onPointerDownCapture={stageDownCap} onPointerMoveCapture={stageMoveCap} onPointerUpCapture={stageUpCap}>
         {is3d && !fs && !walk && <button className="fsbtn m3" onClick={() => setFs("main3d")} aria-label="3D görünümü tam ekran yap">⤢ Büyüt</button>}
         {fs && <button className="fsback" onClick={() => setFs(null)} aria-label="Tam ekrandan çık">⤡ Geri dön</button>}
@@ -2176,11 +2296,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {is3d ? (
               <>
                 <h3>{walk ? "Serbest uçuş" : "3D görünüm"}</h3>
-                <div className="todrow" role="group" aria-label="Günün saati">
-                  <button onClick={() => setTimeOfDay("day")}>☀️ Gündüz</button>
-                  <button onClick={() => setTimeOfDay("dusk")}>🌆 Akşam</button>
-                  <button onClick={() => setTimeOfDay("night")}>🌙 Gece</button>
-                </div>
+                {(() => {
+                  const alt = sunPos(env.sun).alt;
+                  const cur = alt > 4 ? "day" : alt > -7 ? "dusk" : "night";
+                  return (
+                    <div className="todrow" role="group" aria-label="Günün saati">
+                      <button className={cur === "day" ? "on" : ""} aria-pressed={cur === "day"} onClick={() => setTimeOfDay("day")}>☀️ Gündüz</button>
+                      <button className={cur === "dusk" ? "on" : ""} aria-pressed={cur === "dusk"} onClick={() => setTimeOfDay("dusk")}>🌆 Akşam</button>
+                      <button className={cur === "night" ? "on" : ""} aria-pressed={cur === "night"} onClick={() => setTimeOfDay("night")}>🌙 Gece</button>
+                    </div>
+                  );
+                })()}
                 {(() => {
                   const fl = full.floors[fi];
                   const closed = fl?.rooms ?? [];

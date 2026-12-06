@@ -13,7 +13,7 @@ function when(ts: number) {
   return same ? `Bugün ${t}` : `${d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" })} ${t}`;
 }
 
-export default function Backup({ id, name, full, flush, onRestore, onClose }: { id: string; name: string; full: FullData; flush: () => Promise<void>; onRestore: (d: unknown) => void; onClose: () => void }) {
+export default function Backup({ id, name, full, flush, onRestore, onClose }: { id: string; name: string; full: FullData; flush: () => Promise<void>; onRestore: (d: unknown, updatedAt?: number) => void; onClose: () => void }) {
   const [snaps, setSnaps] = useState<Snap[] | null>(null);
   const [ask, setAsk] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export default function Backup({ id, name, full, flush, onRestore, onClose }: { 
     setAsk(null);
     if (!r.ok) return setMsg("Geri yüklenemedi.");
     const p = await r.json();
-    onRestore(p.data);
+    onRestore(p.data, p.updatedAt);
     setMsg("✅ Eski sürüme dönüldü. Az önceki hâl de geçmişe kaydedildi.");
     load();
   }

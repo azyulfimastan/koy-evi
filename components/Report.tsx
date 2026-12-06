@@ -5,8 +5,9 @@ import { computeReport } from "@/lib/quantities";
 import { makePdf } from "@/lib/report";
 import { fmt } from "@/lib/geo";
 
-export default function Report({ full, name, onClose, onPrices }: { full: FullData; name: string; onClose: () => void; onPrices?: (p: Record<string, number>) => void }) {
+export default function Report({ full, name, onClose, onPrices }: { full: FullData; name: string; onClose: () => void; onPrices?: (p: Record<string, number>, cur: "TL" | "€") => void }) {
   const [prices, setPrices] = useState<Record<string, number>>(full.prices ?? {});
+  const [cur, setCur] = useState<"TL" | "€">(full.cur ?? "TL");
   const rep = useMemo(() => computeReport(full), [full]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -36,7 +37,7 @@ export default function Report({ full, name, onClose, onPrices }: { full: FullDa
     const next = { ...prices, [key(r)]: v };
     if (!(v > 0)) delete next[key(r)];
     setPrices(next);
-    onPrices?.(next);
+    onPrices?.(next, cur);
   };
   const tbl = (head: string, rows: { name: string; qty: number; unit: string; note?: string }[]) =>
     rows.length ? (
@@ -53,8 +54,8 @@ export default function Report({ full, name, onClose, onPrices }: { full: FullDa
                 <td className="rq">
                   {fmt(r.qty, Number.isInteger(r.qty) ? 0 : 2)} {r.unit}
                   <div className="rprice">
-                    <input inputMode="decimal" placeholder="TL/birim" aria-label={"Birim fiyat: " + r.name} defaultValue={prices[key(r)] ? String(prices[key(r)]).replace(".", ",") : ""} onBlur={(e) => setPrice(r, parseFloat(e.target.value.replace(",", ".")) || 0)} />
-                    {prices[key(r)] > 0 && <span>= {fmt(r.qty * prices[key(r)], 0)} TL</span>}
+                    <input inputMode="decimal" placeholder={cur + "/birim"} aria-label={"Birim fiyat: " + r.name} defaultValue={prices[key(r)] ? String(prices[key(r)]).replace(".", ",") : ""} onBlur={(e) => setPrice(r, parseFloat(e.target.value.replace(",", ".")) || 0)} />
+                    {prices[key(r)] > 0 && <span>= {fmt(r.qty * prices[key(r)], 0)} {cur}</span>}
                   </div>
                 </td>
               </tr>
@@ -75,6 +76,12 @@ export default function Report({ full, name, onClose, onPrices }: { full: FullDa
       </div>
       <div className="rbody">
         {err && <p className="rerr">{err}</p>}
+          <div className="curpick" role="radiogroup" aria-label="Para birimi">
+            Fiyatların para birimi:
+            {(["TL", "€"] as const).map((c) => (
+              <button key={c} role="radio" aria-checked={cur === c} className={cur === c ? "on" : ""} onClick={() => { setCur(c); onPrices?.(prices, c); }}>{c === "€" ? "€ (Bulgaristan)" : "TL"}</button>
+            ))}
+          </div>
         <section className="rsec">
           <h3>Özet</h3>
           <table className="rtab">
@@ -112,8 +119,8 @@ export default function Report({ full, name, onClose, onPrices }: { full: FullDa
         {tbl("Eşyalar", rep.items)}
         <section className="rsec">
           <h3>Maliyet tahmini</h3>
-          <table className="rtab"><tbody><tr><td>Fiyat girilen kalemlerin toplamı</td><td className="rq"><b>{fmt(total, 0)} TL</b></td></tr></tbody></table>
-          <p className="rnote">Her kalemin altındaki kutuya birim fiyatı (TL) yaz. Fiyatlar kaydedilir; programda hazır fiyat yoktur, kendi bölgenin fiyatını gir.</p>
+          <table className="rtab"><tbody><tr><td>Fiyat girilen kalemlerin toplamı</td><td className="rq"><b>{fmt(total, 0)} {cur}</b></td></tr></tbody></table>
+          <p className="rnote">Her kalemin altındaki kutuya birim fiyatı ({cur}) yaz. Para birimini değiştirmek rakamları çevirmez, sadece etiketi değiştirir. Programda hazır fiyat yoktur; ustadan/mağazadan aldığın fiyatı gir.</p>
         </section>
         <p className="rnote">Miktarlar plandan otomatik hesaplanır ve yaklaşıktır; fire payı %{rep.waste * 100} eklenmiştir.</p>
       </div>

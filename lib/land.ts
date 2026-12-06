@@ -23,7 +23,9 @@ export const TREE_ROWS: { key: TreeKey; name: string; kind: "tree" | "pine" | "b
 ];
 export const TREE_PREFIX = "Çit ağacı · ";
 export const isFenceTree = (o: { name: string }) => o.name.startsWith(TREE_PREFIX);
-export const treeKeyOf = (name: string): TreeKey | null => TREE_ROWS.find((t) => name === TREE_PREFIX + t.name)?.key ?? null;
+export const treeKeyOf = (name: string): TreeKey | null => TREE_ROWS.find((t) => name.startsWith(TREE_PREFIX + t.name))?.key ?? null;
+/** güneye bakan kenarda uzun ağaç yerine konan alçak ağacın ad eki */
+export const SOUTH_LOW = " · güneyde alçak (kış güneşi kesilmesin)";
 
 export type ZoneKey = "ekim" | "domates" | "salata" | "asfalt" | "tas" | "cim";
 export const ZONES: { key: ZoneKey; name: string; w: number; d: number; h: number; color: string }[] = [
@@ -85,7 +87,11 @@ export function fenceTrees(pl: Pt[], key: TreeKey, newId: () => string, objs: En
     // dışa bakan normal
     let nx = uy, ny = -ux;
     if (!ccw) { nx = -nx; ny = -ny; }
-    const row = key === "karisik" ? TREE_ROWS[(i % 3) === 0 ? 0 : (i % 3) === 1 ? 1 : 2] : TREE_ROWS.find((t) => t.key === key)!;
+    let row = key === "karisik" ? TREE_ROWS[(i % 3) === 0 ? 0 : (i % 3) === 1 ? 1 : 2] : TREE_ROWS.find((t) => t.key === key)!;
+    // güneye bakan kenar (kuzey yukarı, y aşağı → ny > 0): uzun ağaç kışın evi gölgeler (öğlen güneşi ~24°,
+    // 13 m meşe ~30 m gölge) → orada alçak meyve ağacı kullan
+    const southLow = ny > 0.5 && row.h > 5;
+    if (southLow) row = TREE_ROWS.find((t) => t.key === "meyve")!;
     const cnt = Math.max(1, Math.floor(L / row.gap));
     for (let k = 0; k < cnt; k++) {
       const t = (k + 0.5) * (L / cnt);
@@ -94,7 +100,7 @@ export function fenceTrees(pl: Pt[], key: TreeKey, newId: () => string, objs: En
       if (blockers.some((o) => inRect(o, x, y, row.w / 2 + 0.5))) continue;
       const v = 0.85 + ((n * 37) % 30) / 100; // boy/çap çeşitliliği
       n++;
-      out.push({ id: newId(), kind: row.kind, name: TREE_PREFIX + (key === "karisik" ? "Karışık" : row.name), x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, rot: 0, w: row.w * v, d: row.w * v, h: row.h * v, color: row.color });
+      out.push({ id: newId(), kind: row.kind, name: TREE_PREFIX + (key === "karisik" ? "Karışık" : TREE_ROWS.find((t) => t.key === key)!.name) + (southLow ? SOUTH_LOW : ""), x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, rot: 0, w: row.w * v, d: row.w * v, h: row.h * v, color: row.color });
     }
   }
   return out;

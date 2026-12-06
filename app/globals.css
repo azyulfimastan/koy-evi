@@ -537,3 +537,19 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .landbox .chips{display:flex;flex-wrap:wrap;gap:4px}
 .landbox .outrow{align-items:flex-start;flex-direction:column}
 .landbox .outrow button.danger{color:#a23;border-color:#d99}
+.bar .fam { padding: 7px 10px; position: relative; }
+.bar .fam .cnt { position: absolute; top: -6px; right: -6px; background: #c0532a; color: #fff; border-radius: 10px; font-size: 11px; padding: 1px 6px; font-weight: 700; }
+.conflict { background: #fff3d6; border-bottom: 2px solid #d9a03a; padding: 10px 12px; font-size: 14px; display: flex; flex-direction: column; gap: 8px; }
+.conflict .cbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.conflict button { padding: 8px 12px; border-radius: 10px; border: 1px solid #c9bfa6; background: #fff; font-size: 14px; }
+.conflict button.danger { color: #a23; border-color: #d99; }
+.fambox .fvotes { display: flex; flex-direction: column; gap: 4px; }
+.whorow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 14px; }
+.whorow input { padding: 8px 10px; border: 1px solid #d8d0bd; border-radius: 10px; font-size: 14px; width: 150px; }
+.whorow button { padding: 8px 12px; border-radius: 10px; border: 1px solid #c9bfa6; background: #fff; font-size: 14px; }
+.whorow.need { background: #fff3d6; border: 1px solid #e3c27a; border-radius: 12px; padding: 8px 10px; }
+.pby { font-size: 12px; }
+.curpick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: 14px; }
+.curpick button { padding: 7px 12px; border-radius: 10px; border: 1px solid #c9bfa6; background: #fff; font-size: 14px; }
+.curpick button.on { background: #2f6b3a; color: #fff; border-color: #2f6b3a; }
+.todrow button.on { background: #2f3b5a; color: #fff; border-color: #2f3b5a; }

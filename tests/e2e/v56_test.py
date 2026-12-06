@@ -20,9 +20,9 @@ with sync_playwright() as p:
         pg.locator(".landbox button:has-text('Çam')").first.click(); pg.wait_for_timeout(300)
         pg.locator(".landbox button:has-text('+ Kaldırım taşı')").first.click(); pg.wait_for_timeout(400)
         pg.screenshot(path=f"/tmp/shots/f_{tag}_2d_tas.png")
-    pg.locator("button:has-text('Yan 3D')").first.click(); pg.wait_for_timeout(1500); pg.locator(".fsbtn.br").first.click(); pg.wait_for_timeout(2500)
-    if pg.locator(".todrow").count(): pg.locator(".todrow").first.screenshot(path=f"/tmp/shots/f_{tag}_todrow.png")
+    pg.locator("button:has-text('Yan 3D')").first.click(); pg.wait_for_timeout(1500); pg.evaluate("document.querySelector('.fsbtn.br').click()"); pg.wait_for_timeout(25000)
+    if pg.locator(".todrow").count(): pg.locator(".todrow").first.screenshot(path=f"/tmp/shots/f_{tag}_todrow.png", timeout=120000)
     for m,lab in (("day","Gündüz"),("dusk","Akşam"),("night","Gece")):
-        pg.locator(f".todrow button:has-text('{lab}')").click(); pg.wait_for_timeout(2500)
-        pg.screenshot(path=f"/tmp/shots/f_{tag}_3d_{m}.png")
+        pg.evaluate("(l)=>[...document.querySelectorAll('.todrow button')].find(b=>b.textContent.includes(l)).click()", lab); pg.wait_for_timeout(22000)
+        pg.screenshot(path=f"/tmp/shots/f_{tag}_3d_{m}.png", timeout=120000)
 print("ok")

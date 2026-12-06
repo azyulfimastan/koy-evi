@@ -30,7 +30,7 @@ export default function Compare({ ids, onClose, onSummary }: { ids: string[]; on
     { k: "Balkon", v: (s) => s.balconies, f: (s) => String(s.balconies) },
     { k: "Duvar uzunluğu", v: (s) => s.wallLen, f: (s) => `${fmt(s.wallLen, 0)} m`, best: "min" },
     { k: "Çatı", v: () => null, f: (s) => s.roof },
-    { k: "Maliyet tahmini", v: (s) => (s.pricedLines ? s.cost : null), f: (s) => (s.pricedLines ? `${fmt(s.cost, 0)} TL` : "fiyat yok"), best: "min" },
+    { k: "Maliyet tahmini", v: (s) => (s.pricedLines ? s.cost : null), f: (s) => (s.pricedLines ? `${fmt(s.cost, 0)} ${s.cur}` : "fiyat yok"), best: "min" },
     { k: "Aile puanı", v: (s) => s.avg, f: (s) => (s.avg != null ? `${fmt(s.avg, 1)} / 5 (${s.votes} kişi)` : "oy yok"), best: "max" },
   ];
   const bestIdx = (r: R) => {

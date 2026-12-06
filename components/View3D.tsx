@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { FullData } from "@/lib/types";
-import { buildHouse, disposeTree, floorBases, roomAtPoint, setNight, setSecPlane, type V3 } from "@/lib/scene3d";
+import { buildHouse, disposeTree, fadeOccluders, floorBases, roomAtPoint, setNight, setSecPlane, type V3 } from "@/lib/scene3d";
 import dynamic from "next/dynamic";
 import type { PhotoCam } from "@/lib/photo";
 import { applyLookSun, disposeLook, renderLook, resizeLook, setLookClip, setupLook, type Look } from "@/lib/look";
@@ -34,6 +34,7 @@ type Api = {
   framed: boolean;
   secPlane: THREE.Plane;
   bounds: THREE.Box3;
+  houseBox?: THREE.Box3;
   kick: () => void;
   userMoved: boolean;
 };
@@ -172,6 +173,7 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
     const render = () => {
       // hareket ederken hızlı çizim (ortam gölgesi yok), durunca yüksek kalite
       const hq = hqRef.current && !(moving || held.current.size > 0);
+      if (api.current) fadeOccluders(api.current.root, camera.position, api.current.houseBox ?? null, !walkRef.current);
       renderLook(look, camera, hq);
       updCompass();
       placeRef.current();
@@ -585,6 +587,7 @@ export default function View3D({ full, fi, v3, name, walk, pan, sel, onPick, onE
     a.root = root;
     // kadraj ve gölge alanı: ev + çevre + arsa
     const box = new THREE.Box3().setFromObject(house);
+    a.houseBox = box.clone();
     const eb = new THREE.Box3().setFromObject(env);
     if (!eb.isEmpty()) box.union(eb);
     f.plot.points.forEach((p) => box.expandByPoint(new THREE.Vector3(p.x, 0, p.y)));

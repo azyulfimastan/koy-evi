@@ -14,6 +14,7 @@ export type Summary = {
   balconies: number;
   roof: string;
   cost: number;
+  cur: string;
   pricedLines: number;
   votes: number;
   avg: number | null;
@@ -50,6 +51,7 @@ export function summarize(raw: unknown): { full: FullData; sum: Summary } {
       balconies: full.floors.reduce((t, fl) => t + (fl.balconies ?? []).length, 0),
       roof: ROOF[full.roof.kind] ?? "—",
       cost,
+      cur: full.cur ?? "TL",
       pricedLines: priced,
       votes: votes.length,
       avg: votes.length ? votes.reduce((t, v) => t + v.score, 0) / votes.length : null,

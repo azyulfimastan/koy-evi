@@ -1572,7 +1572,11 @@ function buildGround(f: FullData, g: THREE.Group) {
 /* ---------------- çevre nesneleri ---------------- */
 function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) => number) | null = null) {
   const std = (color: string, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
-  const leafMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, vertexColors: true });
+  const leafMat = (color: string) => {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.95, vertexColors: true });
+    m.userData.leaf = true; // kamerayı kapatırsa saydamlaştırılır (fadeOccluders)
+    return m;
+  };
   /** organik yaprak kümesi: gürültüyle şişirilmiş küre, alt kısmı koyu */
   const blob = (seed: number, bump = 0.16) => {
     let q = new THREE.IcosahedronGeometry(1, 4) as THREE.BufferGeometry;
@@ -1825,10 +1829,6 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
         const ln = std("#6f6753", 1);
         for (let x = -w / 2 + 0.45; x < w / 2 - 0.1; x += 0.45) add(new THREE.BoxGeometry(0.03, 0.012, d), ln, x, hh + 0.006, 0);
         for (let y = -d / 2 + 0.45; y < d / 2 - 0.1; y += 0.45) add(new THREE.BoxGeometry(w, 0.012, 0.03), ln, 0, hh + 0.006, y);
-      } else if (zk === "asfalt") {
-        const dash = std("#e8e8e8", 1);
-        const n = Math.floor(M / 3);
-        for (let i = 0; i < n; i++) { const t = -M / 2 + (i + 0.5) * (M / n); add(new THREE.BoxGeometry(along ? 1.2 : 0.1, 0.01, along ? 0.1 : 1.2), dash, along ? t : 0, hh + 0.006, along ? 0 : t); }
       }
     } else if (o.kind === "lamp") {
       const wallLamp = /^Duvar/.test(o.name);
@@ -1931,6 +1931,7 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
     }
     og.rotation.y = (-o.rot * Math.PI) / 180;
     og.position.set(o.x, hf ? hf(o.x, o.y) : 0, o.y);
+    if (o.kind === "tree" || o.kind === "pine") og.userData.foliage = { r: Math.max(o.w, o.d) / 2, top: o.h };
     g.add(og);
   }
 }
@@ -2070,9 +2071,10 @@ export function disposeTree(o: THREE.Object3D) {
   o.traverse((c) => {
     const mesh = c as THREE.Mesh;
     if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.userData?.origMat) (mesh.userData.origMat as THREE.Material).dispose();
     const mt = mesh.material as THREE.Material | THREE.Material[] | undefined;
     if (!mt) return;
-    for (const x of Array.isArray(mt) ? mt : [mt]) if (![...matCache.values()].includes(x as THREE.MeshStandardMaterial)) x.dispose();
+    for (const x of Array.isArray(mt) ? mt : [mt]) if (!x.userData?.shared && ![...matCache.values()].includes(x as THREE.MeshStandardMaterial)) x.dispose();
   });
 }
 
@@ -2085,4 +2087,54 @@ export function totalHeight(f: FullData) {
   const ri = roofInfo(f);
   const wallTop = bases[topWalls] + f.floors[topWalls].height;
   return wallTop + (f.roof.kind === "none" ? 0 : ri && f.roof.kind !== "flat" ? ri.ridgeHeight : 0.25);
+}
+
+/** Kamera ile ev arasında kalan ağaçları saydamlaştır (ev ağacın arkasında kaybolmasın).
+ *  Kameradan evin tabanına uzanan koni (ev yarıçapı R) ağacın tepesiyle kesişiyorsa ağaç saydam olur. */
+export function fadeOccluders(root: THREE.Object3D | null, cam: THREE.Vector3, house: THREE.Box3 | null, on = true) {
+  if (!root) return;
+  const wp = new THREE.Vector3();
+  const ok = on && !!house && !house.isEmpty();
+  const hc = ok ? house!.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+  const R = ok ? Math.max(house!.max.x - house!.min.x, house!.max.z - house!.min.z) / 2 : 0;
+  const baseY = ok ? house!.min.y : 0;
+  const dx = hc.x - cam.x, dz = hc.z - cam.z;
+  const L2 = dx * dx + dz * dz;
+  root.traverse((g) => {
+    const f = g.userData.foliage as { r: number; top: number } | undefined;
+    if (!f) return;
+    let hide = false;
+    if (ok && L2 > 4) {
+      g.getWorldPosition(wp);
+      const t = ((wp.x - cam.x) * dx + (wp.z - cam.z) * dz) / L2;
+      if (t > 0 && t < 1) {
+        const dist = Math.hypot(wp.x - (cam.x + dx * t), wp.z - (cam.z + dz * t));
+        const lineY = cam.y + (baseY - cam.y) * t; // evin tabanına giden en alçak bakış
+        hide = dist < f.r * 0.8 + R * t && lineY < wp.y + f.top;
+      }
+    }
+    if (g.userData.faded === hide) return;
+    g.userData.faded = hide;
+    // malzemeyi değiştirmek yerine ortak tek bir "hayalet" malzemeyle takas: gölgelendirici yeniden derlenmez
+    g.traverse((m) => {
+      const mesh = m as THREE.Mesh;
+      if (hide) {
+        const mat = mesh.material as THREE.Material | undefined;
+        if (!mat || !mat.userData?.leaf) return;
+        mesh.userData.origMat = mat;
+        mesh.material = ghostLeaf();
+      } else if (mesh.userData.origMat) {
+        mesh.material = mesh.userData.origMat;
+        delete mesh.userData.origMat;
+      }
+    });
+  });
+}
+let _ghost: THREE.MeshStandardMaterial | null = null;
+function ghostLeaf() {
+  if (!_ghost) {
+    _ghost = new THREE.MeshStandardMaterial({ color: "#7fae5a", roughness: 0.95, vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false });
+    _ghost.userData.shared = true; // disposeTree silmesin
+  }
+  return _ghost;
 }

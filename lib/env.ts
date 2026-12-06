@@ -104,13 +104,6 @@ export function drawEnv(g: CanvasRenderingContext2D, o: Pick<EnvObj, "kind" | "x
       g.lineWidth = 1 / s;
       for (let x = -w / 2; x < w / 2; x += 0.45) { g.beginPath(); g.moveTo(x, -d / 2); g.lineTo(x, d / 2); g.stroke(); }
       for (let y = -d / 2; y < d / 2; y += 0.45) { g.beginPath(); g.moveTo(-w / 2, y); g.lineTo(w / 2, y); g.stroke(); }
-    } else if (k === "asfalt") {
-      g.strokeStyle = "rgba(255,255,255,0.45)";
-      g.setLineDash([10 / s, 8 / s]);
-      g.beginPath();
-      if (d >= w) { g.moveTo(0, -d / 2); g.lineTo(0, d / 2); } else { g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); }
-      g.stroke();
-      g.setLineDash([]);
     }
     g.strokeStyle = opt.selected ? "#d9822b" : "rgba(40,50,30,0.55)";
     g.lineWidth = (opt.selected ? 2.5 : 1.2) / s;

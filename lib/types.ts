@@ -96,7 +96,7 @@ export type Finish = {
   baseTex?: string;
 };
 export const defaultFinish = (): Finish => ({ extColor: "#e9e1d3", extTex: "plain", intColor: "#f4f0e8", intTex: "plain", doorColor: "#8a5a36", frameColor: "#f7f7f4", groundColor: "#93b565" });
-export type FullData = { plot: Plot; snap: number; defT: number; roof: Roof; floors: Floor[]; custom: CatItem[]; fin: Finish; env: Env; build?: Build; prices?: Record<string, number> /* metraj fiyatları (TL/birim) */; family?: { votes: FamilyVote[] }; terrain?: { slope: number; dir: number } /* arsa eğimi % ve alçalma yönü (derece, 0 = kuzey, saat yönü) */ };
+export type FullData = { plot: Plot; snap: number; defT: number; roof: Roof; floors: Floor[]; custom: CatItem[]; fin: Finish; env: Env; build?: Build; prices?: Record<string, number> /* metraj fiyatları (birim başına) */; cur?: "TL" | "€" /* fiyat para birimi */; family?: { votes: FamilyVote[] }; terrain?: { slope: number; dir: number } /* arsa eğimi % ve alçalma yönü (derece, 0 = kuzey, saat yönü) */ };
 
 /** Editörün o an çalıştığı kat + ortak ayarlar (düz görünüm) */
 export type PlanData = {
@@ -119,7 +119,7 @@ export type PlanData = {
   build: Build;
 };
 
-export type Project = { id: string; name: string; createdAt: number; updatedAt: number; data: FullData; thumb?: string; lastSnap?: number; deletedAt?: number };
+export type Project = { id: string; name: string; createdAt: number; updatedAt: number; data: FullData; thumb?: string; lastSnap?: number; deletedAt?: number; by?: string /* son değiştiren aile üyesi */ };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -163,6 +163,7 @@ export function normalizeFull(d: any): FullData {
     build: { ...defaultBuild(), ...(d.build ?? {}) },
     family: { votes: Array.isArray(d.family?.votes) ? d.family.votes.filter((v: any) => v && typeof v.who === "string").map((v: any) => ({ id: String(v.id ?? ""), who: String(v.who).slice(0, 40), score: Math.max(1, Math.min(5, Math.round(Number(v.score) || 3))), note: String(v.note ?? "").slice(0, 300) })) : [] },
     prices: d.prices && typeof d.prices === "object" ? d.prices : {},
+    cur: d.cur === "€" ? "€" : "TL",
     terrain: { slope: Number(d.terrain?.slope) || 0, dir: Number(d.terrain?.dir) || 0 },
   };
 }
