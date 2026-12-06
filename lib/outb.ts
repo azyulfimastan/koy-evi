@@ -40,7 +40,7 @@ export function hobiObj(x: number, y: number, id: string): EnvObj {
 export function garageObjs(k: GarageKind, x: number, y: number, withCars: boolean, newId: () => string): EnvObj[] {
   const { w, d } = garageSize(k);
   const out: EnvObj[] = [{ id: newId(), kind: "building", name: GARAGE_NAME[k], x, y, rot: 0, w, d, h: GAR.H, color: "#cfc9bd" }];
-  if (withCars) for (const c of carSlots(k)) out.push({ id: newId(), kind: "car", name: "Araba (Honda City)", x: Math.round((x + c.x) * 100) / 100, y: Math.round((y + c.y) * 100) / 100, rot: 90, w: CAR.L, d: CAR.W, h: CAR.H, color: "#8f98a3" });
+  if (withCars) for (const [i, c] of carSlots(k).entries()) out.push({ id: newId(), kind: "car", name: "Araba (Honda City)", x: Math.round((x + c.x) * 100) / 100, y: Math.round((y + c.y) * 100) / 100, rot: 90, w: CAR.L, d: CAR.W, h: CAR.H, color: i ? "#a8483f" : "#c4ccd6" });
   return out;
 }
 export const isGarage = (o: { kind: string; name: string }) => o.kind === "building" && /^Garaj/.test(o.name);
