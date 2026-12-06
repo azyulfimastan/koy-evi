@@ -3,6 +3,7 @@ import { siteEntrance, siteLandscape, solarFit } from "./solar";
 /* RUPCA EV SON 1–3: alt 120 m² + üst 120 m² (+2 balkon ≈ 140 m²), önü verande / kış bahçesi.
    Evler "Bizim köy arsası"na, güneye (GGD) bakacak şekilde yerleştirilmiş gelir; konum scripts/place.ts ile hesaplandı. */
 import { defaultSpec, generate, newId } from "./wizard";
+import { fixRoads } from "./roadfix";
 import { PLOT_R_FULL, PLOT_R_MAIN } from "./ourPlot";
 import type { RoomType, WRoom, WSpec } from "./wizard";
 
@@ -76,6 +77,7 @@ export const RUPCA: { key: string; name: string; desc: string; ask?: "triangle";
       hobiObj(23.5, 8, newId()),
       ...garageObjs(gk, garX, 33.5, true, newId),
     );
+    fixRoads(full, newId, full.plot.points);
     solarFit(full);
     full.env.objs.push(...siteEntrance(full, newId, { gate: { x: 3.0, y: 38.5 }, garage: { x: garX, y: 33.5, d: 6.3 } }));
     siteLandscape(full, newId, { x: 3.0, y: 38.5 });

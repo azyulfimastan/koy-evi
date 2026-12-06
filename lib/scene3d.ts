@@ -1879,6 +1879,88 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
         for (let i = 0; i <= nb; i++) { const t = -L / 2 + (i * L) / nb; bx(t - 0.012, t + 0.012, 0, h, 0.025, im); }
         const np = Math.max(2, Math.round(L / 2.5) + 1);
         for (let i = 0; i < np; i++) { const t = -L / 2 + (i * L) / (np - 1); bx(t - 0.04, t + 0.04, 0, h + 0.12, 0.08, im); }
+      } else if (fk === "lama") {
+        // taş bloklu alçak duvar + taş sütunlar + antrasit yatay lamalı paneller
+        const sm = std("#a3a39c", 1);
+        sm.flatShading = false;
+        sm.map = getTex("stone") ?? null;
+        const lm = std("#33373b", 0.5);
+        lm.metalness = 0.35;
+        lm.flatShading = false;
+        const bh = 0.6;
+        bx(-L / 2, L / 2, 0, bh, 0.34, sm);
+        bx(-L / 2 - 0.03, L / 2 + 0.03, bh, bh + 0.06, 0.4, std("#8d8d87", 1)); // başlık taşı
+        const n = Math.max(1, Math.round(L / 3));
+        const pw = L / n;
+        for (let i = 0; i <= n; i++) {
+          const t = -L / 2 + i * pw;
+          bx(t - 0.2, t + 0.2, 0, h + 0.1, 0.4, sm); // taş sütun
+          bx(t - 0.24, t + 0.24, h + 0.1, h + 0.16, 0.44, std("#8d8d87", 1));
+        }
+        for (let i = 0; i < n; i++) {
+          const a0 = -L / 2 + i * pw + 0.2, a1 = a0 + pw - 0.4;
+          const y0 = bh + 0.06;
+          bx(a0, a1, y0 + 0.02, y0 + 0.3, 0.05, lm); // alt geniş lama
+          bx(a0, a1, y0 + 0.4, y0 + 0.46, 0.05, lm); // ince lama
+          const mh = (h - y0) * 0.5;
+          bx(a0, a1, y0 + mh - 0.12, y0 + mh + 0.12, 0.05, lm); // orta lama
+          bx(a0, a1, h - 0.34, h - 0.04, 0.05, lm); // üst geniş lama
+          bx(a0, a1, h - 0.5, h - 0.44, 0.05, lm);
+          bx(a0, a0 + 0.03, y0, h, 0.06, lm); bx(a1 - 0.03, a1, y0, h, 0.06, lm); // yan çerçeve
+        }
+      } else if (fk === "kafes") {
+        // taş tabanlı siyah kafes çit: kare direkler + kepli, kemerli üst, kare ızgara teller
+        const bm = std("#25282c", 0.45);
+        bm.metalness = 0.4;
+        bm.flatShading = false;
+        const sm = std("#b0a995", 1);
+        sm.flatShading = false;
+        sm.map = getTex("stone") ?? null;
+        const bh = 0.45;
+        bx(-L / 2, L / 2, 0, bh, 0.32, sm);
+        bx(-L / 2 - 0.02, L / 2 + 0.02, bh, bh + 0.05, 0.38, std("#8e8878", 1));
+        const y0 = bh + 0.05;
+        const n = Math.max(1, Math.round(L / 2.5));
+        const pw = L / n;
+        for (let i = 0; i <= n; i++) {
+          const t = -L / 2 + i * pw;
+          bx(t - 0.06, t + 0.06, y0, h, 0.12, bm);
+          bx(t - 0.085, t + 0.085, h, h + 0.05, 0.17, bm); // direk kepi
+        }
+        for (let i = 0; i < n; i++) {
+          const a0 = -L / 2 + i * pw + 0.06, a1 = a0 + pw - 0.12, mid = (a0 + a1) / 2;
+          const top = h - 0.18, arch = 0.22;
+          bx(a0, a1, y0 + 0.03, y0 + 0.07, 0.04, bm); // alt çerçeve
+          const nv = Math.floor((a1 - a0) / 0.12);
+          for (let j = 0; j <= nv; j++) { const tt = a0 + (j * (a1 - a0)) / nv; const k = (tt - mid) / ((a1 - a0) / 2); const ty = top + arch * (1 - k * k); bx(tt - 0.007, tt + 0.007, y0 + 0.05, ty, 0.014, bm); }
+          for (let yy = y0 + 0.2; yy < top; yy += 0.15) bx(a0, a1, yy, yy + 0.014, 0.014, bm);
+          const seg = 8; // kemer üst profili
+          for (let q = 0; q < seg; q++) {
+            const u0 = a0 + (q * (a1 - a0)) / seg, u1 = a0 + ((q + 1) * (a1 - a0)) / seg, um = (u0 + u1) / 2;
+            const k = (um - mid) / ((a1 - a0) / 2);
+            bx(u0, u1, top + arch * (1 - k * k) - 0.02, top + arch * (1 - k * k) + 0.03, 0.04, bm);
+          }
+        }
+      } else if (fk === "panel") {
+        // yeşil 3D kaynaklı panel: 2,5 m'lik paneller, kare profil direkler, V kıvrımlı dikey teller, yatay teller
+        const gm = std(o.color, 0.55);
+        gm.metalness = 0.3;
+        gm.flatShading = false;
+        const n = Math.max(1, Math.round(L / 2.5));
+        const pw = L / n;
+        for (let i = 0; i <= n; i++) {
+          const t = -L / 2 + i * pw;
+          bx(t - 0.03, t + 0.03, 0, h + 0.05, 0.06, gm);
+          for (const yy of [0.3, h * 0.5, h - 0.25]) bx(t - 0.04, t + 0.04, yy, yy + 0.05, 0.08, gm); // bağlantı kelepçeleri
+        }
+        for (let i = 0; i < n; i++) {
+          const a0 = -L / 2 + i * pw + 0.04, a1 = a0 + pw - 0.08;
+          for (const yy of [0.12, h * 0.33, h * 0.66, h - 0.1]) bx(a0, a1, yy, yy + 0.012, 0.012, gm); // yatay teller
+          bx(a0, a1, h - 0.22, h - 0.2, 0.05, gm); // V kıvrım bandı
+          bx(a0, a1, h * 0.5 - 0.02, h * 0.5, 0.05, gm);
+          const nv = Math.floor((a1 - a0) / 0.2);
+          for (let j = 0; j <= nv; j++) { const tt = a0 + (j * (a1 - a0)) / nv; bx(tt - 0.004, tt + 0.004, 0.1, h, 0.012, gm); }
+        }
       } else {
         // tel örgü: dikmeler + ince yatay/dikey teller
         const pm = std("#595f66", 0.6);

@@ -1,13 +1,16 @@
 /* Peyzaj: arsa çiti (5 model), çit arkası ağaç sırası, bahçe/zemin alanları, dış ışıklar. */
 import type { EnvObj, FullData, Pt } from "./types";
 
-export type FenceKey = "tahta" | "tel" | "tas" | "demir" | "cali";
+export type FenceKey = "tahta" | "tel" | "tas" | "demir" | "cali" | "panel" | "kafes" | "lama";
 export const FENCES: { key: FenceKey; name: string; h: number; color: string }[] = [
   { key: "tahta", name: "Ahşap tahta çit", h: 1.5, color: "#9a7b55" },
   { key: "tel", name: "Tel örgü", h: 1.5, color: "#7d8791" },
   { key: "tas", name: "Taş duvar", h: 1.3, color: "#a9a392" },
   { key: "demir", name: "Demir korkuluk", h: 1.6, color: "#2f3338" },
   { key: "cali", name: "Canlı çit (çalı)", h: 1.6, color: "#3f7a3a" },
+  { key: "lama", name: "Modern lama çit (taş sütunlu)", h: 1.8, color: "#33373b" },
+  { key: "kafes", name: "Siyah kafes çit (taş tabanlı)", h: 1.7, color: "#25282c" },
+  { key: "panel", name: "Yeşil panel çit", h: 1.53, color: "#2c6b3a" },
 ];
 export const FENCE_PREFIX = "Arsa çiti · ";
 export const fenceKeyOf = (name: string): FenceKey | null => FENCES.find((f) => name.includes(f.name))?.key ?? null;

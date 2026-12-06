@@ -5,6 +5,7 @@ import { defaultSpec, generate, newId, RT } from "./wizard";
 import type { RoomType, WRoom, WSpec, WWing } from "./wizard";
 import { garageObjs, hobiObj } from "./outb";
 import { siteEntrance, siteLandscape, solarFit } from "./solar";
+import { fixRoads } from "./roadfix";
 import { PLOT_R_FULL, PLOT_R_MAIN } from "./ourPlot";
 
 type Struct = "sundurma" | "garaj" | "kisbahcesi" | "caybahcesi";
@@ -136,6 +137,7 @@ export const REVIZE: ExampleDef[] = LIST.map((ex, i) => ({
     full.plot.points = (opt?.tri ? PLOT_R_FULL : PLOT_R_MAIN).map((q) => ({ ...q }));
     full.env.objs.push(hobiObj(23.5, 8, newId()));
     if (ex.detached) full.env.objs.push(...garageObjs("g1", 6, 33.5, true, newId));
+    fixRoads(full, newId, full.plot.points);
     solarFit(full);
     full.env.objs.push(...siteEntrance(full, newId, { gate: { x: 3.0, y: 38.5 }, garage: ex.detached ? { x: 6, y: 33.5, d: 6.3 } : undefined }));
     siteLandscape(full, newId, { x: 3.0, y: 38.5 });

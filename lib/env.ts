@@ -57,9 +57,9 @@ export function drawEnv(g: CanvasRenderingContext2D, o: Pick<EnvObj, "kind" | "x
       g.stroke();
     }
   } else if (o.kind === "road") {
-    g.fillStyle = o.color;
+    g.fillStyle = o.color === "#9a948a" ? "#807b73" : o.color;
     g.fillRect(-w / 2, -d / 2, w, d);
-    g.strokeRect(-w / 2, -d / 2, w, d);
+    if (opt.selected) g.strokeRect(-w / 2, -d / 2, w, d);
     g.strokeStyle = "rgba(255,255,255,0.85)";
     g.lineWidth = 2 / s;
     g.setLineDash([12 / s, 10 / s]);
@@ -119,6 +119,9 @@ export function drawEnv(g: CanvasRenderingContext2D, o: Pick<EnvObj, "kind" | "x
     if (fk === "cali") { g.fillStyle = "#4e8c3f"; g.fillRect(-w / 2, -th, w, th * 2); g.strokeStyle = "rgba(30,70,30,0.8)"; g.strokeRect(-w / 2, -th, w, th * 2); }
     else if (fk === "tas") { g.fillStyle = "#b5afa0"; g.fillRect(-w / 2, -th / 2, w, th); g.strokeStyle = "rgba(70,65,55,0.9)"; g.strokeRect(-w / 2, -th / 2, w, th); }
     else if (fk === "demir") { g.fillStyle = "#2f3338"; g.fillRect(-w / 2, -0.05, w, 0.1); for (let x = -w / 2; x <= w / 2; x += 0.4) g.fillRect(x - 0.03, -0.14, 0.06, 0.28); }
+    else if (fk === "lama") { g.fillStyle = "#a8a8a2"; g.fillRect(-w / 2, -0.17, w, 0.34); g.fillStyle = "#33373b"; g.fillRect(-w / 2, -0.05, w, 0.1); g.fillStyle = "#8d8d87"; const n = Math.max(1, Math.round(w / 3)); for (let i = 0; i <= n; i++) g.fillRect(-w / 2 + (i * w) / n - 0.22, -0.22, 0.44, 0.44); }
+    else if (fk === "kafes") { g.fillStyle = "#b5afa0"; g.fillRect(-w / 2, -0.15, w, 0.3); g.fillStyle = "#25282c"; g.fillRect(-w / 2, -0.04, w, 0.08); const n = Math.max(1, Math.round(w / 2.5)); for (let i = 0; i <= n; i++) g.fillRect(-w / 2 + (i * w) / n - 0.1, -0.17, 0.2, 0.34); }
+    else if (fk === "panel") { g.fillStyle = "rgba(44,107,58,0.35)"; g.fillRect(-w / 2, -0.06, w, 0.12); g.strokeStyle = "#2c6b3a"; g.lineWidth = 2 / s; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.fillStyle = "#1f5a2c"; const n = Math.max(1, Math.round(w / 2.5)); for (let i = 0; i <= n; i++) g.fillRect(-w / 2 + (i * w) / n - 0.07, -0.12, 0.14, 0.24); }
     else if (fk === "tel") { g.strokeStyle = "#7d8791"; g.setLineDash([3 / s, 2 / s]); g.lineWidth = 2 / s; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.setLineDash([]); g.fillStyle = "#555"; for (let x = -w / 2; x <= w / 2 + 0.01; x += 2.5) g.fillRect(x - 0.06, -0.1, 0.12, 0.2); }
     else { g.fillStyle = o.color; g.fillRect(-w / 2, -th / 2, w, th); g.strokeStyle = "rgba(60,40,20,0.9)"; g.strokeRect(-w / 2, -th / 2, w, th); }
   } else if (o.kind === "building" && /^Garaj/.test(o.name)) {
