@@ -19,6 +19,7 @@ import type { Finish, EnvKind, EnvObj } from "@/lib/types";
 import { GATE_KINDS, gateKeyOf, gateName, gateOpen, isGate, FENCES, TREE_ROWS, ZONES, fenceKeyOf, fenceTrees, isFenceTree, isGround, isLamp, isPerimeterFence, lampObj, outdoorLights, perimeterFence, treeKeyOf, zoneObj, type FenceKey, type GateKey, type TreeKey, type ZoneKey } from "@/lib/land";
 import { entranceDoor } from "@/lib/solar";
 import { alongWall, fitOpening, opAt } from "@/lib/opHit";
+import { furnishFloor, furnishRoom, roomKind } from "@/lib/furnish";
 import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
@@ -2164,6 +2165,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           <label>Boy <input className="d3len" value={room3.d} onChange={(e) => setRoom3({ ...room3, d: e.target.value })} /></label>
           <span className="muted small">m · Zemine tıkla: oda koy</span>
         </>)}
+        <button onClick={furnish3} title="Bu kattaki boş odalara hazır eşya yerleştir">🛋 Odaları eşyala</button>
         <button className={dims3 ? "on" : ""} onClick={() => setDims3((v) => !v)} title="Seçili kattaki duvar uzunlukları">📏 Ölçüler</button>
         {draw3 && <button onClick={() => setDraw3(null)}>✓ Bitti</button>}
       </div>
@@ -2368,6 +2370,28 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     });
     setNote("Duvar ikiye bölündü.");
   };
+  /** kattaki eşyasız odaları doldur */
+  const furnish3 = () => {
+    const fl = fullRef.current.floors[fi];
+    if (!fl) return;
+    const r = furnishFloor(fl, uid);
+    if (!r.items.length) { setNote("Eşyalanacak boş oda bulamadım (odalara Salon, Mutfak, Yatak odası, Banyo gibi ad ver)."); return; }
+    patchFloor3(fi, (x) => ({ ...x, items: [...x.items, ...r.items] }));
+    setNote(`${r.rooms} oda eşyalandı (${r.items.length} eşya). Beğenmediğini sağ tıkla sil ya da sürükle.`);
+  };
+  /** tek odayı (varsa eşyalarını silip) yeniden eşyala */
+  const furnishRoom3 = (floor: number, roomId: string) => {
+    const fl = fullRef.current.floors[floor];
+    const room = fl?.rooms.find((q) => q.id === roomId);
+    if (!fl || !room) return;
+    if (!roomKind(room.name)) { setNote(`"${room.name}" için hazır düzen yok. Odaya Salon, Mutfak, Yatak odası, Çocuk odası, Banyo, WC, Çalışma gibi bir ad ver.`); return; }
+    const reg = regionAt(rasterize(fl.walls), room.seed);
+    const rest = fl.items.filter((it) => !inRegion(reg, it));
+    const its = furnishRoom({ ...fl, items: rest }, roomId, uid);
+    if (!its.length) { setNote("Bu odaya hazır eşyalar sığmadı (oda küçük ya da kapılar engelliyor)."); return; }
+    patchFloor3(floor, (x) => ({ ...x, items: [...rest, ...its] }));
+    setNote(`${room.name}: ${its.length} eşya yerleştirildi.`);
+  };
   const rot3 = (p: Pick3) => {
     if (p.k === "stair") { patchFloor3(p.floor, (x) => ({ ...x, stairs: x.stairs.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) })); return; }
     if (p.k === "item") patchFloor3(p.floor, (x) => ({ ...x, items: x.items.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) }));
@@ -2449,7 +2473,10 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       </>);
     } else if (p.k === "room") {
       title = f.floors[p.floor]?.rooms.find((q) => q.id === p.id)?.name ?? "Oda";
-      body = B("🎨 Zemin / renk (sağ panel)", () => setPanel(true));
+      body = (<>
+        {B("🛋 Bu odayı eşyala", () => furnishRoom3(p.floor, p.id))}
+        {B("🎨 Zemin / renk (sağ panel)", () => setPanel(true))}
+      </>);
     } else if (p.k === "roof") {
       title = "Çatı";
       body = B("🎨 Çatı ayarları (sağ panel)", () => setPanel(true));
