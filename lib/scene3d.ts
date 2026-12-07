@@ -770,7 +770,7 @@ function buildBalconies(fl: Floor, base: number, m: Mats, g: THREE.Group) {
     const w = fl.walls.find((q) => q.id === b.wall);
     if (!w) continue;
     const r = balconyRect(w, b);
-    const grp = new THREE.Group();
+    const grp = new THREE.Group(); grp.userData = { pick: "balcony", id: b.id };
     grp.position.set(r.c.x, base, r.c.y);
     grp.rotation.y = -Math.atan2(r.u.y, r.u.x);
     const s = b.side;
@@ -817,6 +817,7 @@ function buildStair(st: Stair, H: number, base: number, m: Mats, g: THREE.Group)
   const { W, D } = stairBox(st, H);
   const w = st.w;
   const sg = new THREE.Group();
+  sg.userData = { pick: "stair", id: st.id };
   const geos: THREE.BufferGeometry[] = [];
   // yerel kutu: x [x0,x1], plan-y [y0,y1], yükseklik [0, top]
   const box = (x0: number, x1: number, y0: number, y1: number, top: number, bottom = 0) => {

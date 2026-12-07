@@ -1939,7 +1939,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     if (phase === "end") return;
     const g = fullRef.current.snap;
     const sx = g > 0 ? Math.round(x / g) * g : x, sy = g > 0 ? Math.round(y / g) * g : y;
-    setFull((f) => ({ ...f, floors: f.floors.map((fl, i) => (i === floor ? { ...fl, items: fl.items.map((q) => (q.id === id ? { ...q, x: sx, y: sy } : q)) } : fl)) }));
+    setFull((f) => ({ ...f, floors: f.floors.map((fl, i) => (i === floor ? { ...fl, items: fl.items.map((q) => (q.id === id ? { ...q, x: sx, y: sy } : q)), stairs: fl.stairs.map((q) => (q.id === id && !q.ext ? { ...q, x: sx, y: sy } : q)) } : fl)) }));
   };
   const [hm, setHm] = useState(false);
   const hbase = useRef<FullData | null>(null);
@@ -2146,6 +2146,16 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       </div>
     );
   }
+  /** 3D seçim: merdiven/balkon seçilince ayarları (2D panelindeki) sağda açılır */
+  const onPick3 = (p: Pick3 | null) => {
+    setPick3(p);
+    if (p && (p.k === "stair" || p.k === "balcony")) {
+      if (p.floor !== fi) setFi(p.floor);
+      setTool("select");
+      setSel({ k: p.k, id: p.id });
+    } else if (is3d) setSel(null);
+  };
+  const sel3Panel = is3d && !!sel && (sel.k === "stair" || sel.k === "balcony");
   /* ---------- 3D sağ tık menüsü ---------- */
   const [menu3, setMenu3] = useState<{ p: Pick3; pt: { x: number; y: number } | null; floor: number; x: number; y: number } | null>(null);
   const pick3Ref = useRef<Pick3 | null>(null);
@@ -2158,7 +2168,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       const hit = opAt(fullRef.current.floors[floor], pt.x, pt.y, pt.h);
       if (hit) q = { k: "op", id: hit.op.id, floor };
     }
-    setPick3(q);
+    onPick3(q);
     setMenu3(q ? { p: q, pt, floor, x: Math.min(cx, window.innerWidth - 230), y: Math.min(cy, window.innerHeight - 260) } : null);
   };
   const onOpMove = (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => {
@@ -2210,13 +2220,37 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     else if (p.k === "wall") patchFloor3(p.floor, (x) => ({ ...x, walls: x.walls.filter((q) => q.id !== p.id), openings: x.openings.filter((o) => o.wall !== p.id) }));
     else if (p.k === "item") patchFloor3(p.floor, (x) => ({ ...x, items: x.items.filter((q) => q.id !== p.id) }));
     else if (p.k === "env") edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.filter((q) => q.id !== p.id) } }));
+    else if (p.k === "stair") patchFloor3(p.floor, (x) => ({ ...x, stairs: x.stairs.filter((q) => q.id !== p.id) }));
+    else if (p.k === "balcony") patchFloor3(p.floor, (x) => ({ ...x, balconies: (x.balconies ?? []).filter((q) => q.id !== p.id) }));
     else return;
+    setSel(null);
     setPick3(null);
     setMenu3(null);
   };
   del3Ref.current = del3;
   esc3Ref.current = () => { if (chain3) { setChain3(null); chain3First.current = null; } else if (draw3) setDraw3(null); else if (tool !== "select") chooseTool("select"); };
+  /** duvarı tıklanan noktadan ikiye böl (kapı/pencereler doğru parçaya geçer) */
+  const split3 = () => {
+    const m = menu3;
+    setMenu3(null);
+    if (!m || m.p.k !== "wall" || !m.pt) return;
+    const wid = m.p.id;
+    patchFloor3(m.p.floor, (x) => {
+      const w = x.walls.find((q) => q.id === wid);
+      if (!w) return x;
+      const { s: t, L } = alongWall(w, m.pt!.x, m.pt!.y);
+      const g = fullRef.current.snap > 0 ? fullRef.current.snap : 0.05;
+      const sp = Math.round(t / g) * g;
+      if (sp < 0.3 || sp > L - 0.3) { setNote("Duvarın ucuna çok yakın, biraz daha ortaya tıkla."); return x; }
+      if (x.openings.some((o) => o.wall === wid && Math.abs(o.pos - sp) < o.w / 2)) { setNote("Kapı/pencerenin üstünden bölünmez, yanına tıkla."); return x; }
+      const P = { x: round3(w.a.x + ((w.b.x - w.a.x) * sp) / L), y: round3(w.a.y + ((w.b.y - w.a.y) * sp) / L) };
+      const w2 = { ...w, id: uid(), a: P };
+      return { ...x, walls: x.walls.flatMap((q) => (q.id === wid ? [{ ...w, b: P }, w2] : [q])), openings: x.openings.map((o) => (o.wall === wid && o.pos > sp ? { ...o, wall: w2.id, pos: round3(o.pos - sp) } : o)) };
+    });
+    setNote("Duvar ikiye bölündü.");
+  };
   const rot3 = (p: Pick3) => {
+    if (p.k === "stair") { patchFloor3(p.floor, (x) => ({ ...x, stairs: x.stairs.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) })); return; }
     if (p.k === "item") patchFloor3(p.floor, (x) => ({ ...x, items: x.items.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) }));
     else if (p.k === "env") edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) } }));
   };
@@ -2240,6 +2274,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       body = (<>
         <button onClick={() => addOp3("door")}>🚪 Buraya kapı ekle</button>
         <button onClick={() => addOp3("window")}>🪟 Buraya pencere ekle</button>
+        <button onClick={split3}>✂ Duvarı buradan böl</button>
         {B("🎨 Renk / kaplama (sağ panel)", () => setPanel(true))}
         {B("🗑 Duvarı sil", () => del3(p), "danger")}
       </>);
@@ -2264,6 +2299,13 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {B("🎨 Renk (sağ panel)", () => setPanel(true))}
         {B("🗑 Sil", () => del3(p), "danger")}
         <div className="muted small">Sol tuşla tutup sürükleyerek taşı.</div>
+      </>);
+    } else if (p.k === "stair" || p.k === "balcony") {
+      title = p.k === "stair" ? "Merdiven" : "Balkon";
+      body = (<>
+        {p.k === "stair" && B("↻ 90° döndür", () => rot3(p))}
+        {B("⚙ Ayarlar (sağ panel)", () => setPanel(true))}
+        {B("🗑 Sil", () => del3(p), "danger")}
       </>);
     } else if (p.k === "room") {
       title = f.floors[p.floor]?.rooms.find((q) => q.id === p.id)?.name ?? "Oda";
@@ -2614,7 +2656,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {renderMenu3()}
         {renderDraw3()}
         {is3d && note && <div className={"toast3" + (draw3 ? " up" : "")}>{note}</div>}
-        {is3d && <View3D dims={dims3 || !!draw3} drawOn={!!draw3 || placing3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {is3d && <View3D dims={dims3 || !!draw3} drawOn={!!draw3 || placing3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={onPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
         {is3d && hm && !walk && (
           <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evin yerini değiştir:</span>
@@ -2705,10 +2747,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
 
         {panel && !(!is3d && tool === "select" && !sel) && (
           <aside className="side">
+            {sel3Panel && (<div className="row3back"><button onClick={() => { setSel(null); setPick3(null); }}>← 3D görünüm paneline dön</button></div>)}
             {is3d && PANEL3.includes(tool) && (
               <div className="row3back"><button onClick={() => chooseTool("select")}>← 3D görünüm paneline dön</button>{PLACE3.includes(tool) && <span className="muted small">{tool === "build" ? "Zemine tıkla: kolon ekle/kaldır" : tool === "balcony" || tool === "xstair" ? "Duvarın dışına tıkla" : "3D zemine tıklayarak yerleştir"}</span>}</div>
             )}
-            {is3d && !PANEL3.includes(tool) ? (
+            {is3d && !PANEL3.includes(tool) && !sel3Panel ? (
               <>
                 <h3>{walk ? "Serbest uçuş" : "3D görünüm"}</h3>
                 {(() => {

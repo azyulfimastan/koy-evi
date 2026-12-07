@@ -19,7 +19,9 @@ export type Pick3 =
   | { k: "item"; id: string; floor: number }
   | { k: "roof" }
   | { k: "env"; id: string }
-  | { k: "op"; id: string; floor: number };
+  | { k: "op"; id: string; floor: number }
+  | { k: "stair"; id: string; floor: number }
+  | { k: "balcony"; id: string; floor: number };
 
 export type Walk = { x: number; y: number; floor: number; yaw: number } | null;
 
@@ -371,6 +373,7 @@ export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMov
         } else if (pk?.pick === "room" && pk.ids && h.faceIndex != null) {
           emit({ k: "room", id: pk.ids[h.faceIndex], floor: fl });
         } else if (pk?.pick === "item") emit({ k: "item", id: pk.id!, floor: fl });
+        else if ((pk?.pick === "stair" || pk?.pick === "balcony") && fl >= 0) emit({ k: pk.pick, id: pk.id!, floor: fl });
         else if (pk?.pick === "env") emit({ k: "env", id: pk.id! });
         else if (pk?.pick === "roof") emit({ k: "roof" });
         else if (fl >= 0 && h.face && h.face.normal.y > 0.5) {
@@ -404,8 +407,9 @@ export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMov
           if (!pk && p.userData.pick) pk = p.userData;
           if (fl < 0 && typeof p.userData.floor === "number") fl = p.userData.floor;
         }
-        if (pk?.pick !== "item" || !pk.id || fl < 0) return;
-        const it = fullRef.current.floors[fl]?.items.find((q) => q.id === pk!.id);
+        if ((pk?.pick !== "item" && pk?.pick !== "stair") || !pk.id || fl < 0) return;
+        const flr = fullRef.current.floors[fl];
+        const it = pk.pick === "item" ? flr?.items.find((q) => q.id === pk!.id) : flr?.stairs.find((q) => q.id === pk!.id);
         if (!it) return;
         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -h.point.y);
         idrag = { floor: fl, id: pk.id, plane, ox: it.x - h.point.x, oy: it.y - h.point.z, pid: e.pointerId, started: false };
@@ -692,6 +696,22 @@ export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMov
     } else if (sel2.k === "env") {
       const o = f.env.objs.find((q) => q.id === sel2.id);
       if (o) outline(new THREE.BoxGeometry(o.w, o.h, o.d), o.x, o.h / 2, o.y, (-o.rot * Math.PI) / 180);
+    } else if (sel2.k === "op") {
+      const fl = f.floors[sel2.floor];
+      const o = fl?.openings.find((q) => q.id === sel2.id);
+      const w = o && fl.walls.find((q) => q.id === o.wall);
+      if (o && w) {
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+        outline(new THREE.BoxGeometry(o.w, o.h, w.t + 0.08), w.a.x + ((w.b.x - w.a.x) * o.pos) / L, bases[sel2.floor] + o.sill + o.h / 2, w.a.y + ((w.b.y - w.a.y) * o.pos) / L, -Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x));
+      }
+    } else if (sel2.k === "stair" || sel2.k === "balcony") {
+      let obj: THREE.Object3D | null = null;
+      a.root.traverse((q) => { if (!obj && q.userData.pick === sel2.k && q.userData.id === sel2.id) obj = q; });
+      if (obj) {
+        const bx = new THREE.Box3().setFromObject(obj);
+        const c = bx.getCenter(new THREE.Vector3()), sz = bx.getSize(new THREE.Vector3());
+        outline(new THREE.BoxGeometry(sz.x + 0.04, sz.y + 0.04, sz.z + 0.04), c.x, c.y, c.z, 0);
+      }
     }
     if (g.children.length) {
       a.scene.add(g);
