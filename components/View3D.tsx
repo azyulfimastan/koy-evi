@@ -43,7 +43,7 @@ type Api = {
 
 export type View3DCmd = { preset: Preset; n: number };
 
-export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
+export default function View3D({ drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
   const host = useRef<HTMLDivElement>(null);
   const compass = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -60,6 +60,12 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
   selRef.current = sel;
   const onWallHRef = useRef(onWallH);
   onWallHRef.current = onWallH;
+  const drawOnRef = useRef(drawOn);
+  drawOnRef.current = drawOn;
+  const onDrawRef = useRef(onDraw);
+  onDrawRef.current = onDraw;
+  const fiRef = useRef(fi);
+  fiRef.current = fi;
   const onMenuRef = useRef(onMenu);
   onMenuRef.current = onMenu;
   const onOpMoveRef = useRef(onOpMove);
@@ -282,6 +288,18 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
     let tap: { x: number; y: number; t: number; ok: boolean } | null = null;
     let pinch = 0;
     const ray = new THREE.Raycaster();
+    /** imleç → seçili katın taban düzleminde plan koordinatı */
+    const groundPt = (cx: number, cy: number) => {
+      const a = api.current;
+      const hs = (a as unknown as { house?: THREE.Object3D } | null)?.house;
+      if (!a || !hs) return null;
+      const base = floorBases(fullRef.current)[fiRef.current] ?? 0;
+      const wy = hs.localToWorld(new THREE.Vector3(0, base, 0)).y;
+      const pt = planePt(cx, cy, new THREE.Plane(new THREE.Vector3(0, 1, 0), -wy));
+      if (!pt) return null;
+      const l = hs.worldToLocal(pt.clone());
+      return { x: l.x, y: l.z };
+    };
     /** dünya noktası → plan koordinatı (x, y) + kat tabanından yükseklik (h) */
     const localPt = (o: THREE.Object3D, w: THREE.Vector3) => {
       let g: THREE.Object3D | null = o;
@@ -408,10 +426,11 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
       if (e.button === 1) e.preventDefault();
       idrag = null;
       hdrag = null;
-      if (e.isPrimary) tryHouseDrag(e);
-      if (e.isPrimary) tryItemDrag(e);
+      const drawing = !!drawOnRef.current;
+      if (e.isPrimary && !drawing) tryHouseDrag(e);
+      if (e.isPrimary && !drawing) tryItemDrag(e);
       odrag = null;
-      if (e.isPrimary && !idrag && !hdrag) tryOpDrag(e);
+      if (e.isPrimary && !idrag && !hdrag && !drawing) tryOpDrag(e);
       if (idrag || odrag) a_ctl(false); // tutulan nesne varken kamera dönmesin
       rtap = e.button === 2 ? { x: e.clientX, y: e.clientY, ok: true } : null;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -430,6 +449,10 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
       }
     };
     const onMove = (e: PointerEvent) => {
+      if (drawOnRef.current && ptrs.size === 0) {
+        const g = groundPt(e.clientX, e.clientY);
+        if (g) onDrawRef.current?.(g.x, g.y, "move");
+      }
       const prev = ptrs.get(e.pointerId);
       if (!prev) return;
       const dx = e.clientX - prev.x;
@@ -513,7 +536,8 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
         odrag = null;
       }
       if (rtap && e.button === 2) {
-        if (rtap.ok && !walkRef.current) doPick(e.clientX, e.clientY, true);
+        if (rtap.ok && drawOnRef.current) onDrawRef.current?.(0, 0, "end");
+        else if (rtap.ok && !walkRef.current) doPick(e.clientX, e.clientY, true);
         rtap = null;
       }
       if (idrag && e.pointerId === idrag.pid) {
@@ -528,7 +552,12 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
         moving = false;
         render();
       }
-      if (tap && tap.ok && ptrs.size === 1 && performance.now() - tap.t < 600) doPick(e.clientX, e.clientY);
+      if (tap && tap.ok && ptrs.size === 1 && performance.now() - tap.t < 600) {
+        if (drawOnRef.current && e.button === 0) {
+          const g = groundPt(e.clientX, e.clientY);
+          if (g) onDrawRef.current?.(g.x, g.y, "click");
+        } else doPick(e.clientX, e.clientY);
+      }
       ptrs.delete(e.pointerId);
       if (ptrs.size === 0) tap = null;
     };
@@ -641,6 +670,45 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
     }
   }
 
+  /* ---------- çizim önizlemesi (duvar zinciri / oda şablonu) ---------- */
+  const prevObj = useRef<THREE.Group | null>(null);
+  useEffect(() => {
+    const a = api.current;
+    if (!a) return;
+    if (prevObj.current) {
+      a.scene.remove(prevObj.current);
+      disposeTree(prevObj.current);
+      prevObj.current = null;
+    }
+    const hs = (a as unknown as { house?: THREE.Object3D }).house;
+    if (drawOn && drawPrev && drawPrev.length && hs) {
+      const g = new THREE.Group();
+      const base = floorBases(fullRef.current)[fi] ?? 0;
+      const W = (p: { x: number; y: number }, h = 0.04) => hs.localToWorld(new THREE.Vector3(p.x, base + h, p.y));
+      const mat = new THREE.MeshBasicMaterial({ color: "#e07a1f", transparent: true, opacity: 0.85, depthTest: false });
+      for (let i = 0; i + 1 < drawPrev.length; i++) {
+        const A = W(drawPrev[i]), B = W(drawPrev[i + 1]);
+        const L = A.distanceTo(B);
+        if (L < 1e-3) continue;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(L, 0.06, 0.2), mat);
+        m.position.copy(A.clone().add(B).multiplyScalar(0.5));
+        m.rotation.y = -Math.atan2(B.z - A.z, B.x - A.x);
+        m.renderOrder = 999;
+        g.add(m);
+      }
+      const dotM = new THREE.MeshBasicMaterial({ color: "#c0392b", depthTest: false });
+      for (const p of drawPrev) {
+        const d = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), dotM);
+        d.position.copy(W(p, 0.1));
+        d.renderOrder = 1000;
+        g.add(d);
+      }
+      a.scene.add(g);
+      prevObj.current = g;
+    }
+    a.render();
+  }, [drawOn, drawPrev, fi]);
+
   /* ---------- sahneyi (yeniden) kur ---------- */
   useEffect(() => {
     const a = api.current;
@@ -659,6 +727,7 @@ export default function View3D({ onMenu, onOpMove, full, fi, v3, name, walk, pan
     root.add(ground, house, env);
     a.scene.add(root);
     a.root = root;
+    (a as unknown as { house?: THREE.Object3D }).house = house;
     // kadraj ve gölge alanı: ev + çevre + arsa
     const box = new THREE.Box3().setFromObject(house);
     a.houseBox = box.clone();

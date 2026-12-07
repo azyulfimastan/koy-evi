@@ -115,7 +115,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   useEffect(() => { if (live3First.current) { live3First.current = false; return; } const t = window.setTimeout(() => fit(), 120); return () => window.clearTimeout(t); }, [live3]);
   const liveV3 = useMemo<V3>(() => ({ floors: "all", roof: full.roof.kind !== "none", items: true, sec: "none" }), [full.roof.kind]);
   const noop = useCallback(() => {}, []);
-  const v3eff = useMemo<V3>(() => (inWalk ? { ...v3, sec: "none", floors: "all" } : v3), [v3, inWalk]);
+  const [draw3, setDraw3] = useState<null | "wall" | "room">(null);
+  const v3eff = useMemo<V3>(() => (inWalk ? { ...v3, sec: "none", floors: "all" } : draw3 ? { ...v3, sec: "none", floors: "upto", roof: false } : v3), [v3, inWalk, draw3]);
   const [cat, setCat] = useState(CATS[0]);
   const [cust, setCust] = useState({ name: "", w: "100", d: "60", h: "75", color: "#d9d3b8" });
   const [saved, setSaved] = useState<Saved>("saved");
@@ -1961,11 +1962,117 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     commit(f);
     setFull(fn(cloneF(f)));
   };
+  /* ---------- 3D çizim: duvar zinciri ve oda şablonu ---------- */
+  const [chain3, setChain3] = useState<Pt | null>(null);
+  const [cur3, setCur3] = useState<Pt | null>(null);
+  const [room3, setRoom3] = useState({ w: "4", d: "3.5" });
+  const [len3, setLen3] = useState("");
+  const chain3First = useRef<Pt | null>(null);
+  const len3Ref = useRef<HTMLInputElement>(null);
+  const snap3 = (x: number, y: number, from: Pt | null): Pt => {
+    const g = fullRef.current.snap > 0 ? fullRef.current.snap : 0.05;
+    let p = { x: Math.round(x / g) * g, y: Math.round(y / g) * g };
+    const fl = fullRef.current.floors[fi];
+    let best = 0.35, hit: Pt | null = null;
+    for (const w of fl?.walls ?? []) for (const q of [w.a, w.b]) { const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; hit = q; } }
+    if (chain3First.current) { const d = Math.hypot(chain3First.current.x - x, chain3First.current.y - y); if (d < best) hit = chain3First.current; }
+    if (hit) return { x: hit.x, y: hit.y };
+    if (from) {
+      const dx = p.x - from.x, dy = p.y - from.y;
+      if (Math.abs(dy) < Math.abs(dx) * 0.12) p = { x: p.x, y: from.y };
+      else if (Math.abs(dx) < Math.abs(dy) * 0.12) p = { x: from.x, y: p.y };
+    }
+    return { x: round3(p.x), y: round3(p.y) };
+  };
+  const addWall3 = (a: Pt, b: Pt) => {
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 0.1) return false;
+    edit3d((f) => ({ ...f, floors: f.floors.map((x, i) => (i === fi ? { ...x, walls: [...x.walls, { id: uid(), a, b, t: f.defT, color: WALL_COLOR }] } : x)) }));
+    return true;
+  };
+  const roomRect = (c: Pt): Pt[] => {
+    const w = Math.max(1, parseFloat(room3.w.replace(",", ".")) || 4), d = Math.max(1, parseFloat(room3.d.replace(",", ".")) || 3.5);
+    const g = fullRef.current.snap > 0 ? fullRef.current.snap : 0.05;
+    const x0 = Math.round((c.x - w / 2) / g) * g, y0 = Math.round((c.y - d / 2) / g) * g;
+    return [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y0 + d }, { x: x0, y: y0 + d }].map((q) => ({ x: round3(q.x), y: round3(q.y) }));
+  };
+  const step3 = (p: Pt) => {
+    const ch = chain3;
+    if (!ch) { setChain3(p); chain3First.current = p; return; }
+    if (!addWall3(ch, p)) return;
+    const first = chain3First.current;
+    if (first && Math.hypot(first.x - p.x, first.y - p.y) < 1e-6) { setChain3(null); chain3First.current = null; setNote("Duvarlar kapandı, oda oluştu."); }
+    else setChain3(p);
+  };
+  const onDraw3 = (x: number, y: number, phase: "move" | "click" | "end") => {
+    if (phase === "end") { setChain3(null); chain3First.current = null; return; }
+    if (draw3 === "room") {
+      const c = { x, y };
+      if (phase === "move") { setCur3(c); return; }
+      const r = roomRect(c);
+      edit3d((f) => ({ ...f, floors: f.floors.map((q, i) => (i === fi ? { ...q, walls: [...q.walls, ...r.map((a, k) => ({ id: uid(), a, b: r[(k + 1) % 4], t: f.defT, color: WALL_COLOR }))] } : q)) }));
+      setNote("Oda eklendi. Tekrar tıklayarak bir oda daha ekleyebilirsin.");
+      return;
+    }
+    const p = snap3(x, y, chain3);
+    if (phase === "move") { setCur3(p); return; }
+    step3(p);
+  };
+  const commitLen3 = () => {
+    const L = parseFloat(len3.replace(",", "."));
+    setLen3("");
+    if (!chain3 || !(L > 0)) return;
+    const c = cur3 ?? { x: chain3.x + 1, y: chain3.y };
+    let dx = c.x - chain3.x, dy = c.y - chain3.y;
+    const n = Math.hypot(dx, dy);
+    if (n < 1e-6) { dx = 1; dy = 0; } else { dx /= n; dy /= n; }
+    step3({ x: round3(chain3.x + dx * L), y: round3(chain3.y + dy * L) });
+  };
+  const drawPrev3 = useMemo(() => {
+    if (!draw3) return null;
+    if (draw3 === "room") { if (!cur3) return null; const r = roomRect(cur3); return [...r, r[0]]; }
+    if (chain3 && cur3) return [chain3, cur3];
+    return cur3 ? [cur3] : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draw3, chain3, cur3, room3]);
+  useEffect(() => { if (!is3d) setDraw3(null); }, [is3d]);
+  useEffect(() => { setChain3(null); chain3First.current = null; setCur3(null); }, [draw3, fi]);
+  useEffect(() => {
+    if (draw3 !== "wall") return;
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA") return;
+      if (/^[0-9]$/.test(e.key) && chain3) { e.preventDefault(); setLen3(e.key); len3Ref.current?.focus(); }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [draw3, chain3]);
+  function renderDraw3() {
+    if (!is3d || inWalk) return null;
+    const segL = chain3 && cur3 ? Math.hypot(cur3.x - chain3.x, cur3.y - chain3.y) : 0;
+    return (
+      <div className="draw3bar">
+        <button className={draw3 === "wall" ? "on" : ""} onClick={() => setDraw3(draw3 === "wall" ? null : "wall")}>✏️ Duvar çiz</button>
+        <button className={draw3 === "room" ? "on" : ""} onClick={() => setDraw3(draw3 === "room" ? null : "room")}>▭ Oda ekle</button>
+        {draw3 === "wall" && (<>
+          <span className="d3info">{chain3 ? <>Uzunluk: <b>{fmt(segL)} m</b></> : "Zemine tıkla: başlangıç"}</span>
+          <input ref={len3Ref} className="d3len" placeholder="m yaz + Enter" value={len3} onChange={(e) => setLen3(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { commitLen3(); (e.target as HTMLInputElement).blur(); } if (e.key === "Escape") { setLen3(""); (e.target as HTMLInputElement).blur(); } }} />
+          <span className="muted small">Sağ tık / Esc: zinciri bitir</span>
+        </>)}
+        {draw3 === "room" && (<>
+          <label>En <input className="d3len" value={room3.w} onChange={(e) => setRoom3({ ...room3, w: e.target.value })} /></label>
+          <label>Boy <input className="d3len" value={room3.d} onChange={(e) => setRoom3({ ...room3, d: e.target.value })} /></label>
+          <span className="muted small">m · Zemine tıkla: oda koy</span>
+        </>)}
+        {draw3 && <button onClick={() => setDraw3(null)}>✓ Bitti</button>}
+      </div>
+    );
+  }
   /* ---------- 3D sağ tık menüsü ---------- */
   const [menu3, setMenu3] = useState<{ p: Pick3; pt: { x: number; y: number } | null; floor: number; x: number; y: number } | null>(null);
   const pick3Ref = useRef<Pick3 | null>(null);
   pick3Ref.current = pick3;
   const del3Ref = useRef<(p: Pick3) => void>(() => {});
+  const esc3Ref = useRef<() => void>(() => {});
   const onMenu3 = (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => {
     let q = p;
     if (pt && floor >= 0) {
@@ -2029,6 +2136,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     setMenu3(null);
   };
   del3Ref.current = del3;
+  esc3Ref.current = () => { if (chain3) { setChain3(null); chain3First.current = null; } else if (draw3) setDraw3(null); };
   const rot3 = (p: Pick3) => {
     if (p.k === "item") patchFloor3(p.floor, (x) => ({ ...x, items: x.items.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) }));
     else if (p.k === "env") edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) } }));
@@ -2145,6 +2253,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
         else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
         else if (e.key === "Delete" && pick3Ref.current) del3Ref.current(pick3Ref.current);
+        else if (e.key === "Escape") esc3Ref.current();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -2424,8 +2533,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {is3d && !fs && !walk && <button className="fsbtn m3" onClick={() => setFs("main3d")} aria-label="3D görünümü tam ekran yap">⤢ Büyüt</button>}
         {fs && <button className="fsback" onClick={() => setFs(null)} aria-label="Tam ekrandan çık">⤡ Geri dön</button>}
         {renderMenu3()}
-        {is3d && note && <div className="toast3">{note}</div>}
-        {is3d && <View3D onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {renderDraw3()}
+        {is3d && note && <div className={"toast3" + (draw3 ? " up" : "")}>{note}</div>}
+        {is3d && <View3D drawOn={!!draw3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
         {is3d && hm && !walk && (
           <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evin yerini değiştir:</span>
@@ -2564,6 +2674,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                     return (
                       <div className="pk">
                         <h4>Seçilen: duvar, {face === "int" ? "iç yüz" : "dış yüz"} ({fmt(L)} m)</h4>
+                        <NumField key={w.id + ":L:" + L} label="Uzunluk (m)" value={L} onCommit={(v) => {
+                          if (!(v > 0.1)) return;
+                          const ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+                          const nb = { x: round3(w.a.x + ux * v), y: round3(w.a.y + uy * v) };
+                          edit3d((f) => ({ ...f, floors: f.floors.map((fl, i) => (i === pick3.floor ? { ...fl, walls: fl.walls.map((q) => {
+                            if (q.id === w.id) return { ...q, b: nb };
+                            // bu uca bağlı diğer duvarlar da birlikte uzasın
+                            const m = (p: Pt) => (Math.abs(p.x - w.b.x) < 1e-3 && Math.abs(p.y - w.b.y) < 1e-3 ? nb : p);
+                            return { ...q, a: m(q.a), b: m(q.b) };
+                          }) } : fl)) }));
+                        }} />
                         <MatRow label="Bu yüzün rengi" color={col} onColor={(c) => setW(c)} />
                         {(face === "int" ? w.int : w.ext) && <button onClick={() => setW(undefined)}>Genel renge dön</button>}
                       </div>

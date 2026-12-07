@@ -574,3 +574,12 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .menu3 button.danger{color:#b3261e}
 .menu3 .small{padding:4px 8px}
 .toast3{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:55;background:#2f4a2f;color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
+
+.draw3bar{position:fixed;left:12px;bottom:14px;z-index:54;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#fffdf8;border:1px solid var(--line);border-radius:10px;padding:6px 8px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-width:calc(100vw - 380px)}
+.draw3bar button{padding:6px 10px;font-size:14px}
+.draw3bar button.on{background:#3f6b3f;color:#fff;border-color:#3f6b3f}
+.draw3bar .d3len{width:80px;padding:5px 6px}
+.draw3bar label{display:flex;align-items:center;gap:4px;font-size:13px}
+.draw3bar .d3info{font-size:13px;margin-left:4px}
+.toast3.up{bottom:76px}
+@media (max-width:899px){.draw3bar{display:none}}
