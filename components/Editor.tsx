@@ -83,7 +83,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const [walkRoom, setWalkRoom] = useState("center");
   const [is3d, setIs3d] = useState(false);
   // bilgisayarda proje doğrudan 3D açılır (düzenleme 3D'de)
-  useEffect(() => { try { if (window.innerWidth >= 900) setIs3d(true); } catch { /* yoksay */ } }, []);
+  useEffect(() => { setIs3d(true); }, []);
   const planFitted = useRef(false);
   const fitRef = useRef<() => void>(() => {});
   useEffect(() => {
@@ -2239,6 +2239,93 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   };
   del3Ref.current = del3;
   esc3Ref.current = () => { if (chain3) { setChain3(null); chain3First.current = null; } else if (draw3) setDraw3(null); else if (tool !== "select") chooseTool("select"); };
+  /** dış normal: kat merkezinden uzağa bakan duvar normali */
+  const outN = (x: Floor, w: Wall) => {
+    const pts = x.walls.flatMap((q) => [q.a, q.b]);
+    const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
+    const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+    let n = { x: -(w.b.y - w.a.y) / L, y: (w.b.x - w.a.x) / L };
+    if (n.x * ((w.a.x + w.b.x) / 2 - cx) + n.y * ((w.a.y + w.b.y) / 2 - cy) < 0) n = { x: -n.x, y: -n.y };
+    return { n, L, u: { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L } };
+  };
+  const same = (p: Pt, q: Pt) => Math.abs(p.x - q.x) < 1e-3 && Math.abs(p.y - q.y) < 1e-3;
+  /** cepheyi dışarı (+) / içeri (−) it: bağlı dik duvarlar uzar/kısalır; aynı doğrultudaki komşuya ara duvar eklenir */
+  const push3 = (dist: number) => {
+    const m = menu3;
+    setMenu3(null);
+    if (!m || m.p.k !== "wall") return;
+    const wid = m.p.id;
+    patchFloor3(m.p.floor, (x) => {
+      const w = x.walls.find((q) => q.id === wid);
+      if (!w) return x;
+      const { n, u } = outN(x, w);
+      const d = { x: n.x * dist, y: n.y * dist };
+      const na = { x: round3(w.a.x + d.x), y: round3(w.a.y + d.y) }, nb = { x: round3(w.b.x + d.x), y: round3(w.b.y + d.y) };
+      const extra: Wall[] = [];
+      const walls = x.walls.map((q) => {
+        if (q.id === wid) return { ...q, a: na, b: nb };
+        let r = q;
+        for (const [old, nw] of [[w.a, na], [w.b, nb]] as const) {
+          for (const end of ["a", "b"] as const) {
+            if (!same(r[end], old)) continue;
+            const ql = Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) || 1;
+            const par = Math.abs(((r.b.x - r.a.x) / ql) * u.y - ((r.b.y - r.a.y) / ql) * u.x) < 0.05;
+            if (par) extra.push({ id: uid(), a: old, b: nw, t: w.t, color: w.color });
+            else r = { ...r, [end]: nw };
+          }
+        }
+        return r;
+      });
+      return { ...x, walls: [...walls, ...extra] };
+    });
+    setNote(dist > 0 ? "Cephe dışarı çıkarıldı (alt kattan taşarsa çıkma olur)." : "Cephe içeri alındı.");
+  };
+  /** bu duvarın dışına bitişik garaj (kapısı dışa bakar, arabalarla) */
+  const garage3 = (k: GarageKind) => {
+    const m = menu3;
+    setMenu3(null);
+    if (!m || m.p.k !== "wall") return;
+    const x = fullRef.current.floors[m.p.floor];
+    const w = x?.walls.find((q) => q.id === (m.p as { id: string }).id);
+    if (!w) return;
+    const { n } = outN(x, w);
+    const { d } = garageSize(k);
+    const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    const c = { x: round3(mid.x + n.x * (w.t / 2 + d / 2 + 0.02)), y: round3(mid.y + n.y * (w.t / 2 + d / 2 + 0.02)) };
+    const r = (Math.atan2(-n.x, n.y) * 180) / Math.PI;
+    const rr = (r * Math.PI) / 180, cs = Math.cos(rr), sn2 = Math.sin(rr);
+    const objs = garageObjs(k, 0, 0, true, uid).map((o) => ({ ...o, x: round3(c.x + o.x * cs - o.y * sn2), y: round3(c.y + o.x * sn2 + o.y * cs), rot: (((o.rot + r) % 360) + 360) % 360 }));
+    edit3d((f) => ({ ...f, env: { ...f.env, objs: [...f.env.objs.filter((o) => !isGarage(o) && !(o.kind === "car" && f.env.objs.some((g) => isGarage(g) && carsInGarage(g, f.env.objs).includes(o)))), ...objs] } }));
+    setNote("Garaj evin yanına eklendi (eski garaj varsa kaldırıldı).");
+  };
+  /** köşe balkonu: tıklanan uca en yakın köşeyi saran iki balkon */
+  const cornerBal3 = () => {
+    const m = menu3;
+    setMenu3(null);
+    if (!m || m.p.k !== "wall" || !m.pt) return;
+    const wid = m.p.id;
+    patchFloor3(m.p.floor, (x) => {
+      const w1 = x.walls.find((q) => q.id === wid);
+      if (!w1) return x;
+      const { s: at, L: L1 } = alongWall(w1, m.pt!.x, m.pt!.y);
+      const C = at < L1 / 2 ? w1.a : w1.b;
+      const w2 = x.walls.find((q) => q.id !== wid && (same(q.a, C) || same(q.b, C)) && outN(x, q).n.x * outN(x, w1).n.x + outN(x, q).n.y * outN(x, w1).n.y < 0.3);
+      if (!w2) { setNote("Bu köşede dik bir dış duvar bulamadım."); return x; }
+      const df = defaultBalcony();
+      const t = w1.t;
+      const mk = (w: Wall, p0: number, p1: number): Balcony => {
+        const { n, L } = outN(x, w);
+        const atA = same(w.a, C);
+        const s0 = atA ? 0 : L, dir = atA ? 1 : -1;
+        const side = n.x * -(w.b.y - w.a.y) + n.y * (w.b.x - w.a.x) >= 0 ? 1 : -1;
+        return { id: uid(), wall: w.id, pos: round3(s0 + (dir * (p0 + p1)) / 2), side, ...df, w: round3(p1 - p0) };
+      };
+      const bw = Math.min(2.4, Math.hypot(w1.b.x - w1.a.x, w1.b.y - w1.a.y) - 0.3);
+      const bw2 = Math.min(2.4, Math.hypot(w2.b.x - w2.a.x, w2.b.y - w2.a.y) - 0.3);
+      return { ...x, balconies: [...(x.balconies ?? []), mk(w1, -(t / 2 + df.d), bw), mk(w2, -t / 2, bw2)] };
+    });
+    setNote("Köşe balkonu eklendi. Kapı için duvara sağ tıkla → kapı ekle → Sürgülü cam.");
+  };
   /** duvarı tıklanan noktadan ikiye böl (kapı/pencereler doğru parçaya geçer) */
   const split3 = () => {
     const m = menu3;
@@ -2285,6 +2372,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         <button onClick={() => addOp3("door")}>🚪 Buraya kapı ekle</button>
         <button onClick={() => addOp3("window")}>🪟 Buraya pencere ekle</button>
         <button onClick={split3}>✂ Duvarı buradan böl</button>
+        <button onClick={() => push3(0.6)}>⇱ Cepheyi 60 cm dışarı çıkar</button>
+        <button onClick={() => push3(-0.6)}>⇲ Cepheyi 60 cm içeri al</button>
+        {p.floor > 0 && <button onClick={cornerBal3}>🏞 Bu köşeye köşe balkonu</button>}
+        {p.floor === 0 && <button onClick={() => garage3("g1")}>🚗 Buraya bitişik garaj (1 araç)</button>}
+        {p.floor === 0 && <button onClick={() => garage3("g2")}>🚗🚗 Buraya bitişik garaj (2 araç)</button>}
         {B("🎨 Renk / kaplama (sağ panel)", () => setPanel(true))}
         {B("🗑 Duvarı sil", () => del3(p), "danger")}
       </>);
