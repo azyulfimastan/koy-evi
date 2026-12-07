@@ -2036,6 +2036,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   function pickTool3(t: Tool) {
     if (!is3d) { chooseTool(t); return; }
     setMenu3(null);
+    if (t === "plot" || t === "trim") { setNote(t === "plot" ? "Arsa haritadan alınıyor; değişiklik için Claude'a yaz." : "3D'de duvarı bölmek için duvara sağ tıkla → Duvarı buradan böl."); return; }
     if (t === "wall" || t === "room") { chooseTool("select"); setDraw3(t); return; }
     if (t === "door" || t === "window") { chooseTool("select"); setDraw3(null); setNote(t === "door" ? "3D'de kapı eklemek için duvara sağ tıkla." : "3D'de pencere eklemek için duvara sağ tıkla."); return; }
     if (PANEL3.includes(t)) { setDraw3(null); chooseTool(t); setPanel(true); if (t === "stair") setNote("Merdiveni koymak için zemine tıkla."); if (t === "xstair" || t === "balcony") setNote("Evin bir duvarının dışına tıkla."); return; }
@@ -2493,7 +2494,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     return () => { mo.disconnect(); root.removeEventListener("click", click); };
   });
   const GROUPS: [string, string, Tool[]][] = [
-    ["ciz", "✏️ Çiz", ["plot", "wall", "trim", "door", "window", "room"]],
+    ["ciz", "✏️ Çiz", is3d ? ["wall", "door", "window", "room"] : ["plot", "wall", "trim", "door", "window", "room"]],
     ["yer", "🪑 Yerleştir", ["furn", "env", "stair", "xstair", "balcony"]],
     ["yapi", "🏠 Yapı", ["build", "roof"]],
   ];
@@ -2555,9 +2556,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {fl.name}
           </button>
         ))}
-        {!is3d && <button className="add" onClick={addFloor}>+ Kat</button>}
+        <button className="add" onClick={addFloor}>+ Kat</button>
         {is3d && (
-          <button className="v3btn on" onClick={() => { setIs3d(false); setSel(null); setChain(null); setWalk(null); setPick3(null); setPlaying(false); }}>
+          <button className="v3btn on onlym" onClick={() => { setIs3d(false); setSel(null); setChain(null); setWalk(null); setPick3(null); setPlaying(false); }}>
             ◧ <span className="lg">2D plan</span><span className="sm">2D</span>
           </button>
         )}
@@ -2623,7 +2624,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           onAct={(a) => {
             if (a === "3d") setIs3d(true);
             else if (a === "report") setShowRep(true);
-            else chooseTool(a);
+            else pickTool3(a as Tool);
           }}
         />
       )}
