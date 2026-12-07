@@ -1975,7 +1975,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   };
   /* ---------- 3D çizim: duvar zinciri ve oda şablonu ---------- */
   const [chain3, setChain3] = useState<Pt | null>(null);
-  const [dims3, setDims3] = useState(true);
+  const [dims3, setDims3] = useState(false);
   const [cur3, setCur3] = useState<Pt | null>(null);
   const [room3, setRoom3] = useState({ w: "4", d: "3.5" });
   const [len3, setLen3] = useState("");
@@ -2016,6 +2016,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     else setChain3(p);
   };
   const onDraw3 = (x: number, y: number, phase: "move" | "click" | "end") => {
+    if (!draw3) { if (phase === "click") place3({ x, y }); else if (phase === "end") chooseTool("select"); return; }
     if (phase === "end") { setChain3(null); chain3First.current = null; return; }
     if (draw3 === "room") {
       const c = { x, y };
@@ -2029,6 +2030,71 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     if (phase === "move") { setCur3(p); return; }
     step3(p);
   };
+  /** 3D'de desteklenen araçlar: panel sağda açılır, yerleştirme 3D zemine tıklayarak */
+  const PANEL3: Tool[] = ["furn", "env", "stair", "xstair", "balcony", "build", "roof"];
+  const PLACE3: Tool[] = ["furn", "env", "stair", "xstair", "balcony", "build"];
+  function pickTool3(t: Tool) {
+    if (!is3d) { chooseTool(t); return; }
+    setMenu3(null);
+    if (t === "wall" || t === "room") { chooseTool("select"); setDraw3(t); return; }
+    if (t === "door" || t === "window") { chooseTool("select"); setDraw3(null); setNote(t === "door" ? "3D'de kapı eklemek için duvara sağ tıkla." : "3D'de pencere eklemek için duvara sağ tıkla."); return; }
+    if (PANEL3.includes(t)) { setDraw3(null); chooseTool(t); setPanel(true); if (t === "stair") setNote("Merdiveni koymak için zemine tıkla."); if (t === "xstair" || t === "balcony") setNote("Evin bir duvarının dışına tıkla."); return; }
+    leave3d();
+    chooseTool(t);
+  }
+  const nearWall3 = (p: Pt, tol = 0.8): Wall | null => {
+    let best: Wall | null = null, bd = tol;
+    for (const w of dataRef.current.walls) { const { s, d, L } = alongWall(w, p.x, p.y); if (s < -0.2 || s > L + 0.2) continue; if (d < bd) { bd = d; best = w; } }
+    return best;
+  };
+  function place3(p0: Pt) {
+    const cur = dataRef.current;
+    const t = tool;
+    const g = fullRef.current.snap > 0 ? fullRef.current.snap : 0.05;
+    const pos = { x: round3(Math.round(p0.x / g) * g), y: round3(Math.round(p0.y / g) * g) };
+    if (t === "env") {
+      const pk = envPickRef.current;
+      if (!pk) { setNote("Önce sağdaki listeden bir nesne seç."); return; }
+      apply({ ...cur, env: { ...cur.env, objs: [...cur.env.objs, newEnv(pk, pos.x, pos.y, uid())] } });
+      setNote("Eklendi. Tekrar tıklayarak bir tane daha koyabilirsin (Esc: bitir).");
+    } else if (t === "furn") {
+      const pk = pickRef.current;
+      if (!pk) { setNote("Önce sağdaki listeden bir eşya seç."); return; }
+      const it: Item = { id: uid(), key: pk.key, name: pk.name, shape: pk.shape, x: pos.x, y: pos.y, rot: 0, w: pk.w, d: pk.d, h: pk.h, elev: pk.elev ?? 0, color: pk.color };
+      apply({ ...cur, items: [...cur.items, it] });
+      setNote("Eklendi. Tekrar tıklayarak bir tane daha koyabilirsin; tutup sürükleyerek taşı.");
+    } else if (t === "stair") {
+      apply({ ...cur, stairs: [...cur.stairs, { id: uid(), kind: "straight", x: pos.x, y: pos.y, rot: 0, w: 1, mirror: false }] });
+      chooseTool("select");
+      setNote("Merdiven eklendi. Ayarları 2D planda seçerek değiştirebilirsin.");
+    } else if (t === "build") {
+      const list = cur.cols ?? [];
+      const ex = list.find((c) => Math.hypot(c.x - pos.x, c.y - pos.y) < 0.3);
+      apply({ ...cur, cols: ex ? list.filter((c) => c.id !== ex.id) : [...list, { id: uid(), x: pos.x, y: pos.y }] });
+    } else if (t === "balcony" || t === "xstair") {
+      const wl = nearWall3(p0);
+      if (!wl) { setNote("Bir duvarın hemen dışına tıkla."); return; }
+      if (t === "balcony") {
+        const { s, L } = alongWall(wl, p0.x, p0.y);
+        const df = defaultBalcony();
+        const bw = Math.min(df.w, Math.max(0.6, L - 0.2));
+        const cross = (wl.b.x - wl.a.x) * (p0.y - wl.a.y) - (wl.b.y - wl.a.y) * (p0.x - wl.a.x);
+        const b: Balcony = { id: uid(), wall: wl.id, pos: round3(Math.max(bw / 2, Math.min(L - bw / 2, s))), side: cross >= 0 ? 1 : -1, ...df, w: bw };
+        apply({ ...cur, balconies: [...(cur.balconies ?? []), b] });
+        setNote("Balkon eklendi.");
+      } else {
+        const rise = stairRise(fullRef.current, fiRef.current, { ext: true } as Stair);
+        const { stair, pos: pw } = placeExtStair(cur.walls, wl, p0, 1.0, rise);
+        const st: Stair = { id: uid(), ...stair };
+        const has = cur.openings.some((o) => o.wall === wl.id && o.kind === "door" && Math.abs(o.pos - pw) < 0.8);
+        const ops = has ? cur.openings : [...cur.openings, { id: uid(), wall: wl.id, pos: round3(pw), w: 1, h: 2.1, sill: 0, kind: "door" as const, shape: "rect" as const, flip: false, hinge: false }];
+        apply({ ...cur, stairs: [...cur.stairs, st], openings: ops });
+        setNote("Dış merdiven ve kapısı eklendi.");
+      }
+      chooseTool("select");
+    }
+  }
+  const placing3 = is3d && !draw3 && PLACE3.includes(tool);
   const commitLen3 = () => {
     const L = parseFloat(len3.replace(",", "."));
     setLen3("");
@@ -2149,7 +2215,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     setMenu3(null);
   };
   del3Ref.current = del3;
-  esc3Ref.current = () => { if (chain3) { setChain3(null); chain3First.current = null; } else if (draw3) setDraw3(null); };
+  esc3Ref.current = () => { if (chain3) { setChain3(null); chain3First.current = null; } else if (draw3) setDraw3(null); else if (tool !== "select") chooseTool("select"); };
   const rot3 = (p: Pick3) => {
     if (p.k === "item") patchFloor3(p.floor, (x) => ({ ...x, items: x.items.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) }));
     else if (p.k === "env") edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) } }));
@@ -2392,7 +2458,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const [grp, setGrp] = useState<string | null>(null);
   const leave3d = () => { setIs3d(false); setSel(null); setChain(null); setWalk(null); setPick3(null); setPlaying(false); };
   const toolGrp = GROUPS.find((g) => g[2].includes(tool))?.[0] ?? null;
-  const curGrp = is3d ? grp : grp ?? toolGrp;
+  const curGrp = grp ?? toolGrp;
   useEffect(() => { setGrp(null); }, [tool]);
   const modes: [Tool, string][] = [
     ["select", "Seç"],
@@ -2466,7 +2532,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         </span>
       </div>
       <div className="tools modes groups">
-        <button className={!is3d && tool === "select" ? "on" : ""} onClick={() => { if (is3d) leave3d(); chooseTool("select"); setGrp(null); }}>Seç</button>
+        <button className={tool === "select" && !draw3 ? "on" : ""} onClick={() => { chooseTool("select"); setDraw3(null); setGrp(null); }}>Seç</button>
         {GROUPS.map(([g, l, ts]) => (
           <button key={g} className={"grp" + (curGrp === g ? " on" : "") + (guideTool && ts.includes(guideTool as Tool) && curGrp !== g ? " glow" : "")} aria-expanded={curGrp === g} onClick={() => setGrp(curGrp === g ? null : g)}>
             {l} {curGrp === g ? "▴" : "▾"}
@@ -2476,7 +2542,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       {curGrp && (
         <div className="tools modes subtools">
           {GROUPS.find((x) => x[0] === curGrp)![2].map((t) => (
-            <button key={t} className={(tool === t ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => { if (is3d) leave3d(); chooseTool(t); }}>
+            <button key={t} className={(tool === t || (is3d && ((t === "wall" && draw3 === "wall") || (t === "room" && draw3 === "room"))) ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => pickTool3(t)}>
               {modes.find((m) => m[0] === t)![1]}
             </button>
           ))}
@@ -2548,7 +2614,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {renderMenu3()}
         {renderDraw3()}
         {is3d && note && <div className={"toast3" + (draw3 ? " up" : "")}>{note}</div>}
-        {is3d && <View3D dims={dims3 || !!draw3} drawOn={!!draw3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {is3d && <View3D dims={dims3 || !!draw3} drawOn={!!draw3 || placing3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
         {is3d && hm && !walk && (
           <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evin yerini değiştir:</span>
@@ -2639,7 +2705,10 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
 
         {panel && !(!is3d && tool === "select" && !sel) && (
           <aside className="side">
-            {is3d ? (
+            {is3d && PANEL3.includes(tool) && (
+              <div className="row3back"><button onClick={() => chooseTool("select")}>← 3D görünüm paneline dön</button>{PLACE3.includes(tool) && <span className="muted small">{tool === "build" ? "Zemine tıkla: kolon ekle/kaldır" : tool === "balcony" || tool === "xstair" ? "Duvarın dışına tıkla" : "3D zemine tıklayarak yerleştir"}</span>}</div>
+            )}
+            {is3d && !PANEL3.includes(tool) ? (
               <>
                 <h3>{walk ? "Serbest uçuş" : "3D görünüm"}</h3>
                 {(() => {

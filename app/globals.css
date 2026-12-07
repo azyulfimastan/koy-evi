@@ -587,3 +587,4 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .v3{position:relative}
 .dim3{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
 .dim3 span{position:absolute;transform:translate(-50%,-50%);background:rgba(255,253,248,.92);border:1px solid #c9c2b0;border-radius:5px;padding:1px 5px;font-size:11px;font-weight:600;color:#3a352e;white-space:nowrap}
+.row3back{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}.row3back button{text-align:left}
