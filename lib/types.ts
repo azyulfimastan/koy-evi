@@ -25,6 +25,10 @@ export type Stair = {
   w: number; // basamak genişliği (m)
   mirror: boolean;
   ext?: boolean; // dış merdiven: zeminden bu katın döşemesine çıkar, sahanlıklı
+  /** elle: rıht (basamak) sayısı; yoksa otomatik */
+  risers?: number;
+  /** elle: basamak derinliği (m); yoksa 0,28 */
+  tread?: number;
 };
 export type FamilyVote = { id: string; who: string; score: number; note: string };
 export type Balcony = {

@@ -5,14 +5,14 @@ import { flatten, newFloor, normalizeFull, uid, unflatten, defaultFull, defaultB
 import { roofInfo, ATTIC_MIN } from "@/lib/roof";
 import { buildStages, floorCols } from "@/lib/stages";
 import { BALCONY_RAILS, defaultBalcony, inBalcony } from "@/lib/balcony";
-import { placeExtStair, stairBox, stairLocal, stairRise, stairSteps } from "@/lib/stairs";
+import { placeExtStair, stairCheck, stairBox, stairLocal, stairRise, stairSteps } from "@/lib/stairs";
 import { CATALOG, CATS, itemLocal } from "@/lib/furniture";
 import { area, bounds, dist, fmt, perimeter, round3, setEdgeLength, snapTo, segProject } from "@/lib/geo";
 import { endJoins, inRegion, rasterize, regionAt, wallGeom } from "@/lib/rooms";
 import type { Region } from "@/lib/rooms";
 import { VERSION } from "./App";
 import dynamic from "next/dynamic";
-import { floorBases, totalHeight, type V3 } from "@/lib/scene3d";
+import { floorBases, outsideFn, totalHeight, type V3 } from "@/lib/scene3d";
 import { FACADES, applyFacade } from "@/lib/facade";
 import { BASE_TEX, EXT_TEX, FLOOR_DEFAULT, FLOOR_TEX, INT_TEX, ROOF_TEX } from "@/lib/textures";
 import type { Finish, EnvKind, EnvObj } from "@/lib/types";
@@ -126,6 +126,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const liveV3 = useMemo<V3>(() => ({ floors: "all", roof: full.roof.kind !== "none", items: true, sec: "none" }), [full.roof.kind]);
   const noop = useCallback(() => {}, []);
   const [draw3, setDraw3] = useState<null | "wall" | "room">(null);
+  const [katMenu, setKatMenu] = useState(false);
   const v3eff = useMemo<V3>(() => (inWalk ? { ...v3, sec: "none", floors: "all" } : draw3 ? { ...v3, sec: "none", floors: "upto", roof: false } : v3), [v3, inWalk, draw3]);
   const [cat, setCat] = useState(CATS[0]);
   const [cust, setCust] = useState({ name: "", w: "100", d: "60", h: "75", color: "#d9d3b8" });
@@ -1669,10 +1670,31 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     chainFirst.current = null;
     setHover(null);
   }
-  function addFloor() {
+  /** yeni kat: boş · dış duvarlar kopyalı · tüm duvarlar (kapı/pencere ile) kopyalı */
+  function addFloor(mode: "empty" | "outer" | "all" = "empty") {
     const f = fullRef.current;
     commit(f);
     const nf = newFloor(`${f.floors.length}. kat`);
+    const src = f.floors[f.floors.length - 1];
+    if (src && mode !== "empty") {
+      nf.height = src.height;
+      const isOut = outsideFn(src);
+      const outer = (w: Wall) => {
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+        const n = { x: -(w.b.y - w.a.y) / L, y: (w.b.x - w.a.x) / L };
+        const m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, d = w.t / 2 + 0.25;
+        return isOut(m.x + n.x * d, m.y + n.y * d) !== isOut(m.x - n.x * d, m.y - n.y * d);
+      };
+      const idMap = new Map<string, string>();
+      nf.walls = src.walls.filter((w) => mode === "all" || outer(w)).map((w) => { const id = uid(); idMap.set(w.id, id); return { ...w, id }; });
+      // kapılar (zemin kapıları) dış duvarda pencereye çevrilir; pencereler aynen
+      nf.openings = src.openings.filter((o) => idMap.has(o.wall)).map((o) => {
+        const ext = outer(src.walls.find((w) => w.id === o.wall)!);
+        if (ext && o.kind === "door") return { ...o, id: uid(), wall: idMap.get(o.wall)!, kind: "window" as const, style: undefined, h: 1.3, sill: 0.9 };
+        return { ...o, id: uid(), wall: idMap.get(o.wall)! };
+      });
+      nf.rooms = mode === "all" ? src.rooms.map((r) => ({ ...r, id: uid() })) : [];
+    }
     setFull({ ...f, floors: [...f.floors, nf] });
     setFi(f.floors.length);
     setSel(null);
@@ -2673,7 +2695,12 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {fl.name}
           </button>
         ))}
-        <button className="add" onClick={addFloor}>+ Kat</button>
+        <span className="kataddw"><button className="add" onClick={() => setKatMenu((v) => !v)}>+ Kat</button>
+          {katMenu && (<div className="katmenu" onMouseLeave={() => setKatMenu(false)}>
+            <button onClick={() => { setKatMenu(false); addFloor("outer"); }}>🧱 Dış duvarları kopyala <small>(önerilen)</small></button>
+            <button onClick={() => { setKatMenu(false); addFloor("all"); }}>📋 Alt katın aynısı (tüm duvarlar)</button>
+            <button onClick={() => { setKatMenu(false); addFloor("empty"); }}>⬜ Boş kat</button>
+          </div>)}</span>
         {is3d && (
           <button className="v3btn on onlym" onClick={() => { setIs3d(false); setSel(null); setChain(null); setWalk(null); setPick3(null); setPlaying(false); }}>
             ◧ <span className="lg">2D plan</span><span className="sm">2D</span>
@@ -3530,14 +3557,23 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                 </div>
                 {(() => {
                   const rise = stairRise(full, fi, selStair);
-                  const st = stairSteps(rise);
+                  const ck = stairCheck(rise, selStair);
                   const bx = stairBox(selStair, rise);
-                  return (
-                    <div className="stats">
-                      <div><span>Basamak</span><b>{st.risers} × {fmt(st.riser * 100, 1)} cm</b></div>
-                      <div><span>Kapladığı alan</span><b>{fmt(bx.W)} × {fmt(bx.D)} m</b></div>
+                  const manual = !!(selStair.risers || selStair.tread);
+                  return (<>
+                    <NumField key={selStair.id + ":n:" + ck.risers} label={"Basamak sayısı" + (selStair.risers ? "" : " (otomatik)")} value={ck.risers} decimals={0}
+                      onCommit={(v) => patchStair(selStair.id, (q) => ({ ...q, risers: Math.max(3, Math.min(30, Math.round(v))) }))} />
+                    <NumField key={selStair.id + ":r:" + ck.riser} label="Basamak yüksekliği (cm)" value={ck.riser * 100} decimals={1}
+                      onCommit={(v) => { if (v > 5) patchStair(selStair.id, (q) => ({ ...q, risers: Math.max(3, Math.min(30, Math.round(rise / (v / 100)))) })); }} />
+                    <NumField key={selStair.id + ":t:" + ck.tread} label={"Basamak derinliği (cm)" + (selStair.tread ? "" : " (otomatik)")} value={ck.tread * 100} decimals={0}
+                      onCommit={(v) => patchStair(selStair.id, (q) => ({ ...q, tread: round3(Math.max(0.2, Math.min(0.4, v / 100))) }))} />
+                    <div className={"stairsum " + (ck.ok ? "ok" : "bad")}>
+                      {ck.risers} basamak × {fmt(ck.riser * 100, 1)} cm = <b>{fmt(rise * 100, 0)} cm</b> {ck.ok ? "✓ rahat" : "⚠️"}
+                      <div className="small">Adım ölçüsü (2×yükseklik + derinlik): {fmt(ck.blondel * 100, 0)} cm · kapladığı yer {fmt(bx.W)} × {fmt(bx.D)} m</div>
+                      {ck.msgs.map((m) => (<div key={m} className="small">{m}</div>))}
                     </div>
-                  );
+                    {manual && <button onClick={() => patchStair(selStair.id, (q) => ({ ...q, risers: undefined, tread: undefined }))}>↺ Otomatik hesapla</button>}
+                  </>);
                 })()}
                 {selStair.ext && stairRise(full, fi, selStair) <= 0.31 && <div className="warnbox">⚠️ Çıkılacak yükseklik yok. Yapı panelinden kaide yüksekliğini gir ya da bu merdiveni üst kata koy.</div>}
                 <div className="muted small">Basamak sayısı, {selStair.ext ? "zeminden bu katın döşemesine olan yükseklikten" : "bu katın yüksekliğinden"} ({fmt(stairRise(full, fi, selStair) * 100, 0)} cm) hesaplanır. Üst katta merdiven boşluğu kesikli çizgiyle görünür.</div>

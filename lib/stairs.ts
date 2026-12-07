@@ -1,5 +1,8 @@
 import type { FullData, Stair } from "./types";
 
+export const RISER_MAX = 0.18;
+export const TREAD = 0.28;
+
 /** dış merdivenin üstündeki sahanlık derinliği (m) */
 export const LAND = 1.0;
 
@@ -11,17 +14,28 @@ export function stairRise(f: Pick<FullData, "floors" | "build">, fi: number, st:
   return Math.max(0.3, h);
 }
 
-export const RISER_MAX = 0.18;
-export const TREAD = 0.28;
 
-export function stairSteps(height: number) {
-  const risers = Math.max(2, Math.ceil(height / RISER_MAX));
-  return { risers, treads: risers - 1, riser: height / risers };
+export function stairSteps(height: number, st?: Pick<Stair, "risers" | "tread">) {
+  const auto = Math.max(2, Math.ceil(height / RISER_MAX));
+  const risers = st?.risers && st.risers >= 2 ? Math.round(st.risers) : auto;
+  const tread = st?.tread && st.tread >= 0.18 ? st.tread : TREAD;
+  return { risers, treads: risers - 1, riser: height / risers, tread, auto };
+}
+
+/** konfor kontrolü (Blondel): 2 × rıht + basamak = 60–64 cm; rıht 15–19 cm */
+export function stairCheck(height: number, st?: Pick<Stair, "risers" | "tread">) {
+  const s = stairSteps(height, st);
+  const blondel = 2 * s.riser + s.tread;
+  const msgs: string[] = [];
+  if (s.riser > 0.19) msgs.push(`Basamak çok yüksek (${(s.riser * 100).toFixed(1)} cm). En fazla 18–19 cm olmalı: basamak sayısını artır.`);
+  if (s.riser < 0.15) msgs.push(`Basamak çok alçak (${(s.riser * 100).toFixed(1)} cm). 15–18 cm iyi: basamak sayısını azalt.`);
+  if (blondel < 0.59 || blondel > 0.65) msgs.push(`Adım rahat değil: 2×yükseklik + derinlik = ${(blondel * 100).toFixed(0)} cm (iyisi 60–64 cm).`);
+  return { ...s, blondel, ok: msgs.length === 0, msgs };
 }
 
 /** Yerel (merkez orijinli) kutu boyutları */
 export function stairBox(st: Stair, height: number) {
-  const { treads } = stairSteps(height);
+  const { treads, tread: TREAD } = stairSteps(height, st);
   const w = st.w;
   if (st.kind === "straight") return { W: w, D: treads * TREAD + (st.ext ? LAND : 0) };
   if (st.kind === "spiral") {
@@ -45,7 +59,7 @@ export function stairLocal(st: Stair, p: { x: number; y: number }) {
 }
 
 export function drawStair(g: CanvasRenderingContext2D, st: Stair, height: number, s: number, ox: number, oy: number, opts: { color: string; fill: string; lw: number; ghost?: boolean }) {
-  const { treads } = stairSteps(height);
+  const { treads, tread: TREAD } = stairSteps(height, st);
   const { W, D } = stairBox(st, height);
   const w = st.w;
   g.save();

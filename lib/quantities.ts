@@ -113,7 +113,7 @@ export function computeReport(f: FullData): Report {
     for (const st of fl.stairs.filter((q) => q.ext)) {
       const rise = stairRise(f, fi, st);
       extN += 1;
-      extVol += st.w * (stairSteps(rise).treads * TREAD * rise * 0.5 + LAND * rise);
+      extVol += st.w * (stairSteps(rise, st).treads * stairSteps(rise, st).tread * rise * 0.5 + LAND * rise);
     }
     if (fi === 0) plVol = fl.walls.reduce((sum, w) => sum + Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) * (w.t + 0.04) * (f.build?.plinth ?? 0), 0);
     for (const b of fl.balconies ?? []) {

@@ -848,6 +848,7 @@ function balMats() {
     dark: new THREE.MeshStandardMaterial({ color: "#33363b", roughness: 0.45, metalness: 0.5 }),
     steel: new THREE.MeshStandardMaterial({ color: "#b9bec4", roughness: 0.3, metalness: 0.85 }),
     wood,
+    glass: new THREE.MeshPhysicalMaterial({ color: "#cfe3ea", transparent: true, opacity: 0.28, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }),
   };
   for (const k in _balM) _balM[k].userData.shared = true;
   return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood", THREE.Material>;
@@ -924,8 +925,34 @@ function buildBalconies(fl: Floor, base: number, m: Mats, g: THREE.Group) {
   }
 }
 
+function holeRail(st: Stair, Hb: number, base: number, g: THREE.Group) {
+  const { W, D } = stairBox(st, Hb);
+  const bm = balMats();
+  const hg = new THREE.Group();
+  const RH = 0.95;
+  const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    me.position.set(x, y, z);
+    me.castShadow = true;
+    hg.add(me);
+  };
+  // yanlar (x = ±W/2) ve başlangıç ucu (y = +D/2); çıkış ucu (y = −D/2) açık
+  for (const [x0, z0, x1, z1] of [[-W / 2, -D / 2, -W / 2, D / 2], [W / 2, -D / 2, W / 2, D / 2], [-W / 2, D / 2, W / 2, D / 2]]) {
+    const len = Math.hypot(x1 - x0, z1 - z0), ax = Math.abs(x1 - x0) > 1e-3;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    add(ax ? len : 0.015, RH - 0.1, ax ? 0.015 : len, cx, (RH - 0.1) / 2 + 0.05, cz, (balMats() as Record<string, THREE.Material>).glass ?? bm.fascia);
+    add(ax ? len + 0.05 : 0.05, 0.04, ax ? 0.05 : len + 0.05, cx, RH, cz, bm.dark);
+    add(0.05, RH, 0.05, x0, RH / 2, z0, bm.dark);
+    add(0.05, RH, 0.05, x1, RH / 2, z1, bm.dark);
+  }
+  hg.scale.x = st.mirror ? -1 : 1;
+  hg.rotation.y = (-st.rot * Math.PI) / 180;
+  hg.position.set(st.x, base, st.y);
+  g.add(hg);
+}
+
 function buildStair(st: Stair, H: number, base: number, m: Mats, g: THREE.Group) {
-  const { treads } = stairSteps(H);
+  const { treads, tread: TREAD } = stairSteps(H, st);
   const { W, D } = stairBox(st, H);
   const w = st.w;
   const sg = new THREE.Group();
@@ -2258,6 +2285,8 @@ export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plan
     buildRoomFloors(fl, i > 0 ? f.floors[i - 1] : null, bases[i], m.clip, fg);
     buildWalls(fl, bases[i], m, !!v.cut && i === topShown, fg, i);
     for (const st of fl.stairs) buildStair(st, st.ext ? stairRise(f, i, st) : fl.height, st.ext ? 0 : bases[i], m, fg);
+    // alt kattan çıkan merdivenin boşluğu çevresine korkuluk (çıkış ucu açık)
+    if (i > 0) for (const st of f.floors[i - 1].stairs.filter((q) => !q.ext)) holeRail(st, f.floors[i - 1].height, bases[i], fg);
     buildBalconies(fl, bases[i], plain, fg);
     if (v.items) for (const it of fl.items) buildItem(it, bases[i], m, fg);
     if (bld.topSlab && i === topWalls && !v.cut) buildSlab(fl, fl, bases[i] + fl.height, plain, fg, undefined, bld.slabT);
