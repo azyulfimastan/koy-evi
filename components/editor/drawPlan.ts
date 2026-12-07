@@ -38,6 +38,7 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
   const dpr = window.devicePixelRatio || 1;
   const W = el.clientWidth;
   const H = el.clientHeight;
+  if (W < 2 || H < 2 || !(view.s > 0)) return; // gizli (3D açıkken) ya da ölçeksiz: çizme
   if (c.width !== W * dpr || c.height !== H * dpr) {
     c.width = W * dpr;
     c.height = H * dpr;

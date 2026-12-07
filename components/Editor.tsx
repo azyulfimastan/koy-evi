@@ -82,6 +82,16 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const [playing, setPlaying] = useState(false);
   const [walkRoom, setWalkRoom] = useState("center");
   const [is3d, setIs3d] = useState(false);
+  // bilgisayarda proje doğrudan 3D açılır (düzenleme 3D'de)
+  useEffect(() => { try { if (window.innerWidth >= 900) setIs3d(true); } catch { /* yoksay */ } }, []);
+  const planFitted = useRef(false);
+  const fitRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (is3d) return;
+    // 3D ile açılınca plan hiç sığdırılmadı: 2D'ye ilk dönüşte sığdır
+    const t = window.setTimeout(() => { if (!planFitted.current || !(viewRef.current.s > 0)) { planFitted.current = true; fitRef.current(); } }, 80);
+    return () => window.clearTimeout(t);
+  }, [is3d]);
   const [live3, setLive3] = useState(false);
   // Çift/üç tıkla tam ekran: hangi panel tam ekran (null = normal)
   const [fs, setFs] = useState<null | "plan" | "live" | "main3d">(null);
@@ -429,6 +439,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   }, []);
 
   // ---------- görünüm ----------
+  fitRef.current = () => fit();
   function fit(d: PlanData = dataRef.current) {
     const el = wrap.current;
     if (!el) return;
@@ -1964,6 +1975,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   };
   /* ---------- 3D çizim: duvar zinciri ve oda şablonu ---------- */
   const [chain3, setChain3] = useState<Pt | null>(null);
+  const [dims3, setDims3] = useState(true);
   const [cur3, setCur3] = useState<Pt | null>(null);
   const [room3, setRoom3] = useState({ w: "4", d: "3.5" });
   const [len3, setLen3] = useState("");
@@ -2063,6 +2075,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           <label>Boy <input className="d3len" value={room3.d} onChange={(e) => setRoom3({ ...room3, d: e.target.value })} /></label>
           <span className="muted small">m · Zemine tıkla: oda koy</span>
         </>)}
+        <button className={dims3 ? "on" : ""} onClick={() => setDims3((v) => !v)} title="Seçili kattaki duvar uzunlukları">📏 Ölçüler</button>
         {draw3 && <button onClick={() => setDraw3(null)}>✓ Bitti</button>}
       </div>
     );
@@ -2437,7 +2450,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {!is3d && <button className="add" onClick={addFloor}>+ Kat</button>}
         {is3d && (
           <button className="v3btn on" onClick={() => { setIs3d(false); setSel(null); setChain(null); setWalk(null); setPick3(null); setPlaying(false); }}>
-            ◧ <span className="lg">2D plana dön</span><span className="sm">2D</span>
+            ◧ <span className="lg">2D plan</span><span className="sm">2D</span>
           </button>
         )}
         {!is3d && <button className={"v3btn live" + (live3 ? " on" : "")} style={{ marginLeft: "auto" }} onClick={() => setLive3((v) => !v)} aria-pressed={live3} title="Çizerken yanda canlı 3D göster"><span>◫ <span className="lg">Yan 3D</span><span className="sm">Yan</span></span></button>}
@@ -2535,7 +2548,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {renderMenu3()}
         {renderDraw3()}
         {is3d && note && <div className={"toast3" + (draw3 ? " up" : "")}>{note}</div>}
-        {is3d && <View3D drawOn={!!draw3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {is3d && <View3D dims={dims3 || !!draw3} drawOn={!!draw3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
         {is3d && hm && !walk && (
           <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evin yerini değiştir:</span>

@@ -43,7 +43,7 @@ type Api = {
 
 export type View3DCmd = { preset: Preset; n: number };
 
-export default function View3D({ drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
+export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
   const host = useRef<HTMLDivElement>(null);
   const compass = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -74,6 +74,34 @@ export default function View3D({ drawOn, drawPrev, onDraw, onMenu, onOpMove, ful
   onItemMoveRef.current = onItemMove;
   const handle = useRef<HTMLDivElement>(null);
   const placeRef = useRef<() => void>(() => {});
+  const dimBox = useRef<HTMLDivElement>(null);
+  const dimsRef = useRef(dims);
+  dimsRef.current = dims;
+  /** her çizimde: seçili kattaki duvarların ortasına uzunluk etiketi */
+  const labelsRef = useRef<() => void>(() => {});
+  labelsRef.current = () => {
+    const box = dimBox.current;
+    const a = api.current;
+    if (!box) return;
+    const hs = (a as unknown as { house?: THREE.Object3D } | null)?.house;
+    if (!dimsRef.current || !a || !hs || walkRef.current) { if (box.childElementCount) box.innerHTML = ""; return; }
+    const f = fullRef.current;
+    const fl = f.floors[fiRef.current];
+    const base = floorBases(f)[fiRef.current] ?? 0;
+    const W = a.renderer.domElement.clientWidth, H = a.renderer.domElement.clientHeight;
+    const walls = (fl?.walls ?? []).filter((w) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) >= 0.5);
+    while (box.childElementCount < walls.length) box.appendChild(document.createElement("span"));
+    while (box.childElementCount > walls.length) box.lastChild!.remove();
+    walls.forEach((w, i) => {
+      const el = box.children[i] as HTMLElement;
+      const v = hs.localToWorld(new THREE.Vector3((w.a.x + w.b.x) / 2, base + (w.h ?? fl.height) + 0.2, (w.a.y + w.b.y) / 2)).project(a.camera);
+      if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05) { el.style.display = "none"; return; }
+      el.style.display = "";
+      el.style.left = ((v.x + 1) / 2) * W + "px";
+      el.style.top = ((1 - v.y) / 2) * H + "px";
+      el.textContent = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y).toFixed(2).replace(".", ",") + " m";
+    });
+  };
   /** seçili duvarın üst orta noktasını ekrana yansıt, tutamacı oraya koy */
   const wallTop = (H?: number) => {
     const a = api.current, sl = selRef.current, h = handle.current, hs = host.current;
@@ -189,6 +217,7 @@ export default function View3D({ drawOn, drawPrev, onDraw, onMenu, onOpMove, ful
       renderLook(look, camera, hq);
       updCompass();
       placeRef.current();
+      labelsRef.current();
       if (!hq && hqRef.current) {
         clearTimeout(refineT);
         refineT = window.setTimeout(() => {
@@ -867,6 +896,7 @@ export default function View3D({ drawOn, drawPrev, onDraw, onMenu, onOpMove, ful
 
   return (
     <div className="v3" ref={host}>
+      <div className="dim3" ref={dimBox} />
       <div className="v3bar">
         {walk ? (
           <>
