@@ -566,3 +566,11 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .outrow.foldr .fval:not(:empty) + *{}
 .outrow.foldr > b::after{margin-left:0}
 .outrow.foldr .fval{flex:1;margin-left:0}
+
+.menu3{position:fixed;z-index:60;min-width:210px;background:#fffdf8;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;gap:2px}
+.menu3>b{padding:4px 8px 6px;font-size:13px;color:#555;border-bottom:1px solid var(--line);margin-bottom:2px}
+.menu3 button{text-align:left;border:0;background:none;padding:7px 8px;border-radius:6px;font-size:14px}
+.menu3 button:hover{background:#f0ebdd}
+.menu3 button.danger{color:#b3261e}
+.menu3 .small{padding:4px 8px}
+.toast3{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:55;background:#2f4a2f;color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}

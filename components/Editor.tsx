@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import type { Balcony, CatItem, FullData, Item, Opening, PlanData, Pt, Room, Stair, Wall } from "@/lib/types";
+import type { Balcony, CatItem, Floor, FullData, Item, Opening, PlanData, Pt, Room, Stair, Wall } from "@/lib/types";
 import { flatten, newFloor, normalizeFull, uid, unflatten, defaultFull, defaultBuild } from "@/lib/types";
 import { roofInfo, ATTIC_MIN } from "@/lib/roof";
 import { buildStages, floorCols } from "@/lib/stages";
@@ -18,6 +18,7 @@ import { BASE_TEX, EXT_TEX, FLOOR_DEFAULT, FLOOR_TEX, INT_TEX, ROOF_TEX } from "
 import type { Finish, EnvKind, EnvObj } from "@/lib/types";
 import { GATE_KINDS, gateKeyOf, gateName, gateOpen, isGate, FENCES, TREE_ROWS, ZONES, fenceKeyOf, fenceTrees, isFenceTree, isGround, isLamp, isPerimeterFence, lampObj, outdoorLights, perimeterFence, treeKeyOf, zoneObj, type FenceKey, type GateKey, type TreeKey, type ZoneKey } from "@/lib/land";
 import { entranceDoor } from "@/lib/solar";
+import { alongWall, fitOpening, opAt } from "@/lib/opHit";
 import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
@@ -1960,6 +1961,132 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     commit(f);
     setFull(fn(cloneF(f)));
   };
+  /* ---------- 3D sağ tık menüsü ---------- */
+  const [menu3, setMenu3] = useState<{ p: Pick3; pt: { x: number; y: number } | null; floor: number; x: number; y: number } | null>(null);
+  const pick3Ref = useRef<Pick3 | null>(null);
+  pick3Ref.current = pick3;
+  const del3Ref = useRef<(p: Pick3) => void>(() => {});
+  const onMenu3 = (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => {
+    let q = p;
+    if (pt && floor >= 0) {
+      const hit = opAt(fullRef.current.floors[floor], pt.x, pt.y, pt.h);
+      if (hit) q = { k: "op", id: hit.op.id, floor };
+    }
+    setPick3(q);
+    setMenu3(q ? { p: q, pt, floor, x: Math.min(cx, window.innerWidth - 230), y: Math.min(cy, window.innerHeight - 260) } : null);
+  };
+  const onOpMove = (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => {
+    if (phase === "start") { commit(fullRef.current); return; }
+    if (phase === "end") return;
+    setFull((f) => {
+      const fl = f.floors[floor];
+      const op = fl?.openings.find((o) => o.id === id);
+      const w = op && fl.walls.find((q) => q.id === op.wall);
+      if (!op || !w) return f;
+      const np = fitOpening(fl, w, Math.round(pos / 0.05) * 0.05, op.w, op.id);
+      if (np == null) return f;
+      return { ...f, floors: f.floors.map((x, i) => (i === floor ? { ...x, openings: x.openings.map((o) => (o.id === id ? { ...o, pos: round3(np) } : o)) } : x)) };
+    });
+  };
+  const patchFloor3 = (floor: number, fn: (fl: Floor) => Floor) => edit3d((f) => ({ ...f, floors: f.floors.map((x, i) => (i === floor ? fn(x) : x)) }));
+  const addOp3 = (kind: "door" | "window") => {
+    const m = menu3;
+    setMenu3(null);
+    if (!m || m.p.k !== "wall") return;
+    const fl = fullRef.current.floors[m.p.floor];
+    const w = fl?.walls.find((q) => q.id === (m.p as { id: string }).id);
+    if (!fl || !w) return;
+    const ow = kind === "door" ? 1 : 1.4;
+    const at = m.pt ? alongWall(w, m.pt.x, m.pt.y).s : Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) / 2;
+    const pos = fitOpening(fl, w, at, ow);
+    if (pos == null) { setNote("Buraya sığmıyor: duvar kısa ya da yanında başka kapı/pencere var."); return; }
+    const o: Opening = kind === "door" ? { id: uid(), wall: w.id, pos: round3(pos), w: 1, h: 2.1, sill: 0, kind: "door", shape: "rect", flip: false, hinge: false } : { id: uid(), wall: w.id, pos: round3(pos), w: 1.4, h: 1.3, sill: 0.9, kind: "window", shape: "rect", flip: false, hinge: false };
+    patchFloor3(m.p.floor, (x) => ({ ...x, openings: [...x.openings, o] }));
+    setPick3({ k: "op", id: o.id, floor: m.p.floor });
+    setNote(kind === "door" ? "Kapı eklendi. Sol tuşla tutup duvar boyunca kaydırabilirsin." : "Pencere eklendi. Sol tuşla tutup duvar boyunca kaydırabilirsin.");
+  };
+  const patchOp3 = (floor: number, id: string, fn: (o: Opening) => Opening | null) =>
+    patchFloor3(floor, (x) => {
+      const o = x.openings.find((q) => q.id === id);
+      const w = o && x.walls.find((q) => q.id === o.wall);
+      if (!o || !w) return x;
+      const n = fn(o);
+      if (n && n.w !== o.w) {
+        const p = fitOpening(x, w, n.pos, n.w, n.id);
+        if (p == null) { setNote("Bu genişlik sığmıyor."); return x; }
+        n.pos = round3(p);
+      }
+      return { ...x, openings: n ? x.openings.map((q) => (q.id === id ? n : q)) : x.openings.filter((q) => q.id !== id) };
+    });
+  const del3 = (p: Pick3 | null) => {
+    if (!p) return;
+    if (p.k === "op") patchOp3(p.floor, p.id, () => null);
+    else if (p.k === "wall") patchFloor3(p.floor, (x) => ({ ...x, walls: x.walls.filter((q) => q.id !== p.id), openings: x.openings.filter((o) => o.wall !== p.id) }));
+    else if (p.k === "item") patchFloor3(p.floor, (x) => ({ ...x, items: x.items.filter((q) => q.id !== p.id) }));
+    else if (p.k === "env") edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.filter((q) => q.id !== p.id) } }));
+    else return;
+    setPick3(null);
+    setMenu3(null);
+  };
+  del3Ref.current = del3;
+  const rot3 = (p: Pick3) => {
+    if (p.k === "item") patchFloor3(p.floor, (x) => ({ ...x, items: x.items.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) }));
+    else if (p.k === "env") edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.map((q) => (q.id === p.id ? { ...q, rot: (q.rot + 90) % 360 } : q)) } }));
+  };
+  useEffect(() => {
+    if (!menu3) return;
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".menu3")) setMenu3(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu3(null); };
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", close, true); window.removeEventListener("keydown", esc); };
+  }, [menu3]);
+  function renderMenu3() {
+    if (!menu3 || !is3d) return null;
+    const p = menu3.p;
+    const f = full;
+    const B = (label: string, fn: () => void, cls = "") => (<button className={cls} onClick={() => { fn(); setMenu3(null); }}>{label}</button>);
+    let title = "";
+    let body: React.ReactNode = null;
+    if (p.k === "wall") {
+      title = "Duvar";
+      body = (<>
+        <button onClick={() => addOp3("door")}>🚪 Buraya kapı ekle</button>
+        <button onClick={() => addOp3("window")}>🪟 Buraya pencere ekle</button>
+        {B("🎨 Renk / kaplama (sağ panel)", () => setPanel(true))}
+        {B("🗑 Duvarı sil", () => del3(p), "danger")}
+      </>);
+    } else if (p.k === "op") {
+      const o = f.floors[p.floor]?.openings.find((q) => q.id === p.id);
+      if (!o) return null;
+      title = o.kind === "door" ? "Kapı" : "Pencere";
+      body = (<>
+        {B("⬌ Genişlet (+10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.min(4, q.w + 0.1)) })))}
+        {B("⬍ Daralt (−10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.max(0.4, q.w - 0.1)) })))}
+        {o.kind === "door" && B("↺ Açılış yönünü çevir", () => patchOp3(p.floor, p.id, (q) => ({ ...q, flip: !q.flip })))}
+        {o.kind === "door" && B("⇆ Menteşe tarafını değiştir", () => patchOp3(p.floor, p.id, (q) => ({ ...q, hinge: !q.hinge })))}
+        {B(o.kind === "door" ? "🪟 Pencereye çevir" : "🚪 Kapıya çevir", () => patchOp3(p.floor, p.id, (q) => (q.kind === "door" ? { ...q, kind: "window", h: 1.3, sill: 0.9 } : { ...q, kind: "door", h: 2.1, sill: 0 })))}
+        {B("⚙ Diğer ayarlar (sağ panel)", () => setPanel(true))}
+        {B("🗑 Sil", () => del3(p), "danger")}
+        <div className="muted small">Sol tuşla tutup duvar boyunca kaydır.</div>
+      </>);
+    } else if (p.k === "item" || p.k === "env") {
+      title = p.k === "item" ? f.floors[p.floor]?.items.find((q) => q.id === p.id)?.name ?? "Eşya" : f.env.objs.find((q) => q.id === p.id)?.name ?? "Nesne";
+      body = (<>
+        {B("↻ 90° döndür", () => rot3(p))}
+        {B("🎨 Renk (sağ panel)", () => setPanel(true))}
+        {B("🗑 Sil", () => del3(p), "danger")}
+        <div className="muted small">Sol tuşla tutup sürükleyerek taşı.</div>
+      </>);
+    } else if (p.k === "room") {
+      title = f.floors[p.floor]?.rooms.find((q) => q.id === p.id)?.name ?? "Oda";
+      body = B("🎨 Zemin / renk (sağ panel)", () => setPanel(true));
+    } else if (p.k === "roof") {
+      title = "Çatı";
+      body = B("🎨 Çatı ayarları (sağ panel)", () => setPanel(true));
+    }
+    return (<div className="menu3" style={{ left: menu3.x, top: menu3.y }} onContextMenu={(e) => e.preventDefault()}><b>{title}</b>{body}</div>);
+  }
   function enterWalk(roomId: string) {
     const f = fullRef.current;
     const i = fiRef.current;
@@ -2014,7 +2141,12 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || t.tagName === "SELECT") return;
       if (e.key === "Escape" && fsRef.current) { setFs(null); return; }
-      if (is3dRef.current) return;
+      if (is3dRef.current) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
+        else if (e.key === "Delete" && pick3Ref.current) del3Ref.current(pick3Ref.current);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         e.shiftKey ? redo() : undo();
@@ -2291,7 +2423,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       <div className={"stage" + (fs ? " fs fs-" + fs : "")} onPointerDownCapture={stageDownCap} onPointerMoveCapture={stageMoveCap} onPointerUpCapture={stageUpCap}>
         {is3d && !fs && !walk && <button className="fsbtn m3" onClick={() => setFs("main3d")} aria-label="3D görünümü tam ekran yap">⤢ Büyüt</button>}
         {fs && <button className="fsback" onClick={() => setFs(null)} aria-label="Tam ekrandan çık">⤡ Geri dön</button>}
-        {is3d && <View3D full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {renderMenu3()}
+        {is3d && note && <div className="toast3">{note}</div>}
+        {is3d && <View3D onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={setPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
         {is3d && hm && !walk && (
           <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evin yerini değiştir:</span>
@@ -2466,6 +2600,20 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                         </div>
                       </div>
                     );
+                  }
+                  if (pick3.k === "op") {
+                    const o = full.floors[pick3.floor]?.openings.find((q) => q.id === pick3.id);
+                    if (!o) return null;
+                    const pid = pick3.id, pf = pick3.floor;
+                    return (<>
+                      <h4>Seçilen: {o.kind === "door" ? "Kapı" : "Pencere"}</h4>
+                      <NumField key={pid + ":w:" + o.w} label="Genişlik (m)" value={o.w} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, w: round3(Math.max(0.4, Math.min(5, v))) }))} />
+                      <NumField key={pid + ":h:" + o.h} label="Yükseklik (m)" value={o.h} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, h: round3(Math.max(0.3, Math.min(3, v))) }))} />
+                      <NumField key={pid + ":s:" + o.sill} label="Yerden yükseklik (m)" value={o.sill || 0.0001} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, sill: round3(Math.max(0, Math.min(2.5, v))) }))} />
+                      <NumField key={pid + ":p:" + o.pos} label="Duvar ucundan uzaklık (m)" value={o.pos} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, pos: round3(v) }))} />
+                      <div className="muted small">Sağ tıkla daha fazla seçenek; sol tuşla tutup kaydır.</div>
+                      <button className="danger" onClick={() => del3(pick3)}>Sil</button>
+                    </>);
                   }
                   if (pick3.k === "roof") {
                     return (
