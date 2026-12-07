@@ -2165,7 +2165,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           <label>Boy <input className="d3len" value={room3.d} onChange={(e) => setRoom3({ ...room3, d: e.target.value })} /></label>
           <span className="muted small">m · Zemine tıkla: oda koy</span>
         </>)}
-        <button onClick={furnish3} title="Bu kattaki boş odalara hazır eşya yerleştir">🛋 Odaları eşyala</button>
+        <button onClick={furnish3} title="Bu kattaki boş odalara hazır eşya yerleştir">🛋 Bu katı eşyala</button>
+        <button onClick={furnishAll3} title="Bütün katlardaki boş odalara hazır eşya yerleştir">🏠 Tüm evi eşyala</button>
         <button className={dims3 ? "on" : ""} onClick={() => setDims3((v) => !v)} title="Seçili kattaki duvar uzunlukları">📏 Ölçüler</button>
         {draw3 && <button onClick={() => setDraw3(null)}>✓ Bitti</button>}
       </div>
@@ -2370,6 +2371,18 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     });
     setNote("Duvar ikiye bölündü.");
   };
+  const ROOM_QUICK = ["Salon", "Mutfak", "Salon + mutfak", "Yatak odası", "Ebeveyn yatak odası", "Çocuk odası", "Misafir odası", "Banyo", "WC", "Çalışma odası", "Yemek odası", "Kiler", "Hol", "Antre"];
+  /** alana yeni oda adı ver ya da var olan odanın adını değiştir */
+  const nameRoom3 = (floor: number, name: string, roomId?: string, at?: Pt) => {
+    if (roomId) patchFloor3(floor, (x) => ({ ...x, rooms: x.rooms.map((q) => (q.id === roomId ? { ...q, name } : q)) }));
+    else if (at) patchFloor3(floor, (x) => ({ ...x, rooms: [...x.rooms, { id: uid(), name, seed: { x: round3(at.x), y: round3(at.y) }, color: ROOM_COLORS[x.rooms.length % ROOM_COLORS.length] }] }));
+    setMenu3(null);
+    setNote(`Oda adı: ${name}`);
+  };
+  const askName = (floor: number, roomId?: string, at?: Pt, cur = "") => {
+    const n = window.prompt("Oda adı:", cur);
+    if (n && n.trim()) nameRoom3(floor, n.trim().slice(0, 40), roomId, at);
+  };
   /** kattaki eşyasız odaları doldur */
   const furnish3 = () => {
     const fl = fullRef.current.floors[fi];
@@ -2378,6 +2391,12 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     if (!r.items.length) { setNote("Eşyalanacak boş oda bulamadım (odalara Salon, Mutfak, Yatak odası, Banyo gibi ad ver)."); return; }
     patchFloor3(fi, (x) => ({ ...x, items: [...x.items, ...r.items] }));
     setNote(`${r.rooms} oda eşyalandı (${r.items.length} eşya). Beğenmediğini sağ tıkla sil ya da sürükle.`);
+  };
+  /** bütün katlardaki boş odaları doldur */
+  const furnishAll3 = () => {
+    let rooms = 0, n = 0;
+    edit3d((f) => ({ ...f, floors: f.floors.map((fl) => { const r = furnishFloor(fl, uid); rooms += r.rooms; n += r.items.length; return r.items.length ? { ...fl, items: [...fl.items, ...r.items] } : fl; }) }));
+    setTimeout(() => setNote(n ? `Tüm ev: ${rooms} oda eşyalandı (${n} eşya).` : "Eşyalanacak boş oda bulamadım. Önce odalara ad ver (zemine sağ tıkla)."), 0);
   };
   /** tek odayı (varsa eşyalarını silip) yeniden eşyala */
   const furnishRoom3 = (floor: number, roomId: string) => {
@@ -2473,9 +2492,18 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       </>);
     } else if (p.k === "room") {
       title = f.floors[p.floor]?.rooms.find((q) => q.id === p.id)?.name ?? "Oda";
+      const rn = f.floors[p.floor]?.rooms.find((q) => q.id === p.id)?.name ?? "";
       body = (<>
         {B("🛋 Bu odayı eşyala", () => furnishRoom3(p.floor, p.id))}
+        <div className="m3names">{ROOM_QUICK.map((n) => (<button key={n} className={rn === n ? "on" : ""} onClick={() => nameRoom3(p.floor, n, p.id)}>{n}</button>))}</div>
+        <button onClick={() => askName(p.floor, p.id, undefined, rn)}>✏️ Başka ad yaz…</button>
         {B("🎨 Zemin / renk (sağ panel)", () => setPanel(true))}
+      </>);
+    } else if (p.k === "area") {
+      title = "Adsız alan — ad ver";
+      body = (<>
+        <div className="m3names">{ROOM_QUICK.map((n) => (<button key={n} onClick={() => nameRoom3(p.floor, n, undefined, { x: p.x, y: p.y })}>{n}</button>))}</div>
+        <button onClick={() => askName(p.floor, undefined, { x: p.x, y: p.y })}>✏️ Başka ad yaz…</button>
       </>);
     } else if (p.k === "roof") {
       title = "Çatı";
@@ -2828,7 +2856,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {renderMenu3()}
         {renderDraw3()}
         {is3d && note && <div className={"toast3" + (draw3 ? " up" : "")}>{note}</div>}
-        {is3d && <View3D dims={dims3 || !!draw3} drawOn={!!draw3 || placing3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={onPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {is3d && <View3D camKey={`${v3.floors}|${v3.cut}|${v3.sec}|${v3.floors === "all" && v3.sec === "none" ? "" : fi}|${inWalk}`} dims={dims3 || !!draw3} drawOn={!!draw3 || placing3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={onPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
         {is3d && hm && !walk && (
           <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evin yerini değiştir:</span>
@@ -3065,6 +3093,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                       </div>
                     );
                   }
+                  if (pick3.k === "area") return null;
                   const eo = full.env.objs.find((q) => q.id === pick3.id);
                   if (!eo) return null;
                   return (

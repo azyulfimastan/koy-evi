@@ -16,6 +16,7 @@ export type Preset = "corner" | "front" | "side" | "top" | "keep";
 export type Pick3 =
   | { k: "wall"; id: string; face: "ext" | "int" | "side"; floor: number }
   | { k: "room"; id: string; floor: number }
+  | { k: "area"; floor: number; x: number; y: number }
   | { k: "item"; id: string; floor: number }
   | { k: "roof" }
   | { k: "env"; id: string }
@@ -45,7 +46,7 @@ type Api = {
 
 export type View3DCmd = { preset: Preset; n: number };
 
-export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
+export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** kamera yeniden kadrajı bu anahtar değişince olur (çizim modu değişince olmaz) */ camKey?: string; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
   const host = useRef<HTMLDivElement>(null);
   const compass = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -92,10 +93,23 @@ export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMov
     const base = floorBases(f)[fiRef.current] ?? 0;
     const W = a.renderer.domElement.clientWidth, H = a.renderer.domElement.clientHeight;
     const walls = (fl?.walls ?? []).filter((w) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) >= 0.5);
-    while (box.childElementCount < walls.length) box.appendChild(document.createElement("span"));
-    while (box.childElementCount > walls.length) box.lastChild!.remove();
+    const rooms = fl?.rooms ?? [];
+    const total = walls.length + rooms.length;
+    while (box.childElementCount < total) box.appendChild(document.createElement("span"));
+    while (box.childElementCount > total) box.lastChild!.remove();
+    rooms.forEach((r, k) => {
+      const el = box.children[walls.length + k] as HTMLElement;
+      el.className = "rname";
+      const v = hs.localToWorld(new THREE.Vector3(r.seed.x, base + 0.3, r.seed.y)).project(a.camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { el.style.display = "none"; return; }
+      el.style.display = "";
+      el.style.left = ((v.x + 1) / 2) * W + "px";
+      el.style.top = ((1 - v.y) / 2) * H + "px";
+      el.textContent = r.name;
+    });
     walls.forEach((w, i) => {
       const el = box.children[i] as HTMLElement;
+      el.className = "";
       const v = hs.localToWorld(new THREE.Vector3((w.a.x + w.b.x) / 2, base + (w.h ?? fl.height) + 0.2, (w.a.y + w.b.y) / 2)).project(a.camera);
       if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05) { el.style.display = "none"; return; }
       el.style.display = "";
@@ -378,7 +392,7 @@ export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMov
         else if (pk?.pick === "roof") emit({ k: "roof" });
         else if (fl >= 0 && h.face && h.face.normal.y > 0.5) {
           const rm = roomAtPoint(fullRef.current.floors[fl], h.point.x, h.point.z);
-          emit(rm ? { k: "room", id: rm.id, floor: fl } : null);
+          emit(rm ? { k: "room", id: rm.id, floor: fl } : menu ? { k: "area", floor: fl, x: h.point.x, y: h.point.z } : null);
         } else emit(null);
         return;
       }
@@ -785,7 +799,7 @@ export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMov
     f.plot.points.forEach((p) => box.expandByPoint(new THREE.Vector3(p.x, 0, p.y)));
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(0, 1, 0), new THREE.Vector3(10, 2, 10));
     a.bounds = box;
-    const k = `${v3.floors}|${v3.cut}|${v3.sec}|${v3.floors === "all" && v3.sec === "none" ? "" : fi}`; // tüm katlar görünürken kat değişimi kamerayı oynatmasın
+    const k = camKey ?? `${v3.floors}|${v3.cut}|${v3.sec}|${v3.floors === "all" && v3.sec === "none" ? "" : fi}`; // tüm katlar görünürken kat değişimi kamerayı oynatmasın
     if (!a.framed) {
       frame(a, house, "corner");
       a.framed = true;
