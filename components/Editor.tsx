@@ -2385,11 +2385,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       if (!o) return null;
       title = o.kind === "door" ? "Kapı" : "Pencere";
       body = (<>
+        {o.kind === "window" && B("🏠 Bu kattaki tüm pencereler bu tür olsun", () => patchFloor3(p.floor, (x) => ({ ...x, openings: x.openings.map((q) => (q.kind === "window" ? { ...q, style: o.style } : q)) })))}
         {B("⬌ Genişlet (+10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.min(4, q.w + 0.1)) })))}
         {B("⬍ Daralt (−10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.max(0.4, q.w - 0.1)) })))}
         {o.kind === "door" && (<div className="m3styles">
           {([["wood", "🪵 Ahşap"], ["steel", "🛡 Çelik"], ["glass", "🪟 Cam"], ["slide", "↔ Sürgülü cam"]] as const).map(([k, l]) => (
             <button key={k} className={(o.style ?? "wood") === k ? "on" : ""} onClick={() => { setDoorStyle(p.floor, p.id, k); setMenu3(null); }}>{l}</button>
+          ))}
+        </div>)}
+        {o.kind === "window" && (<div className="m3styles">
+          {([[undefined, "▦ Klasik"], ["modern", "▢ Modern tek cam"], ["roller", "▤ Kepenkli"], ["panjur", "🪵 Ahşap panjur"]] as const).map(([k, l]) => (
+            <button key={l} className={o.style === k ? "on" : ""} onClick={() => { patchOp3(p.floor, p.id, (q) => ({ ...q, style: k })); setMenu3(null); }}>{l}</button>
           ))}
         </div>)}
         {o.kind === "door" && B("↺ Açılış yönünü çevir", () => patchOp3(p.floor, p.id, (q) => ({ ...q, flip: !q.flip })))}
@@ -2965,6 +2971,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                     const pid = pick3.id, pf = pick3.floor;
                     return (<>
                       <h4>Seçilen: {o.kind === "door" ? "Kapı" : "Pencere"}</h4>
+                      {o.kind === "window" && (
+                        <label className="edge">
+                          <span>Pencere türü</span>
+                          <select value={o.style ?? ""} onChange={(e) => patchOp3(pf, pid, (q) => ({ ...q, style: (e.target.value || undefined) as Opening["style"] }))}>
+                            <option value="">Klasik (bölmeli)</option>
+                            <option value="modern">Modern tek cam</option>
+                            <option value="roller">Kepenkli (panjur kutusu)</option>
+                            <option value="panjur">Ahşap panjur kanatlı</option>
+                          </select>
+                        </label>
+                      )}
                       {o.kind === "door" && (
                         <label className="edge">
                           <span>Kapı türü</span>

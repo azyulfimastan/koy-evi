@@ -1,4 +1,5 @@
 /* Hazır ev şablonları: yeni ev oluştururken seçilir. Sunucuda normalizeFull ile tamamlanır. */
+import { MODERN } from "./modernHouses";
 import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, OUR_SURROUND } from "./ourPlot";
 type P = [number, number];
 let n = 0;
@@ -222,6 +223,7 @@ export const TEMPLATES: { key: string; name: string; desc: string; ask?: "triang
   { key: "ourplot", name: "Bizim köy arsası", desc: "Haritadan çıkarılan gerçek şekil · ~1460\u00a0m²", make: () => ourPlot() },
   { key: "ourplot2", name: "2. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1735 m²", make: () => ourPlot(OUR_PLOT2) },
   { key: "ourplot3", name: "3. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1848\u00a0m²", make: () => ourPlot(OUR_PLOT3) },
+  ...MODERN,
   ...RUPCA,
   ...EXAMPLES,
   ...REVIZE,

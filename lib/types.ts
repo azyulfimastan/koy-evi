@@ -12,8 +12,8 @@ export type Opening = {
   shape: "rect" | "arch" | "round";
   flip: boolean; // kapı açılış tarafı
   hinge: boolean; // menteşe tarafı
-  /** kapı türü: ahşap (varsayılan) | çelik | cam | sürgülü cam */
-  style?: "wood" | "steel" | "glass" | "slide";
+  /** kapı türü: ahşap | çelik | cam | sürgülü cam — pencere türü: modern (tek cam) | roller (kepenkli) | panjur (ahşap kanat panjur) */
+  style?: "wood" | "steel" | "glass" | "slide" | "modern" | "roller" | "panjur";
 };
 export type Room = { id: string; name: string; seed: Pt; color: string; floor?: string; floorColor?: string };
 export type Stair = {
@@ -99,7 +99,7 @@ export type Finish = {
   baseTex?: string;
 };
 export const defaultFinish = (): Finish => ({ extColor: "#e9e1d3", extTex: "plain", intColor: "#f4f0e8", intTex: "plain", doorColor: "#8a5a36", frameColor: "#f7f7f4", groundColor: "#93b565" });
-export type FullData = { plot: Plot; snap: number; defT: number; roof: Roof; floors: Floor[]; custom: CatItem[]; fin: Finish; env: Env; build?: Build; prices?: Record<string, number> /* metraj fiyatları (birim başına) */; cur?: "TL" | "€" /* fiyat para birimi */; family?: { votes: FamilyVote[] }; terrain?: { slope: number; dir: number } /* arsa eğimi % ve alçalma yönü (derece, 0 = kuzey, saat yönü) */ };
+export type FullData = { plot: Plot; snap: number; defT: number; roof: Roof; floors: Floor[]; custom: CatItem[]; fin: Finish; env: Env; build?: Build; prices?: Record<string, number> /* metraj fiyatları (birim başına) */; cur?: "TL" | "€" /* fiyat para birimi */; family?: { votes: FamilyVote[] }; terrain?: { slope: number; dir: number } /* arsa eğimi % ve alçalma yönü (derece, 0 = kuzey, saat yönü) */; mig?: number /* veri dönüşüm sürümü */ };
 
 /** Editörün o an çalıştığı kat + ortak ayarlar (düz görünüm) */
 export type PlanData = {
@@ -148,7 +148,7 @@ export function normalizeFull(d: any): FullData {
       stairs: f.stairs ?? [],
       items: f.items ?? [],
       cols: f.cols ?? [],
-      balconies: f.balconies ?? [],
+      balconies: (f.balconies ?? []).map((b: any) => ((d.mig ?? 0) < 1 && b.rail === "bars" ? { ...b, rail: "concglass" } : b)),
     }));
   } else {
     // v0.2 verisi: tek katlı düz yapı
@@ -168,6 +168,7 @@ export function normalizeFull(d: any): FullData {
     prices: d.prices && typeof d.prices === "object" ? d.prices : {},
     cur: d.cur === "€" ? "€" : "TL",
     terrain: { slope: Number(d.terrain?.slope) || 0, dir: Number(d.terrain?.dir) || 0 },
+    mig: 1,
   };
 }
 

@@ -269,6 +269,8 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
   const glassGeoms: THREE.BufferGeometry[] = [];
   const doorGeoms: THREE.BufferGeometry[] = [];
   const steelGeoms: THREE.BufferGeometry[] = [];
+  const shDark: THREE.BufferGeometry[] = [];
+  const shWood: THREE.BufferGeometry[] = [];
   const steelLineGeoms: THREE.BufferGeometry[] = [];
   const capGeoms: THREE.BufferGeometry[] = [];
   const frameGeoms: THREE.BufferGeometry[] = [];
@@ -388,12 +390,31 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
         if (q.o.shape === "rect") {
           const wd = q.b - q.a;
           const ht = q.top - q.bottom;
-          const transom = ht > 1.15 ? q.top - Math.min(0.42, ht * 0.3) : 0;
-          if (wd > 0.7) frameGeoms.push(lbox(M, (q.a + q.b) / 2 - fw * 0.45, (q.a + q.b) / 2 + fw * 0.45, q.bottom + fw, transom || q.top - fw, rz - 0.035, rz + 0.035));
+          const ws = q.o.style;
+          const modern = ws === "modern";
+          const transom = !modern && ht > 1.15 ? q.top - Math.min(0.42, ht * 0.3) : 0;
+          if (zOut && ws === "roller") {
+            // kepenk kutusu + yan raylar + yarı inik lamel
+            const zf = zOut * (T2 + 0.02), zb = zOut * (T2 - 0.02);
+            shDark.push(lbox(M, q.a - 0.03, q.b + 0.03, q.top, q.top + 0.2, zb, zOut * (T2 + 0.12)));
+            for (const xx of [q.a, q.b]) shDark.push(lbox(M, xx - 0.025, xx + 0.025, q.bottom, q.top, zb, zf + zOut * 0.03));
+            const down = Math.min(ht * 0.25, 0.4);
+            for (let yy = q.top - 0.04; yy > q.top - down; yy -= 0.045) shDark.push(lbox(M, q.a + 0.02, q.b - 0.02, yy - 0.02, yy + 0.018, zf, zf + zOut * 0.015));
+          }
+          if (zOut && ws === "panjur") {
+            // iki yanda açık ahşap panjur kanatları (yatay lameller)
+            const pw = wd / 2;
+            for (const [x0, x1] of [[q.a - pw - 0.02, q.a - 0.02], [q.b + 0.02, q.b + pw + 0.02]]) {
+              const z0 = zOut * (T2 + 0.01), z1 = zOut * (T2 + 0.05);
+              for (const [a0, a1, b0, b1] of [[x0, x1, q.bottom, q.bottom + 0.06], [x0, x1, q.top - 0.06, q.top], [x0, x0 + 0.05, q.bottom, q.top], [x1 - 0.05, x1, q.bottom, q.top]]) shWood.push(lbox(M, a0, a1, b0, b1, z0, z1));
+              for (let yy = q.bottom + 0.1; yy < q.top - 0.08; yy += 0.07) shWood.push(lbox(M, x0 + 0.05, x1 - 0.05, yy - 0.018, yy + 0.018, zOut * (T2 + 0.02), zOut * (T2 + 0.04)));
+            }
+          }
+          if (wd > 0.7 && !modern) frameGeoms.push(lbox(M, (q.a + q.b) / 2 - fw * 0.45, (q.a + q.b) / 2 + fw * 0.45, q.bottom + fw, transom || q.top - fw, rz - 0.035, rz + 0.035));
           if (transom) frameGeoms.push(lbox(M, q.a + fw, q.b - fw, transom - fw * 0.45, transom + fw * 0.45, rz - 0.035, rz + 0.035));
           // kanat çerçeveleri (ince iç kasa)
           const sash = 0.035;
-          const cols = wd > 0.7 ? [[q.a + fw, (q.a + q.b) / 2 - fw * 0.45], [(q.a + q.b) / 2 + fw * 0.45, q.b - fw]] : [[q.a + fw, q.b - fw]];
+          const cols = wd > 0.7 && !modern ? [[q.a + fw, (q.a + q.b) / 2 - fw * 0.45], [(q.a + q.b) / 2 + fw * 0.45, q.b - fw]] : [[q.a + fw, q.b - fw]];
           for (const [x0, x1] of cols) {
             const y0 = q.bottom + fw;
             const y1 = (transom || q.top) - (transom ? fw * 0.45 : fw);
@@ -554,6 +575,8 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
     add(panelGeoms, m.doorPanel, !cut);
     add(metalGeoms, m.metal, false);
     add(steelGeoms, m.steel, !cut);
+    add(shDark, balMats().dark, !cut);
+    add(shWood, balMats().wood, !cut);
     add(steelLineGeoms, m.steelLine, false);
   }
   add(capGeoms, m.cap, false);
