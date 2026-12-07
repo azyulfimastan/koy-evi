@@ -1,6 +1,7 @@
 /* Köy için 16 örnek ev: alt kat bir daire (120 m²), üst kat bir daire (140 m²).
    Şekil (dikdörtgen / kare / L) × merdiven (içeriden / dışarıdan) × yan yapı (sundurma, kış bahçesi, çay bahçesi, garaj).
    Evler sihirbaz üreticisiyle kurulur; sihirbazda açıp değiştirilebilir. */
+import { steelEntrance } from "./solar";
 import { defaultSpec, generate, newId, RT } from "./wizard";
 import type { RoomType, WRoom, WSpec, WWing } from "./wizard";
 import { garageObjs, hobiObj } from "./outb";
@@ -138,6 +139,7 @@ export const REVIZE: ExampleDef[] = LIST.map((ex, i) => ({
     full.env.objs.push(hobiObj(23.5, 8, newId()));
     if (ex.detached) full.env.objs.push(...garageObjs("g1", 6, 33.5, true, newId));
     fixRoads(full, newId, full.plot.points);
+    steelEntrance(full);
     solarFit(full);
     full.env.objs.push(...siteEntrance(full, newId, { gate: { x: 3.0, y: 38.5 }, garage: ex.detached ? { x: 6, y: 33.5, d: 6.3 } : undefined }));
     siteLandscape(full, newId, { x: 3.0, y: 38.5 });

@@ -1,3 +1,4 @@
+import { steelEntrance } from "./solar";
 import { garageObjs, hobiObj } from "./outb";
 import { siteEntrance, siteLandscape, solarFit } from "./solar";
 /* RUPCA EV SON 1–3: alt 120 m² + üst 120 m² (+2 balkon ≈ 140 m²), önü verande / kış bahçesi.
@@ -78,6 +79,7 @@ export const RUPCA: { key: string; name: string; desc: string; ask?: "triangle";
       ...garageObjs(gk, garX, 33.5, true, newId),
     );
     fixRoads(full, newId, full.plot.points);
+    steelEntrance(full);
     solarFit(full);
     full.env.objs.push(...siteEntrance(full, newId, { gate: { x: 3.0, y: 38.5 }, garage: { x: garX, y: 33.5, d: 6.3 } }));
     siteLandscape(full, newId, { x: 3.0, y: 38.5 });

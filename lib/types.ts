@@ -12,6 +12,8 @@ export type Opening = {
   shape: "rect" | "arch" | "round";
   flip: boolean; // kapı açılış tarafı
   hinge: boolean; // menteşe tarafı
+  /** kapı türü: ahşap (varsayılan) | çelik | cam | sürgülü cam */
+  style?: "wood" | "steel" | "glass" | "slide";
 };
 export type Room = { id: string; name: string; seed: Pt; color: string; floor?: string; floorColor?: string };
 export type Stair = {

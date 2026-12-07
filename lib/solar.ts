@@ -60,6 +60,13 @@ export function entranceDoor(full: FullData): { x: number; y: number; nx: number
   return { x, y, nx, ny, wall: wl.id };
 }
 
+/** Evin giriş kapısını çelik kapı yap (şablonlar için) */
+export function steelEntrance(full: FullData) {
+  const fl = full.floors[0];
+  const door = fl?.openings.find((o) => o.kind === "door" && Math.abs(o.w - 1.0) < 0.01 && Math.abs(o.h - 2.2) < 0.01);
+  if (door && !door.style) door.style = "steel";
+}
+
 /** Arsa girişi: batı yoldan kapı (çit boşluğu), araç yolu garaja, yürüme yolu ev giriş kapısına */
 export function siteEntrance(full: FullData, newId: () => string, opt: { gate: { x: number; y: number }; garage?: { x: number; y: number; d: number } }): EnvObj[] {
   const out: EnvObj[] = [];

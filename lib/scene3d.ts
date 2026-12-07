@@ -115,6 +115,8 @@ function makeMats(clip: THREE.Plane[], fin: Finish) {
     white: std("#f7f7f4", { roughness: 0.35 }),
     dark: std("#3a3a3a"),
     metal: std("#c4c8cc", { metalness: 0.85, roughness: 0.3 }),
+    steel: std("#3a3d42", { metalness: 0.55, roughness: 0.38 }),
+    steelLine: std("#25272b", { metalness: 0.4, roughness: 0.5 }),
     sill: std("#ece8e0", { roughness: 0.4, map: getTex("marble"), ...ns("marble", 0.4) }),
     plinth: std(fin.baseColor ?? "#a39b8e", { roughness: ROUGH[baseTex] ?? 0.9, map: getTex(baseTex), ...ns(baseTex, 1) }),
     band: std("#f1ede5", { roughness: 0.7 }),
@@ -266,6 +268,8 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
   const sizeInt = TEX_SIZE[fin.intTex] ?? 1;
   const glassGeoms: THREE.BufferGeometry[] = [];
   const doorGeoms: THREE.BufferGeometry[] = [];
+  const steelGeoms: THREE.BufferGeometry[] = [];
+  const steelLineGeoms: THREE.BufferGeometry[] = [];
   const capGeoms: THREE.BufferGeometry[] = [];
   const frameGeoms: THREE.BufferGeometry[] = [];
   const sillGeoms: THREE.BufferGeometry[] = [];
@@ -401,6 +405,48 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
             if (q.bottom > 0.3) sillGeoms.push(lbox(M, q.a - 0.04, q.b + 0.04, q.bottom - 0.03, q.bottom + 0.004, rz, -zOut * (T2 + 0.035)));
           }
         }
+      } else if (q.o.style && q.o.style !== "wood") {
+        // çelik / cam / sürgülü cam kapı
+        const st = q.o.style;
+        const zs = zOut || 1; // dış yön
+        const wd = q.b - q.a, top = q.top, bot = q.bottom;
+        const kasa = 0.06;
+        // kasa (her türde, antrasit çelik ya da doğrama rengi)
+        const kb = st === "steel" ? steelGeoms : frameGeoms;
+        kb.push(lbox(M, q.a, q.a + kasa, bot, top, -T2 * 0.6, T2 * 0.6));
+        kb.push(lbox(M, q.b - kasa, q.b, bot, top, -T2 * 0.6, T2 * 0.6));
+        kb.push(lbox(M, q.a, q.b, top - kasa, top, -T2 * 0.6, T2 * 0.6));
+        const zc = zs * (T2 - 0.08);
+        if (st === "steel") {
+          steelGeoms.push(lbox(M, q.a + kasa, q.b - kasa, bot + 0.01, top - kasa, zc - 0.035, zc + 0.035));
+          // yatay oluklar (dış yüz) + dikey uzun kol
+          const n = 5;
+          for (let i = 1; i < n; i++) {
+            const y = bot + ((top - kasa - bot) * i) / n;
+            steelLineGeoms.push(lbox(M, q.a + kasa + 0.08, q.b - kasa - 0.08, y - 0.008, y + 0.008, zc + zs * 0.035, zc + zs * 0.042));
+          }
+          const hx = q.o.hinge ? q.a + kasa + 0.12 : q.b - kasa - 0.12;
+          metalGeoms.push(lbox(M, hx - 0.018, hx + 0.018, bot + 0.6, bot + 1.6, zc + zs * 0.07, zc + zs * 0.095));
+          for (const yy of [bot + 0.7, bot + 1.5]) metalGeoms.push(lbox(M, hx - 0.012, hx + 0.012, yy - 0.012, yy + 0.012, zc + zs * 0.035, zc + zs * 0.075));
+          metalGeoms.push(lbox(M, hx - 0.03, hx + 0.03, bot + 1.0, bot + 1.12, zc - zs * 0.045, zc - zs * 0.035));
+        } else {
+          // cam kapı: kanat çerçevesi + cam; sürgülü: iki kanat, biri önde
+          const leaves = st === "slide" ? 2 : wd > 1.3 ? 2 : 1;
+          const lw = (wd - 2 * kasa) / leaves;
+          for (let i = 0; i < leaves; i++) {
+            let x0 = q.a + kasa + i * lw, x1 = x0 + lw;
+            let z = zc;
+            if (st === "slide") { z = zc + (i === 0 ? 0.04 : -0.04) * zs; if (i === 0) { x1 += 0.04; } else { x0 -= 0.04; } }
+            const f = 0.055, y0 = bot + 0.01, y1 = top - kasa;
+            for (const [a0, a1, b0, b1] of [[x0, x1, y0, y0 + f * 1.6], [x0, x1, y1 - f, y1], [x0, x0 + f, y0, y1], [x1 - f, x1, y0, y1]]) frameGeoms.push(lbox(M, a0, a1, b0, b1, z - 0.025, z + 0.025));
+            const gg = new THREE.PlaneGeometry(x1 - x0 - 2 * f, y1 - y0 - f * 2.6);
+            gg.translate((x0 + x1) / 2, (y0 + f * 1.6 + y1 - f) / 2, z);
+            gg.applyMatrix4(M);
+            glassGeoms.push(gg);
+            const hx = st === "slide" ? (i === 0 ? x1 - 0.1 : x0 + 0.1) : i === 0 && leaves === 2 ? x1 - 0.1 : q.o.hinge ? x0 + 0.1 : x1 - 0.1;
+            for (const sz of [1, -1]) metalGeoms.push(lbox(M, hx - 0.012, hx + 0.012, bot + 0.8, bot + 1.3, z + sz * 0.03, z + sz * 0.05));
+          }
+        }
       } else {
         const zc = (q.o.flip ? -1 : 1) * (T2 - 0.06);
         const dg = new THREE.ExtrudeGeometry(openingShape(q.a + 0.01, q.b - 0.01, q.bottom, q.top - 0.01, q.o.shape), { depth: 0.045, bevelEnabled: false, curveSegments: 16 });
@@ -507,6 +553,8 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
     add(sillGeoms, m.sill, !cut);
     add(panelGeoms, m.doorPanel, !cut);
     add(metalGeoms, m.metal, false);
+    add(steelGeoms, m.steel, !cut);
+    add(steelLineGeoms, m.steelLine, false);
   }
   add(capGeoms, m.cap, false);
   add(plinthGeoms, m.plinth, true);

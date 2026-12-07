@@ -2215,6 +2215,15 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       }
       return { ...x, openings: n ? x.openings.map((q) => (q.id === id ? n : q)) : x.openings.filter((q) => q.id !== id) };
     });
+  /** kapı türü; sürgülü cam en az 2 m genişliğe açılır (sığarsa) */
+  const setDoorStyle = (floor: number, id: string, st: "wood" | "steel" | "glass" | "slide") =>
+    patchOp3(floor, id, (q) => {
+      const n = { ...q, style: st === "wood" ? undefined : st };
+      if (st === "slide" && q.w < 2) n.w = 2.4;
+      if (st === "steel" && q.w < 0.9) n.w = 1;
+      if ((st === "slide" || st === "glass") && q.h < 2.1) n.h = 2.2;
+      return n;
+    });
   const del3 = (p: Pick3 | null) => {
     if (!p) return;
     if (p.k === "op") patchOp3(p.floor, p.id, () => null);
@@ -2286,6 +2295,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       body = (<>
         {B("⬌ Genişlet (+10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.min(4, q.w + 0.1)) })))}
         {B("⬍ Daralt (−10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.max(0.4, q.w - 0.1)) })))}
+        {o.kind === "door" && (<div className="m3styles">
+          {([["wood", "🪵 Ahşap"], ["steel", "🛡 Çelik"], ["glass", "🪟 Cam"], ["slide", "↔ Sürgülü cam"]] as const).map(([k, l]) => (
+            <button key={k} className={(o.style ?? "wood") === k ? "on" : ""} onClick={() => { setDoorStyle(p.floor, p.id, k); setMenu3(null); }}>{l}</button>
+          ))}
+        </div>)}
         {o.kind === "door" && B("↺ Açılış yönünü çevir", () => patchOp3(p.floor, p.id, (q) => ({ ...q, flip: !q.flip })))}
         {o.kind === "door" && B("⇆ Menteşe tarafını değiştir", () => patchOp3(p.floor, p.id, (q) => ({ ...q, hinge: !q.hinge })))}
         {B(o.kind === "door" ? "🪟 Pencereye çevir" : "🚪 Kapıya çevir", () => patchOp3(p.floor, p.id, (q) => (q.kind === "door" ? { ...q, kind: "window", h: 1.3, sill: 0.9 } : { ...q, kind: "door", h: 2.1, sill: 0 })))}
@@ -2854,6 +2868,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                     const pid = pick3.id, pf = pick3.floor;
                     return (<>
                       <h4>Seçilen: {o.kind === "door" ? "Kapı" : "Pencere"}</h4>
+                      {o.kind === "door" && (
+                        <label className="edge">
+                          <span>Kapı türü</span>
+                          <select value={o.style ?? "wood"} onChange={(e) => setDoorStyle(pf, pid, e.target.value as "wood" | "steel" | "glass" | "slide")}>
+                            <option value="wood">Ahşap (iç kapı)</option>
+                            <option value="steel">Çelik kapı (ev / daire girişi)</option>
+                            <option value="glass">Cam kapı (balkon / bahçe)</option>
+                            <option value="slide">Sürgülü cam kapı</option>
+                          </select>
+                        </label>
+                      )}
                       <NumField key={pid + ":w:" + o.w} label="Genişlik (m)" value={o.w} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, w: round3(Math.max(0.4, Math.min(5, v))) }))} />
                       <NumField key={pid + ":h:" + o.h} label="Yükseklik (m)" value={o.h} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, h: round3(Math.max(0.3, Math.min(3, v))) }))} />
                       <NumField key={pid + ":s:" + o.sill} label="Yerden yükseklik (m)" value={o.sill || 0.0001} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, sill: round3(Math.max(0, Math.min(2.5, v))) }))} />
