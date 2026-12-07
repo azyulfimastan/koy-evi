@@ -813,6 +813,22 @@ function buildRoomFloors(fl: Floor, below: Floor | null, base: number, clip: THR
 }
 
 /* ---------------- merdiven ---------------- */
+let _balM: Record<string, THREE.Material> | null = null;
+function balMats() {
+  if (_balM) return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood", THREE.Material>;
+  const wood = new THREE.MeshStandardMaterial({ color: "#8a5a36", roughness: 0.7, map: getTex("wood") ?? null });
+  _balM = {
+    fascia: new THREE.MeshStandardMaterial({ color: "#f2f0ea", roughness: 0.8 }),
+    tile: new THREE.MeshStandardMaterial({ color: "#b9ada0", roughness: 0.6 }),
+    plaster: new THREE.MeshStandardMaterial({ color: "#ece6da", roughness: 0.9 }),
+    cap: new THREE.MeshStandardMaterial({ color: "#d9d4ca", roughness: 0.6 }),
+    dark: new THREE.MeshStandardMaterial({ color: "#33363b", roughness: 0.45, metalness: 0.5 }),
+    steel: new THREE.MeshStandardMaterial({ color: "#b9bec4", roughness: 0.3, metalness: 0.85 }),
+    wood,
+  };
+  for (const k in _balM) _balM[k].userData.shared = true;
+  return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood", THREE.Material>;
+}
 function buildBalconies(fl: Floor, base: number, m: Mats, g: THREE.Group) {
   for (const b of fl.balconies ?? []) {
     const w = fl.walls.find((q) => q.id === b.wall);
@@ -830,30 +846,55 @@ function buildBalconies(fl: Floor, base: number, m: Mats, g: THREE.Group) {
       grp.add(me);
     };
     const z0 = r.o0, z1 = r.o0 + b.d;
+    const bm = balMats();
+    // döşeme: beton + beyaz alın bandı ve damlalık
     add(b.w, b.slabT, b.d, 0, -b.slabT / 2, (z0 + z1) / 2, m.concrete);
+    add(b.w + 0.02, b.slabT + 0.02, 0.03, 0, -b.slabT / 2, z1 + 0.005, bm.fascia);
+    add(0.03, b.slabT + 0.02, b.d, -b.w / 2 - 0.005, -b.slabT / 2, (z0 + z1) / 2, bm.fascia);
+    add(0.03, b.slabT + 0.02, b.d, b.w / 2 + 0.005, -b.slabT / 2, (z0 + z1) / 2, bm.fascia);
+    add(b.w - 0.04, 0.012, b.d - 0.02, 0, 0.006, (z0 + z1) / 2, bm.tile);
     const H = b.railH;
+    const rail = b.rail ?? "concglass";
     // korkuluk: ön ve iki yan
     const runs: [number, number, number, number][] = [
-      [-b.w / 2, z1 - 0.03, b.w / 2, z1 - 0.03],
-      [-b.w / 2 + 0.03, z0, -b.w / 2 + 0.03, z1],
-      [b.w / 2 - 0.03, z0, b.w / 2 - 0.03, z1],
+      [-b.w / 2, z1 - 0.06, b.w / 2, z1 - 0.06],
+      [-b.w / 2 + 0.06, z0, -b.w / 2 + 0.06, z1 - 0.06],
+      [b.w / 2 - 0.06, z0, b.w / 2 - 0.06, z1 - 0.06],
     ];
     for (const [xa, za, xb, zb] of runs) {
       const len = Math.hypot(xb - xa, zb - za);
       const cx = (xa + xb) / 2, cz = (za + zb) / 2;
-      const alongX = Math.abs(xb - xa) > 0.001;
-      if (b.rail === "solid") add(alongX ? len : 0.1, H, alongX ? 0.1 : len, cx, H / 2, cz, m.concrete);
-      else {
-        if (b.rail === "glass") add(alongX ? len : 0.02, H - 0.08, alongX ? 0.02 : len, cx, (H - 0.08) / 2 + 0.02, cz, m.glass);
-        else {
-          const n = Math.max(2, Math.round(len / 0.12));
-          for (let k = 0; k <= n; k++) {
-            const t = k / n;
-            add(0.03, H, 0.03, xa + (xb - xa) * t, H / 2, za + (zb - za) * t, m.metal);
-          }
-        }
-        add(alongX ? len : 0.06, 0.05, alongX ? 0.06 : len, cx, H, cz, m.metal);
-        if (b.rail === "bars") add(alongX ? len : 0.02, 0.025, alongX ? 0.02 : len, cx, 0.1, cz, m.metal);
+      const ax = Math.abs(xb - xa) > 0.001;
+      const box = (thick: number, h: number, y: number, mat: THREE.Material, l = len) => add(ax ? l : thick, h, ax ? thick : l, cx, y, cz, mat);
+      if (rail === "solid") {
+        box(0.12, H, H / 2, bm.plaster);
+        box(0.16, 0.04, H + 0.02, bm.cap);
+      } else if (rail === "concglass") {
+        const ch = 0.45;
+        box(0.12, ch, ch / 2, bm.plaster);
+        box(0.16, 0.035, ch + 0.017, bm.cap);
+        box(0.015, H - ch - 0.04, ch + 0.035 + (H - ch - 0.04) / 2, m.glass);
+        box(0.035, 0.03, H + 0.01, bm.dark);
+      } else if (rail === "glass") {
+        box(0.07, 0.06, 0.03, bm.dark);
+        box(0.015, H - 0.05, 0.06 + (H - 0.05) / 2, m.glass);
+        box(0.045, 0.035, H + 0.02, bm.steel);
+      } else if (rail === "hbar") {
+        const np = Math.max(2, Math.ceil(len / 1.4) + 1);
+        for (let k = 0; k < np; k++) { const t = k / (np - 1); add(0.05, H, 0.05, xa + (xb - xa) * t, H / 2, za + (zb - za) * t, bm.dark); }
+        for (const yy of [0.18, 0.4, 0.62, 0.84]) box(0.03, 0.03, yy * H, bm.dark);
+        box(0.07, 0.04, H, bm.dark);
+      } else if (rail === "wood") {
+        const n = Math.max(2, Math.round(len / 0.11));
+        for (let k = 0; k <= n; k++) { const t = k / n; add(ax ? 0.07 : 0.03, H - 0.05, ax ? 0.03 : 0.07, xa + (xb - xa) * t, (H - 0.05) / 2 + 0.02, za + (zb - za) * t, bm.wood); }
+        box(0.06, 0.05, H, bm.dark);
+        box(0.04, 0.04, 0.02, bm.dark);
+      } else {
+        // klasik demir: seyrek ince antrasit parmaklık
+        const n = Math.max(2, Math.round(len / 0.14));
+        for (let k = 0; k <= n; k++) { const t = k / n; add(0.02, H - 0.12, 0.02, xa + (xb - xa) * t, (H - 0.12) / 2 + 0.08, za + (zb - za) * t, bm.dark); }
+        box(0.05, 0.04, H, bm.dark);
+        box(0.03, 0.025, 0.08, bm.dark);
       }
     }
     g.add(grp);

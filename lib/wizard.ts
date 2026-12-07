@@ -443,7 +443,7 @@ export function generate(s: WSpec): WResult {
       const len = bp.pc.e1 - bp.pc.e0;
       const pos = len / 2;
       if (!usedSide.has(b.side)) { usedSide.add(b.side); O(bp.pc.wall, pos, 0.9, 2.2, 0, "door"); reserved.push({ wall: bp.pc.wall.id, pos, half: Math.min(b.w, len - 0.6) / 2 + 0.3 }); }
-      balconies.push({ id: uid(), wall: bp.pc.wall.id, pos, w: Math.min(b.w, len - 0.6), d: b.d, side: -1, rail: "bars", railH: 1.0, slabT: 0.15 });
+      balconies.push({ id: uid(), wall: bp.pc.wall.id, pos, w: Math.min(b.w, len - 0.6), d: b.d, side: -1, rail: "concglass", railH: 1.0, slabT: 0.15 });
     }
     // pencereler
     for (const c of cells) {

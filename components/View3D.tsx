@@ -785,7 +785,7 @@ export default function View3D({ dims, drawOn, drawPrev, onDraw, onMenu, onOpMov
     f.plot.points.forEach((p) => box.expandByPoint(new THREE.Vector3(p.x, 0, p.y)));
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(0, 1, 0), new THREE.Vector3(10, 2, 10));
     a.bounds = box;
-    const k = `${v3.floors}|${v3.cut}|${v3.sec}|${fi}`;
+    const k = `${v3.floors}|${v3.cut}|${v3.sec}|${v3.floors === "all" && v3.sec === "none" ? "" : fi}`; // tüm katlar görünürken kat değişimi kamerayı oynatmasın
     if (!a.framed) {
       frame(a, house, "corner");
       a.framed = true;

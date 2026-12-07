@@ -4,7 +4,7 @@ import type { Balcony, CatItem, Floor, FullData, Item, Opening, PlanData, Pt, Ro
 import { flatten, newFloor, normalizeFull, uid, unflatten, defaultFull, defaultBuild } from "@/lib/types";
 import { roofInfo, ATTIC_MIN } from "@/lib/roof";
 import { buildStages, floorCols } from "@/lib/stages";
-import { defaultBalcony, inBalcony } from "@/lib/balcony";
+import { BALCONY_RAILS, defaultBalcony, inBalcony } from "@/lib/balcony";
 import { placeExtStair, stairBox, stairLocal, stairRise, stairSteps } from "@/lib/stairs";
 import { CATALOG, CATS, itemLocal } from "@/lib/furniture";
 import { area, bounds, dist, fmt, perimeter, round3, setEdgeLength, snapTo, segProject } from "@/lib/geo";
@@ -2410,6 +2410,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     } else if (p.k === "stair" || p.k === "balcony") {
       title = p.k === "stair" ? "Merdiven" : "Balkon";
       body = (<>
+        {p.k === "balcony" && (<div className="m3styles">
+          {BALCONY_RAILS.map(([k, l]) => (
+            <button key={k} className={(f.floors[p.floor]?.balconies ?? []).find((q) => q.id === p.id)?.rail === k ? "on" : ""} onClick={() => { patchFloor3(p.floor, (x) => ({ ...x, balconies: (x.balconies ?? []).map((q) => (q.id === p.id ? { ...q, rail: k } : q)) })); setMenu3(null); }}>{l}</button>
+          ))}
+        </div>)}
         {p.k === "stair" && B("↻ 90° döndür", () => rot3(p))}
         {B("⚙ Ayarlar (sağ panel)", () => setPanel(true))}
         {B("🗑 Sil", () => del3(p), "danger")}
@@ -3539,9 +3544,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   <label className="edge">
                     <span>Korkuluk</span>
                     <select value={selBal.rail} onChange={(e) => patch((q) => ({ ...q, rail: e.target.value as Balcony["rail"] }))}>
-                      <option value="bars">Demir parmaklık</option>
-                      <option value="glass">Cam</option>
-                      <option value="solid">Duvar (beton)</option>
+                      {BALCONY_RAILS.map(([k, n]) => (<option key={k} value={k}>{n}</option>))}
                     </select>
                   </label>
                   <NumField key={selBal.id + ":h:" + selBal.railH} label="Korkuluk yüksekliği (cm)" value={selBal.railH * 100} decimals={0}

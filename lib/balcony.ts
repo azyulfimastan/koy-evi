@@ -19,4 +19,13 @@ export function inBalcony(w: Wall, b: Balcony, p: Pt) {
   return Math.abs(du) <= b.w / 2 && dn >= r.o0 - 0.05 && dn <= r.o0 + b.d;
 }
 
-export const defaultBalcony = (): Omit<Balcony, "id" | "wall" | "pos" | "side"> => ({ w: 2.4, d: 1.2, rail: "bars", railH: 1.0, slabT: 0.15 });
+export const defaultBalcony = (): Omit<Balcony, "id" | "wall" | "pos" | "side"> => ({ w: 2.4, d: 1.2, rail: "concglass", railH: 1.0, slabT: 0.15 });
+
+export const BALCONY_RAILS: [Balcony["rail"], string][] = [
+  ["concglass", "Beton kaide + cam"],
+  ["solid", "Dolu beton (sıvalı)"],
+  ["glass", "Çerçevesiz cam"],
+  ["hbar", "Yatay modern çubuk"],
+  ["wood", "Ahşap lamel"],
+  ["bars", "Klasik demir"],
+];

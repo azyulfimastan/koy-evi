@@ -34,7 +34,8 @@ export type Balcony = {
   w: number; // duvar boyunca genişlik (m)
   d: number; // dışarı çıkma (m)
   side: 1 | -1; // duvarın hangi yanı
-  rail: "bars" | "glass" | "solid";
+  /** korkuluk modeli: bars klasik demir · glass çerçevesiz cam · solid dolu beton · concglass beton+cam · hbar yatay modern çubuk · wood ahşap lamel */
+  rail: "bars" | "glass" | "solid" | "concglass" | "hbar" | "wood";
   railH: number;
   slabT: number;
 };
