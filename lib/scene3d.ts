@@ -909,9 +909,8 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
       }
       // kiriş + saçaklı düz çatı
       add(p.w + 0.1, 0.25, 0.3, 0, top - 0.17, z1 - 0.2, white);
-      add(p.w + 0.6, 0.12, p.d + 0.45, 0, top - 0.02, zc + 0.15, white);
       const rc = (bm["roofc" + f.roof.color] ??= Object.assign(new THREE.MeshStandardMaterial({ color: f.roof.color, roughness: 0.7 }), { userData: { shared: true } }));
-      add(p.w + 0.62, 0.04, p.d + 0.47, 0, top + 0.06, zc + 0.15, rc);
+      add(p.w + 0.6, 0.2, p.d + 0.5, 0, top + 0.02, zc + 0.15, rc);
     }
     // korkuluk (basamak boşluğu açık)
     if (p.rail !== "none") {
