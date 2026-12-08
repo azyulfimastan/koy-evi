@@ -9,7 +9,7 @@ import { floorBases, type V3 } from "@/lib/scene3d";
 import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
-const WKEY = "kte_wiz_v7";
+const WKEY = "kte_wiz_v8";
 type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null };
 const loadW = (): Saved | null => { try { const v = localStorage.getItem(WKEY); return v ? (JSON.parse(v) as Saved) : null; } catch { return null; } };
 import RoomEdit from "./editor/RoomEdit";
@@ -226,7 +226,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {!ed ? <button className="wz2d" onClick={() => { if (locked) { we.resume(locked); setLocked(null); } else if (draft && draft.key === specKey) we.resume(draft.ed); else we.start(fullV); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
             <span className="wzdim">{(() => { const hb = ed ? houseBox(ed.floors[fi]) : null; return hb ? `${f2(hb.W)} × ${f2(hb.D)} m` : `${res.houseW.toFixed(1).replace(".", ",")} × ${res.houseD.toFixed(1).replace(".", ",")} m`; })()}</span>
           </div>
-          {!ed && <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
+          {!ed && mode === "3d" && <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evi taşı:</span>
             <button onClick={() => nudge(-1, 0)} aria-label="Sola">◀</button>
             <button onClick={() => nudge(0, -1)} aria-label="Yukarı (kuzey)">▲</button>
@@ -242,7 +242,8 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               <button className={vfl === "all" ? "on" : ""} onClick={() => setVfl("all")}>🏠 Tüm ev</button>
               {(ed ?? fullV).floors.map((f, i) => <button key={f.id} className={vfl === i ? "on" : ""} onClick={() => setVfl(i)}>{f.name}</button>)}
               <span className="sep" />
-              <button className={vroof && vfl === "all" && !vsec ? "on" : ""} disabled={vfl !== "all" || vsec} onClick={() => setVroof((v) => !v)} title="Yalnız tüm ev görünümünde">{vroof ? "Çatı dahil" : "Çatı hariç"}</button>
+              <button className={vroof && vfl === "all" && !vsec ? "on" : ""} disabled={vfl !== "all" || vsec} onClick={() => { const on = !vroof; setVroof(on); if (on && s.roof === "none") upd({ roof: "hip" }); }} title="Yalnız tüm ev görünümünde">{vroof ? "🏠 Çatı dahil" : "Çatı hariç"}</button>
+              <button className="wzfs" onClick={() => { const el = document.querySelector(".wzprev") as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }} title="3D'yi tam ekran gör (çıkmak için Esc)">⤢ Tam ekran</button>
               <button className={vsec ? "on" : ""} onClick={() => { const on = !vsec; setVsec(on); setVcmd((c) => ({ preset: on ? "top" : "corner", n: (c?.n ?? 0) + 1 })); }} title="Katı tepeden kesip içini gör">✂️ Tepeden kesit</button>
             </div>
           )}
