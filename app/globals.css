@@ -741,3 +741,12 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .rmmenu.down{bottom:auto;top:calc(100% + 6px);max-height:60vh;overflow:auto}
 .wzreset{margin-left:6px}
 .wcor{background:#eef4ea;border:1px solid #cfe0c5;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.wctx{position:absolute;z-index:30;min-width:210px;background:#fffdf8;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.22);padding:6px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+.wctx>b{padding:4px 6px}
+.wctx button{text-align:left;padding:6px 8px;border-radius:7px;border:1px solid transparent;background:transparent}
+.wctx button:hover{background:#f1ead8}
+.wctx button.danger{color:#b3392b}
+.wctxrow{display:flex;align-items:center;gap:4px;padding:4px 6px}
+.wctxrow button{padding:3px 7px;border:1px solid var(--line);text-align:center}
+.wctxrow button.on{background:#3f6b2a;color:#fff}
+.wctxlen{display:flex;align-items:center;gap:6px;padding:4px 6px}.wctxlen input{width:70px}

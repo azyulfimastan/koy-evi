@@ -124,6 +124,30 @@ export function useWizEdit(onDone?: () => void) {
     rooms = autoRooms(r.walls, rooms, uid, COLORS);
     patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `${name} eklendi (${fm(w)} × ${fm(d)} m). Kapıyı sonra 3D'de ekleyebilirsin. Fazla çizgiyi ✂️ Kes ile sil.`);
   };
+  /** duvar işlemleri (sağ tık menüsü) */
+  const wallOps = {
+    split: (fi: number, id: string, at?: number) => patch(fi, (fl) => {
+      const w = fl.walls.find((q) => q.id === id);
+      if (!w) return fl;
+      const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+      const t = Math.min(L - 0.1, Math.max(0.1, at ?? L / 2));
+      const m = { x: r3(w.a.x + ((w.b.x - w.a.x) / L) * t), y: r3(w.a.y + ((w.b.y - w.a.y) / L) * t) };
+      const w1 = { ...w, b: m }, w2 = { ...w, id: uid(), a: m };
+      return { ...fl, walls: fl.walls.flatMap((q) => (q.id === id ? [w1, w2] : [q])), openings: fl.openings.map((o) => (o.wall === id && o.pos > t ? { ...o, wall: w2.id, pos: r3(o.pos - t) } : o)) };
+    }, "Duvar ikiye bölündü."),
+    opening: (fi: number, id: string, kind: "door" | "window", at: number) => patch(fi, (fl) => {
+      const w = fl.walls.find((q) => q.id === id);
+      if (!w) return fl;
+      const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+      const ow = kind === "door" ? 0.9 : 1.2;
+      if (L < ow + 0.2) return fl;
+      const pos = r3(Math.min(Math.max(at, ow / 2 + 0.1), L - ow / 2 - 0.1));
+      return { ...fl, openings: [...fl.openings, { id: uid(), wall: id, pos, w: ow, h: kind === "door" ? 2.1 : 1.3, sill: kind === "door" ? 0 : 0.9, kind, shape: "rect" as const, flip: false, hinge: false }] };
+    }, kind === "door" ? "Kapı eklendi." : "Pencere eklendi."),
+    thick: (fi: number, id: string, t: number) => patch(fi, (fl) => ({ ...fl, walls: fl.walls.map((q) => (q.id === id ? { ...q, t } : q)) }), `Duvar kalınlığı ${Math.round(t * 100)} cm.`),
+    delOps: (fi: number, id: string) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.filter((o) => o.wall !== id) }), "Kapı/pencereler kaldırıldı."),
+    delRoom: (fi: number, id: string) => { patch(fi, (fl) => ({ ...fl, rooms: fl.rooms.filter((r) => r.id !== id) }), "Oda adı silindi (duvarlar duruyor)."); setSel(null); },
+  };
   const api = useRef({ finishPoly: () => {}, fit: () => {} });
   const delWall = (fi: number, id: string) => {
     patch(fi, (fl) => {
@@ -142,7 +166,7 @@ export function useWizEdit(onDone?: () => void) {
     }, "Duvar silindi. Beğenmezsen Geri al.");
     setSelW(null);
   };
-  return { ed, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  return { ed, wallOps, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
@@ -185,6 +209,22 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   const setPoly = (v: Pt[] | null) => { polyR.current = v; setPolyS(v); };
   const [hov, setHov] = useState<Pt | null>(null);
   const [hovW, setHovW] = useState<string | null>(null);
+  const [ctx, setCtx] = useState<null | { x: number; y: number; p: Pt; wall?: string; room?: string; len?: boolean }>(null);
+  const onCtx = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const p = toPlan(e);
+    const host = (e.currentTarget as Element).getBoundingClientRect();
+    const wid = wallAt(p, 10);
+    const rid = wid ? null : roomAt(p);
+    if (wid) { st.setSelW(wid); setSel(null); } else if (rid) { setSel(rid); st.setSelW(null); }
+    setCtx({ x: Math.min(e.clientX - host.left, host.width - 240), y: Math.min(e.clientY - host.top, host.height - 380), p, wall: wid ?? undefined, room: rid ?? undefined });
+  };
+  useEffect(() => {
+    if (!ctx) return;
+    const close = (e: Event) => { if (!(e.target as Element)?.closest?.(".wctx")) setCtx(null); };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [ctx]);
   const wallAt = (p: Pt, px = 8) => {
     let best: string | null = null, bd = px / s;
     for (const w of fl.walls) {
@@ -252,6 +292,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
 
   function down(e: React.PointerEvent) {
     if (e.button !== 0) return;
+    setCtx(null);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     const p = toPlan(e);
     if (tool === "line") {
@@ -384,8 +425,43 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
 
   const line = poly ? (hov ? [...poly, hov] : poly) : null;
   const fs = Math.max(9, Math.min(13, s * 0.35));
-  return (
-    <svg ref={svgRef} className={"wedsvg t-" + tool} onMouseLeave={() => { setHovW(null); if (tool === "place") setGhost(null); }} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
+  const ctxMenu = () => {
+    if (!ctx) return null;
+    const w = ctx.wall ? fl.walls.find((q) => q.id === ctx.wall) : undefined;
+    const r = ctx.room ? fl.rooms.find((q) => q.id === ctx.room) : undefined;
+    const close = () => setCtx(null);
+    const at = w ? (() => { const vx = w.b.x - w.a.x, vy = w.b.y - w.a.y, L = Math.hypot(vx, vy) || 1; return Math.max(0, Math.min(L, ((ctx.p.x - w.a.x) * vx + (ctx.p.y - w.a.y) * vy) / L)); })() : 0;
+    const L = w ? Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) : 0;
+    const hasOps = w ? fl.openings.some((o) => o.wall === w.id) : false;
+    const Bt = ({ on, children, danger }: { on: () => void; children: React.ReactNode; danger?: boolean }) => <button className={danger ? "danger" : ""} onClick={() => { on(); close(); }}>{children}</button>;
+    return (
+      <div className="wctx" style={{ left: Math.max(4, ctx.x), top: Math.max(4, ctx.y) }} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+        {w ? (<>
+          <b>🧱 Duvar · {fm(L)} m</b>
+          {ctx.len ? (
+            <label className="wctxlen">Uzunluk <input autoFocus defaultValue={fm(L)} inputMode="decimal" onKeyDown={(e) => { if (e.key === "Enter") { st.setWallLen(fi, w.id, parseFloat((e.target as HTMLInputElement).value.replace(",", "."))); close(); } if (e.key === "Escape") close(); }} /> m ↵</label>
+          ) : <button onClick={() => setCtx({ ...ctx, len: true })}>📏 Uzunluğu değiştir…</button>}
+          <Bt on={() => st.wallOps.opening(fi, w.id, "door", at)}>🚪 Buraya kapı ekle</Bt>
+          <Bt on={() => st.wallOps.opening(fi, w.id, "window", at)}>🪟 Buraya pencere ekle</Bt>
+          <Bt on={() => st.wallOps.split(fi, w.id, at)}>✂️ Buradan böl</Bt>
+          <Bt on={() => st.wallOps.split(fi, w.id)}>➗ Ortadan ikiye böl</Bt>
+          <div className="wctxrow">Kalınlık:{[0.1, 0.15, 0.2, 0.3].map((t) => <button key={t} className={Math.abs(w.t - t) < 0.01 ? "on" : ""} onClick={() => { st.wallOps.thick(fi, w.id, t); close(); }}>{Math.round(t * 100)}</button>)}cm</div>
+          {hasOps && <Bt on={() => st.wallOps.delOps(fi, w.id)}>Kapı/pencereleri kaldır</Bt>}
+          <Bt danger on={() => st.delWall(fi, w.id)}>🗑 Duvarı sil</Bt>
+        </>) : r ? (<>
+          <b>🏠 {r.name}</b>
+          <Bt on={() => { setSel(r.id); st.setTool("sel"); }}>📐 Ölçü / adı değiştir (sağ panel)</Bt>
+          <Bt danger on={() => st.wallOps.delRoom(fi, r.id)}>🗑 Oda adını sil</Bt>
+        </>) : (<>
+          <b>Boş alan</b>
+          {ROOM_PRESETS.slice(0, 7).map(([n, rw, rd]) => <Bt key={n} on={() => st.placeRoom(fi, n, rw, rd, sn(ctx.p))}>➕ {n} koy</Bt>)}
+        </>)}
+      </div>
+    );
+  };
+  return (<>
+    {ctxMenu()}
+    <svg ref={svgRef} onContextMenu={onCtx} className={"wedsvg t-" + tool} onMouseLeave={() => { setHovW(null); if (tool === "place") setGhost(null); }} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
       {info.map(({ r, b }) => b?.rect ? <polygon key={"f" + r.id} points={boxCorners(b).map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill={sel === r.id ? "#f6dcb4" : "#faf6ec"} /> : null)}
       {fl.walls.map((w) => <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke={tool === "trim" && hovW === w.id ? "#d23b2b" : st.selW === w.id ? "#d9822b" : "#3d382f"} strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />)}
       {fl.openings.map((o) => {
@@ -437,5 +513,5 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
       })}
       {(tool === "poly" || tool === "line") && hov && !poly && !lineA && <circle pointerEvents="none" cx={X(hov.x)} cy={Y(hov.y)} r={4.5} fill="#d9822b" />}
     </svg>
-  );
+  </>);
 }
