@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { VERSION } from "./App";
 import { HouseLogo } from "./HouseArt";
 import Summary from "./Summary";
-import { getWho, setWho } from "@/lib/who";
+import { getWho } from "@/lib/who";
 import Compare from "./Compare";
 import Replay from "./Replay";
 import NewHouse from "./NewHouse";
@@ -44,20 +44,6 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const flip = (key: "kte_homes", v: boolean, set: (b: boolean) => void) => {
     set(v);
     try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* yok say */ }
-  };
-  const [who, setWhoS] = useState("");
-  const [whoEdit, setWhoEdit] = useState(false);
-  const [whoIn, setWhoIn] = useState("");
-  useEffect(() => {
-    const w = getWho();
-    setWhoS(w);
-    setWhoIn(w);
-  }, []);
-  const saveWho = () => {
-    if (!whoIn.trim()) return;
-    setWho(whoIn);
-    setWhoS(whoIn.trim());
-    setWhoEdit(false);
   };
   const [sumId, setSumId] = useState<string | null>(null);
   const [rp, setRp] = useState<{ name: string; full: FullData } | null>(null);
@@ -205,21 +191,6 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </div>
         <button onClick={onLogout}>Çıkış</button>
       </header>
-
-      {who && !whoEdit ? (
-        <div className="whorow">
-          👤 Çalışan: <b>{who}</b>
-          <button onClick={() => setWhoEdit(true)}>Değiştir</button>
-          <span className="muted small">Yaptığın değişiklikler bu adla görünür.</span>
-        </div>
-      ) : (
-        <form className="whorow need" onSubmit={(e) => { e.preventDefault(); saveWho(); }}>
-          👤 Kim çalışıyor?
-          <input placeholder="Adın (ör. Ahmet, Anne)" value={whoIn} onChange={(e) => setWhoIn(e.target.value)} maxLength={30} aria-label="Adın" />
-          <button disabled={!whoIn.trim()}>Tamam</button>
-          <span className="muted small">Aileden kim neyi değiştirdi, görünsün diye.</span>
-        </form>
-      )}
 
       <button className="newbig" onClick={() => setNh(true)}>
         <b>➕ Yeni ev</b>
