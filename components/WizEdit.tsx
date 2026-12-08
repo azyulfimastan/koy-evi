@@ -21,6 +21,10 @@ export function useWizEdit(onDone?: () => void) {
   const [hist, setHist] = useState<FullData[]>([]);
   const [tool, setTool] = useState<WTool>("sel");
   const [sel, setSel] = useState<string | null>(null);
+  /** seçili duvar */
+  const [selW, setSelW] = useState<string | null>(null);
+  /** çizilen şekil evi dışa doğru büyütsün mü (dışarıda kalan parçalar silinmez) */
+  const [ext, setExt] = useState(false);
   const [note, setNote] = useState("");
   const rectNew = useRef(new Set<string>());
   const start = (f: FullData) => { setEd(JSON.parse(JSON.stringify(f))); setHist([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); };
@@ -51,7 +55,24 @@ export function useWizEdit(onDone?: () => void) {
     patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `✂️ ${r.cuts} yerden kesildi${r.removed ? `, dışarıda kalan ${r.removed} parça silindi` : ""}${rooms.length > cur.rooms.length ? `, ${rooms.length - cur.rooms.length} yeni oda` : ""}. Beğenmezsen Geri al.`);
   };
   const api = useRef({ finishPoly: () => {}, fit: () => {} });
-  return { ed, hist, patchAll, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  const delWall = (fi: number, id: string) => {
+    patch(fi, (fl) => {
+      const walls = fl.walls.filter((w) => w.id !== id);
+      // aynı alana düşen odalardan birini bırak
+      const ras = walls.length ? rasterize(walls) : null;
+      const seen: { cx: number; cy: number; a: number }[] = [];
+      const rooms = fl.rooms.filter((r) => {
+        const g = ras ? regionAt(ras, r.seed) : null;
+        if (!g || g.open) return true;
+        if (seen.some((q) => Math.abs(q.cx - g.cx) < 1e-6 && Math.abs(q.cy - g.cy) < 1e-6 && Math.abs(q.a - g.area) < 1e-6)) return false;
+        seen.push({ cx: g.cx, cy: g.cy, a: g.area });
+        return true;
+      });
+      return { ...fl, walls, openings: fl.openings.filter((o) => o.wall !== id), balconies: (fl.balconies ?? []).filter((b) => b.wall !== id), rooms };
+    }, "Duvar silindi. Beğenmezsen Geri al.");
+    setSelW(null);
+  };
+  return { ed, hist, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
@@ -126,7 +147,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   };
   const addWalls = (pts: Pt[], msg: string) => {
     const ids = pts.map(() => uid());
-    ids.forEach((id) => rectNew.current.add(id));
+    if (!st.ext) ids.forEach((id) => rectNew.current.add(id));
     patch(fi, (f) => ({ ...f, walls: [...f.walls, ...pts.map((a, k) => ({ id: ids[k], a, b: pts[(k + 1) % pts.length], t: ed!.defT, color: "#7a7266" }))] }), msg);
   };
   const finishPoly = () => {
@@ -158,7 +179,18 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     }
     const id = roomAt(p);
     setSel(id);
-    if (!id) return;
+    st.setSelW(null);
+    if (!id) {
+      let best: string | null = null, bd = 8 / s;
+      for (const w of fl.walls) {
+        const vx = w.b.x - w.a.x, vy = w.b.y - w.a.y, L2 = vx * vx + vy * vy || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - w.a.x) * vx + (p.y - w.a.y) * vy) / L2));
+        const d = Math.hypot(p.x - (w.a.x + vx * t), p.y - (w.a.y + vy * t)) - w.t / 2;
+        if (d < bd) { bd = d; best = w.id; }
+      }
+      st.setSelW(best);
+      return;
+    }
     const b = info.find((q) => q.r.id === id)?.b;
     if (b?.rect) drag.current = { k: "room", id, s0: p, base: fl, free: standalone(fl, id), th: b.th ?? 0, moved: false, to: null };
   }
@@ -219,7 +251,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   return (
     <svg ref={svgRef} className={"wedsvg t-" + tool} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
       {info.map(({ r, b }) => b?.rect ? <polygon key={"f" + r.id} points={boxCorners(b).map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill={sel === r.id ? "#f6dcb4" : "#faf6ec"} /> : null)}
-      {fl.walls.map((w) => <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke="#3d382f" strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />)}
+      {fl.walls.map((w) => <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke={st.selW === w.id ? "#d9822b" : "#3d382f"} strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />)}
       {fl.openings.map((o) => {
         const w = fl.walls.find((q) => q.id === o.wall);
         if (!w) return null;

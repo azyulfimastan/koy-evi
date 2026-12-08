@@ -68,22 +68,11 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
         </div>
 
         <h3><i>1</i> Arsa</h3>
-        <div className="nhrow">
-          <button className={"nhopt" + (rupca ? " on" : "")} onClick={() => setRupca(true)}>🗺 Rupça arsamız</button>
-          <button className={"nhopt" + (!rupca ? " on" : "")} onClick={() => { setRupca(false); if (onlyRupca(start)) setStart("rooms"); }}>📐 Başka arsa</button>
+        <div className="nhrow sub">
+          <span>🗺 <b>Rupça arsamız</b> · Üstteki 176 m² üçgen dahil mi?</span>
+          <button className={!tri ? "on" : ""} onClick={() => setTri(false)}>Hayır · 1618 m²</button>
+          <button className={tri ? "on" : ""} onClick={() => setTri(true)}>Evet · 1794 m²</button>
         </div>
-        {rupca ? (
-          <div className="nhrow sub">
-            <span>Üstteki 176 m² üçgen dahil mi?</span>
-            <button className={!tri ? "on" : ""} onClick={() => setTri(false)}>Hayır · 1618 m²</button>
-            <button className={tri ? "on" : ""} onClick={() => setTri(true)}>Evet · 1794 m²</button>
-          </div>
-        ) : (
-          <div className="nhrow sub">
-            <label>Genişlik <input inputMode="decimal" value={pw} onChange={(e) => setPw(e.target.value)} /> m</label>
-            <label>Derinlik <input inputMode="decimal" value={pd} onChange={(e) => setPd(e.target.value)} /> m</label>
-          </div>
-        )}
 
         <h3><i>2</i> Nereden başlayalım?</h3>
         <div className="nhcards">

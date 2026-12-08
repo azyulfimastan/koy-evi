@@ -189,12 +189,18 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             <div className="wzform wedpanel">
               <h3>✏️ Serbest düzenleme</h3>
               <div className="wedtools">
-                {T.map(([k, l]) => <button key={k} className={we.tool === k ? "on" : ""} onClick={() => { we.setTool(k); we.setSel(null); we.setNote(k === "rect" ? "Basılı tutup sürükle: dikdörtgen duvar çizilir." : k === "poly" ? "Köşelere sırayla tıkla. İlk noktaya tıkla, çift tıkla ya da Enter: şekil kapanır." : "Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); }}>{l}</button>)}
+                {T.map(([k, l]) => <button key={k} className={we.tool === k ? "on" : ""} onClick={() => { we.setTool(k); we.setSel(null); we.setNote(k === "rect" ? "Basılı tutup sürükle: dikdörtgen çizilir. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : k === "poly" ? "Köşelere sırayla tıkla (L, T, çokgen, ne istersen). İlk noktaya tıkla, çift tıkla ya da Enter: şekil kapanır. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : "Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); }}>{l}</button>)}
                 {we.tool === "poly" && <button className="primary" onClick={() => we.api.current.finishPoly()}>✓ Şekli kapat</button>}
                 <button onClick={() => we.cut(fi)}>✂️ Duvarları kes</button>
                 <button onClick={we.undo} disabled={!we.hist.length}>↶ Geri al</button>
                 <button onClick={() => we.api.current.fit()}>Sığdır</button>
               </div>
+              {(we.tool === "rect" || we.tool === "poly") && (
+                <div className="wedext">
+                  <button className={!we.ext ? "on" : ""} onClick={() => we.setExt(false)}>🏠 Evin içine (oda böl)</button>
+                  <button className={we.ext ? "on" : ""} onClick={() => we.setExt(true)}>↔ Evi dışa büyüt / yeni şekil</button>
+                </div>
+              )}
               {we.note && <div className="wednote">{we.note}</div>}
               {(() => {
                 const hb = efl ? houseBox(efl) : null;
@@ -225,7 +231,16 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                   <RoomEdit fl={efl} roomId={sr.id} onApply={(fn, nt) => we.patch(fi, (f) => fn(f), nt)} />
                   <button className="danger" onClick={() => { we.patch(fi, (f) => ({ ...f, rooms: f.rooms.filter((r) => r.id !== sr.id) })); we.setSel(null); }}>🗑 Odayı sil</button>
                 </div>
-              ) : we.tool === "sel" && <p className="muted small">Soldaki planda bir odaya tıkla.</p>}
+              ) : we.selW && efl?.walls.some((w) => w.id === we.selW) ? (() => {
+                const w = efl.walls.find((q) => q.id === we.selW)!;
+                return (
+                  <div className="wedroom">
+                    <b>🧱 Duvar · {f2(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y))} m</b>
+                    <span className="muted small">Fazla duvarı silersen iki alan birleşir (ör. eve eklediğin kanatla ev arasındaki duvar).</span>
+                    <button className="danger" onClick={() => we.delWall(fi, w.id)}>🗑 Duvarı sil</button>
+                  </div>
+                );
+              })() : we.tool === "sel" && <p className="muted small">Soldaki planda bir odaya ya da duvara tıkla.</p>}
               <div className="wnav">
                 <button onClick={() => { if (!we.hist.length || window.confirm("Elle yaptığın değişiklikler silinsin ve sihirbaza dönülsün mü?")) we.stop(); }}>◀ Sihirbaza dön</button>
                 <button className="go" onClick={() => create()} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve aç"}</button>

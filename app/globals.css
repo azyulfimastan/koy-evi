@@ -733,3 +733,5 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .wedhouse{display:flex;flex-direction:column;gap:6px;background:#eef1f7;border:1px solid #cdd6e6;border-radius:12px;padding:10px}
 .wedhouse .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .wedhouse input{width:70px}
+.wedext{display:flex;gap:6px;flex-wrap:wrap}
+.wedext button.on{background:#2d5f9a;color:#fff;border-color:#2d5f9a}
