@@ -218,60 +218,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </form>
       )}
 
-      <div className="startcards">
-        <button type="button" className="wizbtn qhbtn" onClick={() => setQh(true)}>
-          <b>⚡ Hızlı ev <em>önerilen</em></b>
-          <span>Bizim arsaya, birkaç tıkla: şekil, yan yapı, görünüm, çatı, çit. Odalar adlı ve eşyalı gelir. Ailecek 10 dakikada bir alternatif.</span>
-        </button>
-        <button type="button" className="wizbtn" onClick={() => setWiz(true)}>
-          <b>✨ Ayrıntılı sihirbaz</b>
-          <span>Oda oda ölçü gir: kaç oda, kaç m², balkon, kat. Her şeyi kendin belirle.</span>
-        </button>
-      </div>
-
-      <form className="newp" onSubmit={create}>
-        <div className="newrow">
-          <input placeholder="Yeni ev adı (örn. Köy evi 1)" value={name} onChange={(e) => setName(e.target.value)} />
-          <button className="primary">+ Yeni ev</button>
-        </div>
-        <div className="tpls" role="radiogroup" aria-label="Başlangıç">
-          {TEMPLATES.filter((t, i) => moreTpl || i < 7 || t.key === tpl).map((t) => (
-            <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
-              <b>{t.name}</b>
-              <span>{t.desc}</span>
-            </button>
-          ))}
-          {!moreTpl && TEMPLATES.length > 7 && (
-            <button type="button" className="tpl more" onClick={() => setMoreTpl(true)}>
-              <b>Diğer hazır örnekler ▾</b>
-              <span>{TEMPLATES.length - 7} örnek daha (revize1–16, eski örnekler, 2. ve 3. arsa)</span>
-            </button>
-          )}
-        </div>
-        {TEMPLATES.find((t) => t.key === tpl)?.ask === "triangle" && (
-          <div className="triask" role="group" aria-label="Üçgen arsa">
-            <b>Arsanın üstündeki 176 m² üçgen sizin mi?</b>
-            <div className="row">
-              <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Dahil değil · 1618 m²</button>
-              <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Dahil · 1794 m²</button>
-            </div>
-            <span className="muted small">Emin değilseniz sonra değiştirebilirsiniz: Arsa aracında "Üçgen" düğmesi.</span>
-          </div>
-        )}
-      </form>
-
-      <div className="bkbar">
-        <button onClick={() => fileRef.current?.click()}>⬆ Yedekten yükle</button>
-        <button onClick={exportAll} disabled={!items?.length}>⬇ Tüm evleri yedekle</button>
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFile(f); }} />
-        {busy && <span className="muted">{busy}</span>}
-      </div>
-
-      {err && <div className="err">{err}</div>}
-      {note && <div className="note" onClick={() => setNote("")}>{note}</div>}
-      {items === null && <div className="muted">Yükleniyor…</div>}
-      {items?.length === 0 && <div className="empty muted">Henüz ev projen yok. Yukarıdan bir ad yazıp “Yeni ev”e dokun; uygulama seni adım adım yönlendirecek.</div>}
-
+      {!!items?.length && <h2 className="sech">🏠 Evlerim ({items.length})</h2>}
       {!!items?.length && (
         <div className="selbar">
           <button onClick={() => setSel(sel.length === items.length ? [] : items.map((p) => p.id))}>
@@ -326,6 +273,61 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
           <button onClick={() => setCmp(true)}>⚖️ {sel.length} evi karşılaştır</button>
         </div>
       )}
+      {!!items?.length && <h2 className="sech">➕ Yeni ev</h2>}
+      <div className="startcards">
+        <button type="button" className="wizbtn qhbtn" onClick={() => setQh(true)}>
+          <b>⚡ Hızlı ev <em>önerilen</em></b>
+          <span>Bizim arsaya, birkaç tıkla: şekil, yan yapı, görünüm, çatı, çit. Odalar adlı ve eşyalı gelir. Ailecek 10 dakikada bir alternatif.</span>
+        </button>
+        <button type="button" className="wizbtn" onClick={() => setWiz(true)}>
+          <b>✨ Ayrıntılı sihirbaz</b>
+          <span>Oda oda ölçü gir: kaç oda, kaç m², balkon, kat. Her şeyi kendin belirle.</span>
+        </button>
+      </div>
+
+      <form className="newp" onSubmit={create}>
+        <div className="newrow">
+          <input placeholder="Yeni ev adı (örn. Köy evi 1)" value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="primary">+ Yeni ev</button>
+        </div>
+        <div className="tpls" role="radiogroup" aria-label="Başlangıç">
+          {TEMPLATES.filter((t, i) => moreTpl || i < 7 || t.key === tpl).map((t) => (
+            <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
+              <b>{t.name}</b>
+              <span>{t.desc}</span>
+            </button>
+          ))}
+          {!moreTpl && TEMPLATES.length > 7 && (
+            <button type="button" className="tpl more" onClick={() => setMoreTpl(true)}>
+              <b>Diğer hazır örnekler ▾</b>
+              <span>{TEMPLATES.length - 7} örnek daha (revize1–16, eski örnekler, 2. ve 3. arsa)</span>
+            </button>
+          )}
+        </div>
+        {TEMPLATES.find((t) => t.key === tpl)?.ask === "triangle" && (
+          <div className="triask" role="group" aria-label="Üçgen arsa">
+            <b>Arsanın üstündeki 176 m² üçgen sizin mi?</b>
+            <div className="row">
+              <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Dahil değil · 1618 m²</button>
+              <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Dahil · 1794 m²</button>
+            </div>
+            <span className="muted small">Emin değilseniz sonra değiştirebilirsiniz: Arsa aracında "Üçgen" düğmesi.</span>
+          </div>
+        )}
+      </form>
+
+      <div className="bkbar">
+        <button onClick={() => fileRef.current?.click()}>⬆ Yedekten yükle</button>
+        <button onClick={exportAll} disabled={!items?.length}>⬇ Tüm evleri yedekle</button>
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFile(f); }} />
+        {busy && <span className="muted">{busy}</span>}
+      </div>
+
+      {err && <div className="err">{err}</div>}
+      {note && <div className="note" onClick={() => setNote("")}>{note}</div>}
+      {items === null && <div className="muted">Yükleniyor…</div>}
+      {items?.length === 0 && <div className="empty muted">Henüz ev projen yok. Yukarıdan bir ad yazıp “Yeni ev”e dokun; uygulama seni adım adım yönlendirecek.</div>}
+
       {cmp && <Compare ids={sel} onClose={() => setCmp(false)} onSummary={(id) => { setCmp(false); setSumId(id); }} />}
       {qh && <QuickHouse onClose={() => setQh(false)} onCreated={(id) => { setQh(false); onOpen(id); }} />}
       {wiz && <Wizard onClose={() => setWiz(false)} onCreated={(id) => { setWiz(false); onOpen(id); }} />}

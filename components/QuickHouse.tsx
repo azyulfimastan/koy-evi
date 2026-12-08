@@ -64,6 +64,11 @@ export default function QuickHouse({ onClose, onCreated }: { onClose: () => void
           </div>
         </div>
         <div className="wzform qhform">
+          <div className="qhtop">
+            <input className="wname" placeholder={quickName(o) + " (ad yazmazsan bu)"} value={name} onChange={(e) => setName(e.target.value)} aria-label="Evin adı" />
+            <button className="go" onClick={create} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve 3D aç"}</button>
+          </div>
+          {err && <div className="err">{err}</div>}
           {ROWS.map((row) => (
             <div key={row.k} className="qhrow">
               <h4>{row.title}</h4>
@@ -81,12 +86,6 @@ export default function QuickHouse({ onClose, onCreated }: { onClose: () => void
             <label className="wchk"><input type="checkbox" checked={o.cantilever > 0} onChange={(e) => set("cantilever", e.target.checked ? 0.6 : 0)} /> Üst kat 60 cm çıkmalı (modern görünümlerde)</label>
             <label className="wchk"><input type="checkbox" checked={o.tri} onChange={(e) => set("tri", e.target.checked)} /> Arsanın üstündeki ~176 m² üçgen de bizim</label>
             <label className="wchk"><input type="checkbox" checked={o.furnish} onChange={(e) => set("furnish", e.target.checked)} /> Odaları eşyala (parke, fayans, mutfak dolapları…)</label>
-          </div>
-          <h4>Evin adı</h4>
-          <input className="wname" placeholder={quickName(o) + " (boş bırakırsan bu)"} value={name} onChange={(e) => setName(e.target.value)} />
-          {err && <div className="err">{err}</div>}
-          <div className="wnav">
-            <button className="go" onClick={create} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve 3D aç"}</button>
           </div>
           <p className="muted small">Sonra 3D'de: duvara sağ tıkla → kapı/pencere ekle, cepheyi çıkar; odaya sağ tıkla → adını değiştir, eşyala, odaya gir.</p>
         </div>

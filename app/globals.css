@@ -617,3 +617,6 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .g3list{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.45}
 .tools .inbtn{border:1px solid #3f6b3f;color:#2f5a35;background:#eef5ea;font-weight:600}.tools .inbtn.on{background:#3f6b3f;color:#fff}
 .hint3{font-size:12.5px;line-height:1.5;color:#5a554c;background:#f3efe4;border-radius:8px;padding:8px 10px}.linkbtn{border:0;background:none;color:#2f5a35;text-decoration:underline;padding:0;font-size:12.5px;cursor:pointer}
+.sech{font-size:18px;margin:18px 0 6px}
+.qhtop{position:sticky;top:-14px;z-index:5;background:#f6f2ea;display:flex;gap:8px;padding:6px 0 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}.qhtop .wname{flex:1;margin:0}.qhtop .go{flex:none;padding:10px 16px;border-radius:12px;border:0;background:#2f5a35;color:#fff;font-weight:700;font-size:15px}
+.qh .qhform{padding-bottom:20px}

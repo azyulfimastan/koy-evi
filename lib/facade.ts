@@ -11,7 +11,7 @@ export const FACADES: FacadeStyle[] = [
 ];
 
 export function applyFacade(d: FullData, st: FacadeStyle): FullData {
-  const floors = d.floors.map((f) => ({ ...f, walls: f.walls.map((w) => ({ ...w, extTex: undefined as string | undefined, ext: st.upper ? undefined : w.ext })) }));
+  const floors = d.floors.map((f) => ({ ...f, walls: f.walls.map((w) => ({ ...w, extTex: undefined as string | undefined, ext: undefined as string | undefined })) }));
   if (st.upper && floors.length > 1) {
     const top = floors.length - 1;
     const xs = floors[top].walls.flatMap((w) => [w.a.x, w.b.x]);
