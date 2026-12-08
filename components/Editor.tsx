@@ -959,8 +959,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     let q = sn(raw);
     const pts = polyRef.current, L = pts?.[pts.length - 1];
     if (L) {
-      const dx = q.x - L.x, dy = q.y - L.y, a = Math.abs(Math.atan2(dy, dx)) % (Math.PI / 2);
-      if (a < 0.09) q = { x: q.x, y: L.y }; else if (a > Math.PI / 2 - 0.09) q = { x: L.x, y: q.y };
+      const ax = Math.abs(q.x - L.x), ay = Math.abs(q.y - L.y), k = 0.09;
+      if (ay < ax * k) q = { x: q.x, y: L.y }; else if (ax < ay * k) q = { x: L.x, y: q.y };
     }
     const tol = 14 / viewRef.current.s;
     if (pts && pts.length >= 3 && dist(pts[0], q) < tol) return pts[0];

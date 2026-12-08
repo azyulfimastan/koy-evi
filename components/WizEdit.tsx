@@ -1,0 +1,250 @@
+"use client";
+/* Sihirbaz ekranında serbest 2D düzenleme: odaya tıkla-ölçü, sürükle-taşı/yer değiştir, dikdörtgen ve şekil çiz, duvarları kes */
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Floor, FullData, Pt } from "@/lib/types";
+import { uid } from "@/lib/types";
+import { inRegion, rasterize, regionAt } from "@/lib/rooms";
+import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
+import { autoRooms, cutWalls } from "@/lib/wallCut";
+
+export type WTool = "sel" | "rect" | "poly";
+const COLORS = ["#f2d9a6", "#bfe0c4", "#c9d9f0", "#f0c9c9", "#e4d0f0", "#f0e6a8"];
+const W = 520, H = 380;
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const fm = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
+const G = 0.1; // ızgara (m)
+const sn = (p: Pt): Pt => ({ x: r3(Math.round(p.x / G) * G), y: r3(Math.round(p.y / G) * G) });
+
+/** Düzenleme durumu (Wizard tutar) */
+export function useWizEdit(onDone?: () => void) {
+  const [ed, setEd] = useState<FullData | null>(null);
+  const [hist, setHist] = useState<FullData[]>([]);
+  const [tool, setTool] = useState<WTool>("sel");
+  const [sel, setSel] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const rectNew = useRef(new Set<string>());
+  const start = (f: FullData) => { setEd(JSON.parse(JSON.stringify(f))); setHist([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); };
+  const stop = () => { setEd(null); setHist([]); setSel(null); onDone?.(); };
+  /** fi katına değişiklik uygula (geri alınabilir) */
+  const patch = (fi: number, fn: (fl: Floor) => Floor, nt?: string) => {
+    setEd((cur) => {
+      if (!cur) return cur;
+      setHist((h) => [...h.slice(-40), cur]);
+      return { ...cur, floors: cur.floors.map((q, i) => (i === fi ? fn(q) : q)) };
+    });
+    if (nt) setNote(nt);
+  };
+  const undo = () => setHist((h) => { if (!h.length) return h; setEd(h[h.length - 1]); return h.slice(0, -1); });
+  const cut = (fi: number) => {
+    if (!ed) return;
+    const cur = ed.floors[fi];
+    const nw = rectNew.current;
+    const old = new Set(cur.walls.filter((w) => !nw.has(w.id)).map((w) => w.id));
+    const r = cutWalls(cur.walls, cur.openings, uid, nw.size && old.size ? old : undefined);
+    if (!r.cuts && !r.removed) { setNote("Kesişen duvar bulunamadı."); return; }
+    const rooms = autoRooms(r.walls, cur.rooms, uid, COLORS);
+    rectNew.current = new Set();
+    patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `✂️ ${r.cuts} yerden kesildi${r.removed ? `, dışarıda kalan ${r.removed} parça silindi` : ""}${rooms.length > cur.rooms.length ? `, ${rooms.length - cur.rooms.length} yeni oda` : ""}. Beğenmezsen Geri al.`);
+  };
+  const api = useRef({ finishPoly: () => {}, fit: () => {} });
+  return { ed, hist, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+}
+export type WizEditState = ReturnType<typeof useWizEdit>;
+
+/** Düzenlenebilir plan (SVG) */
+export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
+  const { ed, tool, sel, setSel, patch, setNote, rectNew } = st;
+  const fl = ed!.floors[fi];
+  const svgRef = useRef<SVGSVGElement>(null);
+  // çerçeve: düzenleme başında sabit (sürüklerken plan kaymasın); "Sığdır" ile yenilenir
+  const [fk, setFk] = useState(0);
+  const frame = useMemo(() => {
+    const pts = fl.walls.flatMap((w) => [w.a, w.b]);
+    if (!pts.length) pts.push({ x: 0, y: 0 }, { x: 10, y: 8 });
+    const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
+    const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+    const mx = Math.max(2, (maxX - minX) * 0.25), my = Math.max(2, (maxY - minY) * 0.25);
+    const x0 = minX - mx, x1 = maxX + mx, y0 = minY - my, y1 = maxY + my;
+    const s = Math.min(W / (x1 - x0), H / (y1 - y0));
+    const ox = (W - (x1 - x0) * s) / 2 - x0 * s, oy = (H - (y1 - y0) * s) / 2 - y0 * s;
+    return { s, ox, oy };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fi, fk, !!ed]);
+  const { s, ox, oy } = frame;
+  const X = (x: number) => x * s + ox, Y = (y: number) => y * s + oy;
+  const th = useMemo(() => frameAngle({ walls: mainWalls(fl) }), [fl]);
+
+  const info = useMemo(() => {
+    const ras = fl.walls.length ? rasterize(fl.walls) : null;
+    return fl.rooms.map((r) => {
+      const g = ras ? regionAt(ras, r.seed) : null;
+      let b = null;
+      try { b = roomBox(fl, r.id); } catch { b = null; }
+      return { r, g, b };
+    });
+  }, [fl]);
+
+  const [ghost, setGhost] = useState<{ pts: Pt[]; label: string; ok: boolean } | null>(null);
+  const [poly, setPolyS] = useState<Pt[] | null>(null);
+  const polyR = useRef<Pt[] | null>(null);
+  const setPoly = (v: Pt[] | null) => { polyR.current = v; setPolyS(v); };
+  const [hov, setHov] = useState<Pt | null>(null);
+  const drag = useRef<null | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean }>(null);
+  const lastTap = useRef<{ t: number; p: Pt } | null>(null);
+  useEffect(() => { setPoly(null); setGhost(null); }, [tool, fi]);
+
+  const toPlan = (e: { clientX: number; clientY: number }): Pt => {
+    const m = svgRef.current?.getScreenCTM();
+    if (!m) return { x: 0, y: 0 };
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return { x: (p.x - ox) / s, y: (p.y - oy) / s };
+  };
+  const roomAt = (p: Pt) => info.find((q) => q.g && !q.g.open && inRegion(q.g, p))?.r.id ?? null;
+  const rectPts = (a: Pt, b: Pt) => {
+    const co = Math.cos(th), si = Math.sin(th);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const lx = dx * co + dy * si, ly = -dx * si + dy * co;
+    const P = (x: number, y: number) => ({ x: r3(a.x + x * co - y * si), y: r3(a.y + x * si + y * co) });
+    return { pts: [P(0, 0), P(lx, 0), P(lx, ly), P(0, ly)], w: Math.abs(lx), d: Math.abs(ly) };
+  };
+  const polySnap = (raw: Pt): Pt => {
+    const poly = polyR.current;
+    let q = sn(raw);
+    const L = poly?.[poly.length - 1];
+    if (L) {
+      const ax = Math.abs(q.x - L.x), ay = Math.abs(q.y - L.y), k = 0.09;
+      if (ay < ax * k) q = { x: q.x, y: L.y }; else if (ax < ay * k) q = { x: L.x, y: q.y };
+    }
+    const tol = 10 / s;
+    if (poly && poly.length >= 3 && Math.hypot(poly[0].x - q.x, poly[0].y - q.y) < tol) return poly[0];
+    for (const w of fl.walls) for (const e of [w.a, w.b]) if (Math.hypot(e.x - raw.x, e.y - raw.y) < tol) return { ...e };
+    return q;
+  };
+  const addWalls = (pts: Pt[], msg: string) => {
+    const ids = pts.map(() => uid());
+    ids.forEach((id) => rectNew.current.add(id));
+    patch(fi, (f) => ({ ...f, walls: [...f.walls, ...pts.map((a, k) => ({ id: ids[k], a, b: pts[(k + 1) % pts.length], t: ed!.defT, color: "#7a7266" }))] }), msg);
+  };
+  const finishPoly = () => {
+    const pts = polyR.current;
+    setPoly(null);
+    if (!pts || pts.length < 3) return;
+    addWalls(pts, `${pts.length} köşeli şekil eklendi. Bitince “✂️ Duvarları kes”.`);
+  };
+  st.api.current.finishPoly = finishPoly;
+  st.api.current.fit = () => setFk((k) => k + 1);
+
+  function down(e: React.PointerEvent) {
+    if (e.button !== 0) return;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    const p = toPlan(e);
+    if (tool === "rect") { drag.current = { k: "rect", a: sn(p), moved: false }; return; }
+    if (tool === "poly") {
+      const poly = polyR.current;
+      const q = polySnap(p);
+      const now = performance.now(), lt = lastTap.current;
+      lastTap.current = { t: now, p };
+      if (poly && poly.length >= 3) {
+        if (q === poly[0] || (lt && now - lt.t < 400 && Math.hypot(lt.p.x - p.x, lt.p.y - p.y) * s < 8)) { finishPoly(); return; }
+      }
+      const L = poly?.[poly.length - 1];
+      if (L && Math.hypot(L.x - q.x, L.y - q.y) < 0.05) return;
+      setPoly([...(poly ?? []), q]);
+      return;
+    }
+    const id = roomAt(p);
+    setSel(id);
+    if (!id) return;
+    const b = info.find((q) => q.r.id === id)?.b;
+    if (b?.rect) drag.current = { k: "room", id, s0: p, base: fl, free: standalone(fl, id), th: b.th ?? 0, moved: false, to: null };
+  }
+  function move(e: React.PointerEvent) {
+    const p = toPlan(e);
+    const d = drag.current;
+    if (!d) { if (tool === "poly") setHov(polySnap(p)); return; }
+    if (d.k === "rect") {
+      const q = rectPts(d.a, sn(p));
+      if (!d.moved && Math.hypot(p.x - d.a.x, p.y - d.a.y) * s < 5) return;
+      d.moved = true;
+      setGhost({ pts: q.pts, label: `${fm(q.w)} × ${fm(q.d)} m`, ok: q.w >= 0.5 && q.d >= 0.5 });
+      return;
+    }
+    const dx = p.x - d.s0.x, dy = p.y - d.s0.y;
+    if (!d.moved && Math.hypot(dx, dy) * s < 5) return;
+    d.moved = true;
+    const lv = vecToLocal(d.th, dx, dy);
+    const sx = Math.round(lv.x / G) * G, sy = Math.round(lv.y / G) * G;
+    const b = roomBox(d.base, d.id);
+    if (!b) return;
+    let to: string | null = null;
+    if (!d.free) for (const q of info) if (q.r.id !== d.id && q.b && inBox(q.b, p)) { to = q.r.id; break; }
+    d.to = to;
+    const nm = (id: string | null) => d.base.rooms.find((r) => r.id === id)?.name ?? "";
+    setGhost({ pts: boxCorners(b, sx, sy), label: d.free ? `${fm(sx)} / ${fm(sy)} m` : to ? `↔ ${nm(to)} ile yer değiştir` : `${nm(d.id)}: başka odanın üstüne bırak`, ok: d.free || !!to });
+    (d as { sx?: number; sy?: number }).sx = sx;
+    (d as { sx?: number; sy?: number }).sy = sy;
+  }
+  function up(e: React.PointerEvent) {
+    const d = drag.current;
+    drag.current = null;
+    setGhost(null);
+    if (!d || !d.moved) return;
+    if (d.k === "rect") {
+      const q = rectPts(d.a, sn(toPlan(e)));
+      if (q.w < 0.5 || q.d < 0.5) { setNote("Çok küçük; biraz daha büyük sürükle."); return; }
+      addWalls(q.pts, `Dikdörtgen eklendi (${fm(q.w)} × ${fm(q.d)} m). Bitince “✂️ Duvarları kes”.`);
+      return;
+    }
+    const nm = (id: string | null) => d.base.rooms.find((r) => r.id === id)?.name ?? "";
+    const dd = d as unknown as { sx: number; sy: number };
+    if (d.free) patch(fi, (f) => moveRoom(f, d.id, dd.sx, dd.sy), `${nm(d.id)} taşındı.`);
+    else if (d.to) { const to = d.to; patch(fi, (f) => swapRooms(f, d.id, to), `${nm(d.id)} ↔ ${nm(to)} yer değiştirdi.`); }
+  }
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === "INPUT") return;
+      if (tool === "poly" && e.key === "Enter") finishPoly();
+      else if (e.key === "Escape") { setPoly(null); setSel(null); }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  });
+
+  const line = poly ? (hov ? [...poly, hov] : poly) : null;
+  const fs = Math.max(9, Math.min(13, s * 0.35));
+  return (
+    <svg ref={svgRef} className={"wedsvg t-" + tool} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
+      {info.map(({ r, b }) => b?.rect ? <polygon key={"f" + r.id} points={boxCorners(b).map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill={sel === r.id ? "#f6dcb4" : "#faf6ec"} /> : null)}
+      {fl.walls.map((w) => <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke="#3d382f" strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />)}
+      {fl.openings.map((o) => {
+        const w = fl.walls.find((q) => q.id === o.wall);
+        if (!w) return null;
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+        const a = { x: w.a.x + ux * (o.pos - o.w / 2), y: w.a.y + uy * (o.pos - o.w / 2) }, b = { x: w.a.x + ux * (o.pos + o.w / 2), y: w.a.y + uy * (o.pos + o.w / 2) };
+        return (<g key={o.id}><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke="#fffdf6" strokeWidth={Math.max(2, w.t * s + 1)} /><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke={o.kind === "window" ? "#4a90c8" : "#a0623a"} strokeWidth={2} /></g>);
+      })}
+      {info.map(({ r, g, b }) => {
+        const c = g && !g.open ? { x: g.cx, y: g.cy } : r.seed;
+        const wpx = b?.rect ? (b.x1 - b.x0) * s : g && !g.open ? Math.sqrt(g.area) * s : 999;
+        let dim = b?.rect ? `${fm(b.x1 - b.x0)} × ${fm(b.y1 - b.y0)} m` : "";
+        const ar = g && !g.open ? fm(g.area) + " m²" : "";
+        if (dim && (dim.length + ar.length + 3) * fs * 0.48 > wpx) dim = "";
+        return (
+          <g key={"t" + r.id} className="wedlbl">
+            <text x={X(c.x)} y={Y(c.y) - fs * 0.45} fontSize={fs} fontWeight={600} textAnchor="middle" fill={sel === r.id ? "#8a4b0b" : "#2a2a26"}>{r.name}</text>
+            {(dim || ar) && ar.length * fs * 0.45 < wpx && <text x={X(c.x)} y={Y(c.y) + fs * 0.95} fontSize={fs * 0.85} textAnchor="middle" fill="#5a554a">{dim}{dim && ar ? " · " : ""}{ar}</text>}
+          </g>
+        );
+      })}
+      {ghost && <g pointerEvents="none"><polygon points={ghost.pts.map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill={ghost.ok ? "rgba(63,107,42,.18)" : "rgba(217,130,43,.18)"} stroke={ghost.ok ? "#3f6b2a" : "#d9822b"} strokeWidth={2} strokeDasharray="6 4" /><text className="wedlbl" x={ghost.pts.reduce((a, q) => a + X(q.x), 0) / ghost.pts.length} y={ghost.pts.reduce((a, q) => a + Y(q.y), 0) / ghost.pts.length} fontSize={13} fontWeight={600} textAnchor="middle">{ghost.label}</text></g>}
+      {line && line.length > 0 && (
+        <g pointerEvents="none">
+          <polyline points={line.map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill="none" stroke="#d9822b" strokeWidth={3} />
+          {line.slice(1).map((q, i) => { const a = line[i]; const L = Math.hypot(q.x - a.x, q.y - a.y); return L > 0.05 ? <text key={"l" + i} className="wedlbl" x={(X(a.x) + X(q.x)) / 2} y={(Y(a.y) + Y(q.y)) / 2 - 8} fontSize={12} textAnchor="middle" fill="#8a4b0b">{fm(L)} m</text> : null; })}
+          {(poly ?? []).map((q, i) => <circle key={"c" + i} cx={X(q.x)} cy={Y(q.y)} r={i === 0 ? 7 : 4.5} fill={i === 0 ? "#c2410c" : "#fff"} stroke="#d9822b" strokeWidth={2} />)}
+        </g>
+      )}
+      {tool === "poly" && hov && !poly && <circle pointerEvents="none" cx={X(hov.x)} cy={Y(hov.y)} r={4.5} fill="#d9822b" />}
+    </svg>
+  );
+}

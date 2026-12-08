@@ -6,6 +6,8 @@ import { planFrame, planSvg } from "@/lib/planSvg";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { RT, autoHouse, defaultSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
 import type { V3 } from "@/lib/scene3d";
+import { WizPlan, useWizEdit, type WTool } from "./WizEdit";
+import RoomEdit from "./editor/RoomEdit";
 
 const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <div className="wz3load">3D hazırlanıyor…</div> });
 const V3_ALL: V3 = { floors: "all", roof: true, items: true, sec: "none" };
@@ -69,6 +71,9 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     else setS((x) => ({ ...x, hrot: Math.round((((b.hrot + dx * 0.5) % 360) + 360) % 360 * 10) / 10 }));
   };
   const fi = Math.min(fl, res.full.floors.length - 1);
+  /** serbest düzenleme: o anki plan dondurulur, aynı ekranda elle değiştirilir */
+  const we = useWizEdit();
+  const ed = we.ed;
   const svg = useMemo(() => planSvg(res.full, fi, 520, 380), [res.full, fi]);
   /** önizlemede odaya tıkla → "Odalar" adımında o oda seçili gelsin */
   const [hot, setHot] = useState<string | null>(null);
@@ -126,14 +131,13 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const patchWing = (id: string, p: Partial<WWing>) => upd({ wings: s.wings.map((g) => (g.id === id ? { ...g, ...p } : g)), shape: "custom" });
   const delWing = (gi: number) => upd({ shape: "custom", wings: s.wings.filter((_, i) => i !== gi).map((g) => ({ ...g, to: g.to === gi + 1 ? 0 : g.to > gi + 1 ? g.to - 1 : g.to })) });
 
-  async function create(to2d = false) {
+  async function create() {
     setBusy(true);
     setErr("");
-    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data: embed?.finish ? embed.finish(res.full) : res.full }) });
+    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data: embed?.finish ? embed.finish(ed ?? res.full) : ed ?? res.full }) });
     setBusy(false);
     if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
     const p = await r.json();
-    if (to2d) try { sessionStorage.setItem("kte_open2d", p.id); } catch { /* yok say */ }
     onCreated(p.id);
   }
 
@@ -154,10 +158,10 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {mode === "2d" && res.full.floors.length > 1 && res.full.floors.map((f, i) => (
               <button key={f.id} className={"fl" + (fi === i ? " on" : "")} onClick={() => setFl(i)}>{f.name}</button>
             ))}
-            {mode === "2d" && <button className="wz2d" disabled={busy} onClick={() => create(true)} title="Evi oluştur ve sade 2D'de aç: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button>}
+            {!ed ? <button className="wz2d" onClick={() => { we.start(res.full); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
             <span className="wzdim">{res.houseW.toFixed(1).replace(".", ",")} × {res.houseD.toFixed(1).replace(".", ",")} m</span>
           </div>
-          <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
+          {!ed && <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evi taşı:</span>
             <button onClick={() => nudge(-1, 0)} aria-label="Sola">◀</button>
             <button onClick={() => nudge(0, -1)} aria-label="Yukarı (kuzey)">▲</button>
@@ -167,12 +171,45 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             <button onClick={() => upd({ hrot: Math.round((((s.hrot ?? 0) + 5) % 360) * 10) / 10 })} aria-label="Sağa döndür">⟳</button>
             <button onClick={() => upd({ hx: 0, hy: 0, hrot: 0 })} disabled={!s.hx && !s.hy && !s.hrot}>Sıfırla</button>
             {mode === "3d" && <span className="hmt2">3D'de evi tutup sürükle · Shift veya sağ tuş: döndür</span>}
-          </div>
+          </div>}
           <div className="wzview">
-            {mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={res.full} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={onHouseDrag} />}
+            {mode === "2d" && ed ? <div className="wzsvg"><WizPlan st={we} fi={fi} /></div> : mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={ed ?? res.full} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={ed ? undefined : onHouseDrag} />}
           </div>
         </div>
 
+        {ed ? (() => {
+          const efl = ed.floors[fi];
+          const sr = efl?.rooms.find((r) => r.id === we.sel);
+          const T: [WTool, string][] = [["sel", "👆 Seç / taşı"], ["rect", "▭ Dikdörtgen çiz"], ["poly", "⬠ Şekil çiz"]];
+          return (
+            <div className="wzform wedpanel">
+              <h3>✏️ Serbest düzenleme</h3>
+              <div className="wedtools">
+                {T.map(([k, l]) => <button key={k} className={we.tool === k ? "on" : ""} onClick={() => { we.setTool(k); we.setSel(null); we.setNote(k === "rect" ? "Basılı tutup sürükle: dikdörtgen duvar çizilir." : k === "poly" ? "Köşelere sırayla tıkla. İlk noktaya tıkla, çift tıkla ya da Enter: şekil kapanır." : "Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); }}>{l}</button>)}
+                {we.tool === "poly" && <button className="primary" onClick={() => we.api.current.finishPoly()}>✓ Şekli kapat</button>}
+                <button onClick={() => we.cut(fi)}>✂️ Duvarları kes</button>
+                <button onClick={we.undo} disabled={!we.hist.length}>↶ Geri al</button>
+                <button onClick={() => we.api.current.fit()}>Sığdır</button>
+              </div>
+              {we.note && <div className="wednote">{we.note}</div>}
+              {sr ? (
+                <div className="wedroom">
+                  <div className="rmhead">
+                    <input value={sr.name} onChange={(e) => { const v = e.target.value; we.patch(fi, (f) => ({ ...f, rooms: f.rooms.map((r) => (r.id === sr.id ? { ...r, name: v } : r)) })); }} aria-label="Oda adı" />
+                    <button onClick={() => we.setSel(null)} aria-label="Kapat">✕</button>
+                  </div>
+                  <RoomEdit fl={efl} roomId={sr.id} onApply={(fn, nt) => we.patch(fi, (f) => fn(f), nt)} />
+                  <button className="danger" onClick={() => { we.patch(fi, (f) => ({ ...f, rooms: f.rooms.filter((r) => r.id !== sr.id) })); we.setSel(null); }}>🗑 Odayı sil</button>
+                </div>
+              ) : we.tool === "sel" && <p className="muted small">Soldaki planda bir odaya tıkla.</p>}
+              <div className="wnav">
+                <button onClick={() => { if (!we.hist.length || window.confirm("Elle yaptığın değişiklikler silinsin ve sihirbaza dönülsün mü?")) we.stop(); }}>◀ Sihirbaza dön</button>
+                <button className="go" onClick={() => create()} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve aç"}</button>
+              </div>
+              {err && <div className="err">{err}</div>}
+            </div>
+          );
+        })() : (
         <div className="wzform">
           <div className="wzsteps">
             {STEPS.map((t, i) => (
@@ -377,6 +414,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );
