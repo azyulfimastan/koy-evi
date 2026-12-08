@@ -8,6 +8,10 @@ import { RT, autoHouse, defaultSpec, floorName, generate, newId, shapePreset, ty
 import type { V3 } from "@/lib/scene3d";
 import { WizPlan, useWizEdit, type WTool } from "./WizEdit";
 import RoomEdit from "./editor/RoomEdit";
+import { houseBox, scaleHouse } from "@/lib/houseSize";
+
+const f2 = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
+const n2 = (v: string) => parseFloat(v.replace(",", "."));
 
 const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <div className="wz3load">3D hazırlanıyor…</div> });
 const V3_ALL: V3 = { floors: "all", roof: true, items: true, sec: "none" };
@@ -159,7 +163,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               <button key={f.id} className={"fl" + (fi === i ? " on" : "")} onClick={() => setFl(i)}>{f.name}</button>
             ))}
             {!ed ? <button className="wz2d" onClick={() => { we.start(res.full); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
-            <span className="wzdim">{res.houseW.toFixed(1).replace(".", ",")} × {res.houseD.toFixed(1).replace(".", ",")} m</span>
+            <span className="wzdim">{(() => { const hb = ed ? houseBox(ed.floors[fi]) : null; return hb ? `${f2(hb.W)} × ${f2(hb.D)} m` : `${res.houseW.toFixed(1).replace(".", ",")} × ${res.houseD.toFixed(1).replace(".", ",")} m`; })()}</span>
           </div>
           {!ed && <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evi taşı:</span>
@@ -192,6 +196,26 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                 <button onClick={() => we.api.current.fit()}>Sığdır</button>
               </div>
               {we.note && <div className="wednote">{we.note}</div>}
+              {(() => {
+                const hb = efl ? houseBox(efl) : null;
+                if (!hb) return null;
+                const setHS = (w: number, d: number) => {
+                  if (!(w >= 3 && d >= 3 && w <= 60 && d <= 60) || (Math.abs(w - hb.W) < 0.005 && Math.abs(d - hb.D) < 0.005)) return;
+                  we.patchAll((f) => scaleHouse(f, hb, w, d), `Ev ${f2(w)} × ${f2(d)} m oldu; odalar orantılı değişti.`);
+                  window.setTimeout(() => we.api.current.fit(), 30);
+                };
+                return (
+                  <div className="wedhouse">
+                    <b>🏠 Ev ölçüsü (dış, duvar dahil)</b>
+                    <div className="row">
+                      <label>En <input key={"hw" + f2(hb.W)} defaultValue={f2(hb.W)} inputMode="decimal" onBlur={(e) => setHS(n2(e.target.value), hb.D)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>
+                      <label>Boy <input key={"hd" + f2(hb.D)} defaultValue={f2(hb.D)} inputMode="decimal" onBlur={(e) => setHS(hb.W, n2(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>
+                      <span className="muted small">= {f2(hb.W * hb.D)} m²</span>
+                    </div>
+                    <span className="muted small">Bütün ev büyür/küçülür, odalar orantılı değişir. Kapı-pencere genişliği aynı kalır.</span>
+                  </div>
+                );
+              })()}
               {sr ? (
                 <div className="wedroom">
                   <div className="rmhead">

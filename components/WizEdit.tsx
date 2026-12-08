@@ -34,6 +34,10 @@ export function useWizEdit(onDone?: () => void) {
     });
     if (nt) setNote(nt);
   };
+  const patchAll = (fn: (f: FullData) => FullData, nt?: string) => {
+    setEd((cur) => { if (!cur) return cur; setHist((h) => [...h.slice(-40), cur]); return fn(cur); });
+    if (nt) setNote(nt);
+  };
   const undo = () => setHist((h) => { if (!h.length) return h; setEd(h[h.length - 1]); return h.slice(0, -1); });
   const cut = (fi: number) => {
     if (!ed) return;
@@ -47,7 +51,7 @@ export function useWizEdit(onDone?: () => void) {
     patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `✂️ ${r.cuts} yerden kesildi${r.removed ? `, dışarıda kalan ${r.removed} parça silindi` : ""}${rooms.length > cur.rooms.length ? `, ${rooms.length - cur.rooms.length} yeni oda` : ""}. Beğenmezsen Geri al.`);
   };
   const api = useRef({ finishPoly: () => {}, fit: () => {} });
-  return { ed, hist, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  return { ed, hist, patchAll, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
