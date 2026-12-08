@@ -1,4 +1,4 @@
-import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, OUR_SURROUND, inside, placeInOurPlot } from "./ourPlot";
+import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, OUR_SURROUND, PLOT_R_FULL, PLOT_R_MAIN, inside, placeInOurPlot } from "./ourPlot";
 import type { FullData, Floor, Wall, Opening, Item, Room } from "./types";
 import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
@@ -17,6 +17,8 @@ export type WSpec = {
   ourPlot?: boolean;
   plot2?: boolean; // ourPlot ile birlikte: 2. arsa
   plot3?: boolean; // ourPlot ile birlikte: 3. arsa
+  rupca?: boolean; // ourPlot ile birlikte: Rupça arsası (1618 m²; tri ile 1794 m²)
+  tri?: boolean;
   /** evi arsa içinde taşı (m) ve döndür (derece, saat yönü) */
   hx?: number;
   hy?: number;
@@ -591,7 +593,7 @@ export function generate(s: WSpec): WResult {
   const hcx = (minX + maxX) / 2, hcy = (minY + maxY) / 2;
   let tcx = hcx, tcy = hcy;
   if (s.ourPlot) {
-    const poly = s.plot3 ? OUR_PLOT3 : s.plot2 ? OUR_PLOT2 : OUR_PLOT;
+    const poly = s.rupca ? (s.tri ? PLOT_R_FULL : PLOT_R_MAIN) : s.plot3 ? OUR_PLOT3 : s.plot2 ? OUR_PLOT2 : OUR_PLOT;
     const pl = placeInOurPlot(Wt, Dt, 1.5, poly);
     plotPts = poly.map((q) => ({ ...q }));
     tcx = pl.cx;
@@ -626,7 +628,7 @@ export function generate(s: WSpec): WResult {
     fin: { extColor: "#efe6d6", extTex: "plain", intColor: "#f4f0e8", intTex: "plain", doorColor: "#7a4a2a", frameColor: "#ffffff", groundColor: "#8fb45f", baseColor: "#a39b8e", baseTex: "stone" },
     env: {
       sun: { month: 6, hour: 15, lat: 52, north: 0, shadows: true },
-      objs: s.ourPlot ? (s.plot2 || s.plot3 ? [] : OUR_SURROUND.map((o) => ({ id: uid(), ...o }))) : [
+      objs: s.ourPlot ? (s.plot2 || s.plot3 || s.rupca ? [] : OUR_SURROUND.map((o) => ({ id: uid(), ...o }))) : [
         { id: uid(), rot: 0, kind: "road", name: "Yol", x: cx, y: maxY + my + 2.5, w: s.plotW + 12, d: 5, h: 0.05, color: "#5e5e5e" },
         { id: uid(), rot: 0, kind: "tree", name: "Ağaç", x: minX - mx + 1.8, y: minY - my + 1.8, w: 3.5, d: 3.5, h: 6.5, color: "#5b8f3c" },
         { id: uid(), rot: 0, kind: "pine", name: "Çam", x: maxX + mx - 1.8, y: minY - my + 1.8, w: 2.8, d: 2.8, h: 8.5, color: "#2f6a3a" },

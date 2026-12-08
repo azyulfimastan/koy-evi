@@ -1,4 +1,5 @@
 "use client";
+import type { FullData } from "@/lib/types";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { planSvg } from "@/lib/planSvg";
@@ -37,8 +38,15 @@ const PRESETS: { name: string; types: RoomType[] }[] = [
 ];
 const mkRoom = (type: RoomType): WRoom => ({ id: newId(), type, w: RT[type].w, d: RT[type].d });
 
-export default function Wizard({ onClose, onCreated, initName }: { onClose: () => void; onCreated: (id: string) => void; initName?: string }) {
-  const [s, setS] = useState<WSpec>(defaultSpec);
+/** Yeni ev penceresinden gelince: arsa ve ad orada seçildi */
+export type Embed = { name: string; plot: { rupca: true; tri: boolean } | { rupca: false; w: number; d: number }; finish?: (f: FullData) => FullData; onBack: () => void };
+
+export default function Wizard({ onClose, onCreated, initName, embed }: { onClose: () => void; onCreated: (id: string) => void; initName?: string; embed?: Embed }) {
+  const [s, setS] = useState<WSpec>(() => {
+    const d = defaultSpec();
+    if (!embed) return d;
+    return embed.plot.rupca ? { ...d, ourPlot: true, rupca: true, tri: embed.plot.tri, plot2: false, plot3: false } : { ...d, ourPlot: false, rupca: false, plotW: embed.plot.w, plotD: embed.plot.d };
+  });
   const sRef = useRef(s);
   sRef.current = s;
   const [step, setStep] = useState(0);
@@ -89,7 +97,7 @@ export default function Wizard({ onClose, onCreated, initName }: { onClose: () =
   async function create() {
     setBusy(true);
     setErr("");
-    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name || "Sihirbaz evi", data: res.full }) });
+    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data: embed?.finish ? embed.finish(res.full) : res.full }) });
     setBusy(false);
     if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
     const p = await r.json();
@@ -101,7 +109,8 @@ export default function Wizard({ onClose, onCreated, initName }: { onClose: () =
   return (
     <div className="wiz" role="dialog" aria-label="Hadi beraber oluşturalım">
       <div className="wzbar">
-        <b>✨ Hadi beraber oluşturalım</b>
+        {embed ? <button onClick={embed.onBack}>◀ Geri</button> : null}
+        <b>{embed ? "➕ Yeni ev · 📐 Oda oda" : "✨ Hadi beraber oluşturalım"}</b>
         <button onClick={onClose}>✕ Kapat</button>
       </div>
       <div className="wzbody">
@@ -139,20 +148,26 @@ export default function Wizard({ onClose, onCreated, initName }: { onClose: () =
 
           {step === 0 && (
             <section>
-              <h3>Arsan ne kadar?</h3>
-              <div className="wzchips">
-                <button className={!s.ourPlot ? "on" : ""} onClick={() => upd({ ourPlot: false, plot2: false, plot3: false })}>📐 Ölçüyü kendim gireyim</button>
-                <button className={s.ourPlot && !s.plot2 && !s.plot3 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: false, plot3: false })}>🗺 Bizim köy arsası (~1466 m²)</button>
-                <button className={s.ourPlot && s.plot2 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: true, plot3: false })}>🗺 2. arsa (1735 m²)</button>
-                <button className={s.ourPlot && s.plot3 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: false, plot3: true })}>🗺 3. arsa (1848 m²)</button>
-              </div>
-              {s.ourPlot ? (
-                <p className="muted small">Haritadan ölçülen 5 köşeli gerçek şekil kullanılır. Ev arsanın içinde en ferah yere otomatik yerleşir.</p>
+              {embed ? (
+                <p className="muted small">Arsa: <b>{embed.plot.rupca ? `Rupça arsamız (${embed.plot.tri ? "1794" : "1618"} m²)` : `${embed.plot.w} × ${embed.plot.d} m`}</b>. Ev arsanın içinde en ferah yere yerleşir; soldan taşıyabilirsin.</p>
               ) : (
-                <div className="wzrow">
-                  <Num label="Arsa genişliği (m)" v={s.plotW} on={(n) => upd({ plotW: n })} min={6} max={200} step={1} />
-                  <Num label="Arsa derinliği (m)" v={s.plotD} on={(n) => upd({ plotD: n })} min={6} max={200} step={1} />
+                <>
+                            <h3>Arsan ne kadar?</h3>
+                <div className="wzchips">
+                  <button className={!s.ourPlot ? "on" : ""} onClick={() => upd({ ourPlot: false, plot2: false, plot3: false })}>📐 Ölçüyü kendim gireyim</button>
+                  <button className={s.ourPlot && !s.plot2 && !s.plot3 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: false, plot3: false })}>🗺 Bizim köy arsası (~1466 m²)</button>
+                  <button className={s.ourPlot && s.plot2 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: true, plot3: false })}>🗺 2. arsa (1735 m²)</button>
+                  <button className={s.ourPlot && s.plot3 ? "on" : ""} onClick={() => upd({ ourPlot: true, plot2: false, plot3: true })}>🗺 3. arsa (1848 m²)</button>
                 </div>
+                {s.ourPlot ? (
+                  <p className="muted small">Haritadan ölçülen 5 köşeli gerçek şekil kullanılır. Ev arsanın içinde en ferah yere otomatik yerleşir.</p>
+                ) : (
+                  <div className="wzrow">
+                    <Num label="Arsa genişliği (m)" v={s.plotW} on={(n) => upd({ plotW: n })} min={6} max={200} step={1} />
+                    <Num label="Arsa derinliği (m)" v={s.plotD} on={(n) => upd({ plotD: n })} min={6} max={200} step={1} />
+                  </div>
+                )}
+                </>
               )}
               <h3>Kaç katlı?</h3>
               <div className="wzchips">
@@ -308,8 +323,10 @@ export default function Wizard({ onClose, onCreated, initName }: { onClose: () =
               </div>
               {s.roof !== "flat" && s.roof !== "none" && <Num label="Çatı eğimi (°)" v={s.pitch} on={(n) => upd({ pitch: n })} min={10} max={60} step={1} />}
               <label className="wchk"><input type="checkbox" checked={s.furnish} onChange={(e) => upd({ furnish: e.target.checked })} /> Eşyaları da yerleştir</label>
+              {!embed && (<>
               <h3>Evin adı</h3>
               <input className="wname" placeholder="örn. Alternatif A" value={name} onChange={(e) => setName(e.target.value)} />
+              </>)}
               {bad.length > 0 && <p className="wznote">ℹ️ {bad.length} odanın ölçüsü istenenden belirgin farklı çıktı (2. adımda turuncu). Ev ölçüsünü büyütebilir ya da odaları küçültebilirsin.</p>}
             </section>
           )}

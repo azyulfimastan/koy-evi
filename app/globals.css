@@ -680,3 +680,23 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .pcdiff td.up{color:#2e7d32;font-weight:700}.pcdiff td.down{color:#c0392b;font-weight:700}
 @media (max-width:700px){.pcviews{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
 .newhub form.hubbody .hubgo{position:sticky;bottom:10px;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.newbig{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;margin:14px 0;padding:18px 22px;border-radius:16px;border:0;background:linear-gradient(135deg,#3f6b2a,#2f5320);color:#fff;text-align:left;cursor:pointer;box-shadow:0 4px 14px rgba(47,83,32,.3)}
+.newbig b{font-size:22px}.newbig span{opacity:.9;font-size:14px}
+.nhbox{max-width:860px;margin:4vh auto;background:#fffdf8;border-radius:16px;padding:16px 20px}
+.nhhead{display:flex;justify-content:space-between;align-items:center}.nhhead h2{margin:0}
+.nhbox h3{margin:16px 0 8px;font-size:16px;display:flex;align-items:center;gap:8px}
+.nhbox h3 i{font-style:normal;background:#3f6b2a;color:#fff;border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+.nhrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.nhrow.sub{margin-top:8px;font-size:14px}.nhrow.sub input{width:64px}
+.nhrow button.on,.nhopt.on{background:#3f6b2a;color:#fff;border-color:#2f5320}
+.nhopt{padding:10px 16px;font-weight:700;border-radius:12px}
+.nhcards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.nhcard{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:#f8f4ea}
+.nhcard b{font-size:16px}.nhcard span{font-size:13px;color:#6b6457}
+.nhcard em{font-style:normal;font-size:11px;background:#f2c94c;color:#3a2f00;border-radius:8px;padding:1px 6px;margin-left:6px}
+.nhcard.on{border-color:#3f6b2a;background:#eaf3e2}
+.nhcard:disabled{opacity:.45}
+.nhtpls{margin-top:10px;max-height:38vh;overflow:auto}
+.nhfoot{display:flex;gap:8px}.nhfoot input{flex:1;min-width:0}
+.nhgo{font-size:16px;padding:12px 20px}
+@media (max-width:600px){.nhcards{grid-template-columns:1fr}.nhbox{margin:0;padding:12px}}

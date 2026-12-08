@@ -2,13 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { VERSION } from "./App";
 import { HouseLogo } from "./HouseArt";
-import { TEMPLATES } from "@/lib/templates";
 import Summary from "./Summary";
 import { getWho, setWho } from "@/lib/who";
 import Compare from "./Compare";
 import Replay from "./Replay";
-import Wizard from "./Wizard";
-import QuickHouse from "./QuickHouse";
+import NewHouse from "./NewHouse";
 import { normalizeFull } from "@/lib/types";
 import type { FullData } from "@/lib/types";
 import { downloadBackup, parseBackup, stamp } from "@/lib/backup";
@@ -27,11 +25,8 @@ function ago(t: number) {
 
 export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const [items, setItems] = useState<Item[] | null>(null);
-  const [name, setName] = useState("");
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [err, setErr] = useState("");
-  const [tpl, setTpl] = useState("bosbizim");
-  const [tri, setTri] = useState(false); // RUPCA evleri: üstteki 176 m² üçgen arsaya dahil mi?
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [trash, setTrash] = useState<Trash[] | null>(null);
@@ -39,17 +34,11 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const fileRef = useRef<HTMLInputElement>(null);
   const [sel, setSel] = useState<string[]>([]);
   const [cmp, setCmp] = useState(false);
-  const [wiz, setWiz] = useState(false);
-  const [qh, setQh] = useState(false);
-  const [moreTpl, setMoreTpl] = useState(false);
+  const [nh, setNh] = useState(false);
   const [openHomes, setOpenHomes] = useState(true);
-  const [hub, setHub0] = useState<"quick" | "wiz" | "tpl">("quick");
-  const setHub = (h: "quick" | "wiz" | "tpl") => { setHub0(h); try { localStorage.setItem("kte_hub", h); } catch { /* yok say */ } };
   useEffect(() => {
     try {
       setOpenHomes(localStorage.getItem("kte_homes") !== "0");
-      const h = localStorage.getItem("kte_hub");
-      if (h === "quick" || h === "wiz" || h === "tpl") setHub0(h);
     } catch { /* yok say */ }
   }, []);
   const flip = (key: "kte_homes", v: boolean, set: (b: boolean) => void) => {
@@ -133,18 +122,6 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
     return () => window.removeEventListener("kte-thumb", on);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    const r = await fetch("/api/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name || (tpl !== "empty" ? TEMPLATES.find((t) => t.key === tpl)?.name : ""), data: TEMPLATES.find((t) => t.key === tpl)?.make({ tri }) ?? undefined, by: getWho() }),
-    });
-    if (!r.ok) return setErr("Proje oluşturulamadı.");
-    const p = await r.json();
-    onOpen(p.id);
-  }
 
   async function removeSelected() {
     const ids = sel.filter((id) => items?.some((p) => p.id === id));
@@ -244,56 +221,10 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </form>
       )}
 
-      <section className="newhub" aria-label="Yeni ev">
-        <h2 className="sech">➕ Yeni ev</h2>
-        <div className="hubtabs" role="tablist">
-          {([["quick", "⚡ Hızlı ev", "önerilen"], ["wiz", "✨ Ayrıntılı sihirbaz", ""], ["tpl", "📋 Hazır proje / arsa", ""]] as const).map(([k, t, em]) => (
-            <button key={k} type="button" role="tab" aria-selected={hub === k} className={hub === k ? "on" : ""} onClick={() => setHub(k)}>
-              {t} {em && <em>{em}</em>}
-            </button>
-          ))}
-        </div>
-        <div className="hubcommon">
-          <label className="hubname">Ev adı <input placeholder="örn. Köy evi 1 (boş bırakırsan otomatik)" value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <div className="hubtri" role="group" aria-label="Üçgen arsa">
-            <b>176 m² üçgen dahil mi?</b>
-            <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Hayır · 1618 m²</button>
-            <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Evet · 1794 m²</button>
-          </div>
-        </div>
-        {hub === "quick" && (
-          <div className="hubbody">
-            <p>Bizim arsaya birkaç tıkla ev: şekil, yan yapı, görünüm, çatı, çit. Odalar adlı ve eşyalı gelir. Ailecek 10 dakikada bir alternatif.</p>
-            <button type="button" className="primary hubgo" onClick={() => setQh(true)}>⚡ Hızlı evi başlat</button>
-          </div>
-        )}
-        {hub === "wiz" && (
-          <div className="hubbody">
-            <p>Oda oda ölçü gir: kaç oda, kaç m², balkon, kat. Her şeyi kendin belirle.</p>
-            <button type="button" className="primary hubgo" onClick={() => setWiz(true)}>✨ Sihirbazı başlat</button>
-          </div>
-        )}
-        {hub === "tpl" && (
-          <form className="hubbody" onSubmit={create}>
-            <p className="muted small">Bir arsa ya da hazır proje seç, sonra “Bu projeyle başla”.</p>
-            <div className="tpls" role="radiogroup" aria-label="Başlangıç">
-              {TEMPLATES.filter((t, i) => moreTpl || i < 7 || t.key === tpl).map((t) => (
-                <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
-                  <b>{t.name}</b>
-                  <span>{t.desc}</span>
-                </button>
-              ))}
-              {!moreTpl && TEMPLATES.length > 7 && (
-                <button type="button" className="tpl more" onClick={() => setMoreTpl(true)}>
-                  <b>Diğer hazır örnekler ▾</b>
-                  <span>{TEMPLATES.length - 7} örnek daha (revize 1-5, 9, 13, 15 · boş arsalar)</span>
-                </button>
-              )}
-            </div>
-            <button className="primary hubgo">📋 Bu projeyle başla: {TEMPLATES.find((t) => t.key === tpl)?.name}</button>
-          </form>
-        )}
-      </section>
+      <button className="newbig" onClick={() => setNh(true)}>
+        <b>➕ Yeni ev</b>
+        <span>Arsa seç → hızlı ev, hazır ev, oda oda ya da boş arsa → oluştur</span>
+      </button>
 
       {!!items?.length && (
         <h2 className="sech">
@@ -368,11 +299,10 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
       {err && <div className="err">{err}</div>}
       {note && <div className="note" onClick={() => setNote("")}>{note}</div>}
       {items === null && <div className="muted">Yükleniyor…</div>}
-      {items?.length === 0 && <div className="empty muted">Henüz ev projen yok. Yukarıdan bir ad yazıp “Yeni ev”e dokun; uygulama seni adım adım yönlendirecek.</div>}
+      {items?.length === 0 && <div className="empty muted">Henüz ev projen yok. Yukarıdaki “➕ Yeni ev”e dokun; uygulama seni adım adım yönlendirecek.</div>}
 
       {cmp && <Compare ids={sel} onClose={() => setCmp(false)} onSummary={(id) => { setCmp(false); setSumId(id); }} />}
-      {qh && <QuickHouse tri={tri} initName={name} onClose={() => setQh(false)} onCreated={(id) => { setQh(false); onOpen(id); }} />}
-      {wiz && <Wizard initName={name} onClose={() => setWiz(false)} onCreated={(id) => { setWiz(false); onOpen(id); }} />}
+      {nh && <NewHouse onClose={() => setNh(false)} onCreated={(id) => { setNh(false); onOpen(id); }} />}
       {rp && <Replay full={rp.full} name={rp.name} onClose={() => setRp(null)} />}
       {sumId && <Summary id={sumId} onClose={() => { setSumId(null); load(); }} />}
 

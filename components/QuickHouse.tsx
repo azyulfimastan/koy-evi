@@ -26,7 +26,7 @@ const ROWS: Row<keyof QuickOpts>[] = [
   { k: "gate", title: "Giriş kapısı", opts: [["surgulu", "Elektrikli sürgülü"], ["cift", "Elektrikli çift kanat"], ["normal", "Normal"]] },
 ];
 
-export default function QuickHouse({ onClose, onCreated, tri, initName }: { onClose: () => void; onCreated: (id: string) => void; tri?: boolean; initName?: string }) {
+export default function QuickHouse({ onClose, onCreated, tri, initName, onBack }: { onClose: () => void; onCreated: (id: string) => void; tri?: boolean; initName?: string; /** Yeni ev penceresinden: ad ve üçgen orada seçildi */ onBack?: () => void }) {
   const [o, setO] = useState<QuickOpts>({ ...QUICK_DEFAULT, tri: !!tri });
   const [name, setName] = useState(initName ?? "");
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,8 @@ export default function QuickHouse({ onClose, onCreated, tri, initName }: { onCl
   return (
     <div className="wiz qh" role="dialog" aria-label="Hızlı ev">
       <div className="wzbar">
-        <b>⚡ Hızlı ev — bizim arsaya, 1 dakikada</b>
+        {onBack && <button onClick={onBack}>◀ Geri</button>}
+        <b>{onBack ? "➕ Yeni ev · ⚡ Hızlı ev" : "⚡ Hızlı ev — bizim arsaya, 1 dakikada"}</b>
         <button onClick={onClose}>✕ Kapat</button>
       </div>
       <div className="wzbody">
@@ -69,7 +70,7 @@ export default function QuickHouse({ onClose, onCreated, tri, initName }: { onCl
         </div>
         <div className="wzform qhform">
           <div className="qhtop">
-            <input className="wname" placeholder={quickName(o) + " (ad yazmazsan bu)"} value={name} onChange={(e) => setName(e.target.value)} aria-label="Evin adı" />
+            {!onBack && <input className="wname" placeholder={quickName(o) + " (ad yazmazsan bu)"} value={name} onChange={(e) => setName(e.target.value)} aria-label="Evin adı" />}
             <button className="go" onClick={create} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve 3D aç"}</button>
           </div>
           {err && <div className="err">{err}</div>}
@@ -88,7 +89,7 @@ export default function QuickHouse({ onClose, onCreated, tri, initName }: { onCl
           <div className="qhrow">
             <h4>Diğer</h4>
             <label className="wchk"><input type="checkbox" checked={o.cantilever > 0} onChange={(e) => set("cantilever", e.target.checked ? 0.6 : 0)} /> Üst kat 60 cm çıkmalı (modern görünümlerde)</label>
-            <label className="wchk"><input type="checkbox" checked={o.tri} onChange={(e) => set("tri", e.target.checked)} /> Arsanın üstündeki ~176 m² üçgen de bizim</label>
+            {!onBack && <label className="wchk"><input type="checkbox" checked={o.tri} onChange={(e) => set("tri", e.target.checked)} /> Arsanın üstündeki ~176 m² üçgen de bizim</label>}
             <label className="wchk"><input type="checkbox" checked={o.furnish} onChange={(e) => set("furnish", e.target.checked)} /> Odaları eşyala (parke, fayans, mutfak dolapları…)</label>
           </div>
           <p className="muted small">Sonra 3D'de: duvara sağ tıkla → kapı/pencere ekle, cepheyi çıkar; odaya sağ tıkla → adını değiştir, eşyala, odaya gir.</p>

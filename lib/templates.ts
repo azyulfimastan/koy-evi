@@ -231,7 +231,7 @@ export const TEMPLATES: { key: string; name: string; desc: string; ask?: "triang
 ];
 
 /** bizim arsa: yollar, komşu evler, ağaçlar; ev yok */
-function emptyOurs(tri: boolean) {
+export function emptyOurs(tri: boolean) {
   const f = makeRevize({ shape: "rect", stairs: "in", struct: "sundurma" }, tri) as FullData;
   const keep = new Set(["road", "building", "tree", "pine", "bush"]);
   f.floors = [{ ...f.floors[0], name: "Zemin kat", walls: [], openings: [], rooms: [], items: [], stairs: [], balconies: [] }];
@@ -239,3 +239,6 @@ function emptyOurs(tri: boolean) {
   f.roof = { ...f.roof, kind: "none" };
   return f;
 }
+
+/** Yeni ev penceresindeki hazır evler (boş arsalar ayrı bir seçenek) */
+export const HOUSE_TEMPLATES = TEMPLATES.filter((t) => !["bosbizim", "empty", "ourplot2", "ourplot3"].includes(t.key));
