@@ -169,6 +169,30 @@ export function useWizEdit(onDone?: () => void) {
       items: fl.items.map((it) => (it.x > bx.x0 && it.x < bx.x1 && it.y > bx.y0 && it.y < bx.y1 && gw.length >= 3 ? { ...it, ...mv({ x: it.x, y: it.y }) } : it)),
     };
   }, "Şekil taşındı. Duvarlara değiyorsa ✂️ Kes ile birleştir.");
+  /** duvarları (şekli) başka kata kopyala / taşı; içindeki oda adı ve kapı-pencereler de gider */
+  const toFloor = (from: number, to: number, ids: string[], move: boolean) => {
+    const cur = edRef.current;
+    if (!cur || to < 0 || to >= cur.floors.length) return;
+    const src = cur.floors[from], set = new Set(ids);
+    const ws = src.walls.filter((w) => set.has(w.id));
+    if (!ws.length) return;
+    const xs = ws.flatMap((w) => [w.a.x, w.b.x]), ys = ws.flatMap((w) => [w.a.y, w.b.y]);
+    const inB = (p: Pt) => ws.length >= 3 && p.x > Math.min(...xs) && p.x < Math.max(...xs) && p.y > Math.min(...ys) && p.y < Math.max(...ys);
+    const idm = new Map(ws.map((w) => [w.id, uid()]));
+    const grp = uid();
+    const nWalls = ws.map((w) => ({ ...w, id: idm.get(w.id)!, grp }));
+    const nOps = src.openings.filter((o) => set.has(o.wall)).map((o) => ({ ...o, id: uid(), wall: idm.get(o.wall)! }));
+    const rms = src.rooms.filter((r) => inB(r.seed));
+    patchAll((f) => ({
+      ...f,
+      floors: f.floors.map((fl, i) => {
+        if (i === to) return { ...fl, walls: [...fl.walls, ...nWalls], openings: [...fl.openings, ...nOps], rooms: [...fl.rooms, ...rms.map((r) => ({ ...r, id: uid() }))] };
+        if (i === from && move) return { ...fl, walls: fl.walls.filter((w) => !set.has(w.id)), openings: fl.openings.filter((o) => !set.has(o.wall)), rooms: fl.rooms.filter((r) => !rms.includes(r)) };
+        return fl;
+      }),
+    }), `${move ? "Taşındı" : "Kopyalandı"}: ${cur.floors[to].name}. Görmek için üstten o katı seç. Duvarlara değiyorsa ✂️ Kes.`);
+    setSelW(null);
+  };
   const stairOps = {
     set: (fi: number, id: string, p: Partial<Stair>, nt = "Merdiven güncellendi.") => patch(fi, (fl) => ({ ...fl, stairs: fl.stairs.map((q) => (q.id === id ? { ...q, ...p } : q)) }), nt),
     del: (fi: number, id: string) => { patch(fi, (fl) => ({ ...fl, stairs: fl.stairs.filter((q) => q.id !== id) }), "Merdiven silindi."); setSelS(null); },
@@ -192,7 +216,7 @@ export function useWizEdit(onDone?: () => void) {
     }, "Duvar silindi. Beğenmezsen Geri al.");
     setSelW(null);
   };
-  return { ed, snap, setSnap, moveGroup, selS, setSelS, stairOps, wallOps, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  return { ed, toFloor, snap, setSnap, moveGroup, selS, setSelS, stairOps, wallOps, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
@@ -268,7 +292,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const rid = wid || sid ? null : roomAt(p);
     st.setSelS(sid);
     if (wid) { st.setSelW(wid); setSel(null); } else if (rid) { setSel(rid); st.setSelW(null); }
-    setCtx({ x: Math.min(e.clientX - host.left, host.width - 240), y: Math.min(e.clientY - host.top, host.height - 380), p, wall: wid ?? undefined, room: rid ?? undefined, stair: sid ?? undefined });
+    setCtx({ x: Math.min(e.clientX - host.left, host.width - 240), y: Math.min(e.clientY - host.top, host.height - 520), p, wall: wid ?? undefined, room: rid ?? undefined, stair: sid ?? undefined });
   };
   useEffect(() => {
     if (!ctx) return;
@@ -560,6 +584,17 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
           <Bt on={() => st.wallOps.split(fi, w.id)}>➗ Ortadan ikiye böl</Bt>
           <div className="wctxrow">Kalınlık:{[0.1, 0.15, 0.2, 0.3].map((t) => <button key={t} className={Math.abs(w.t - t) < 0.01 ? "on" : ""} onClick={() => { st.wallOps.thick(fi, w.id, t); close(); }}>{Math.round(t * 100)}</button>)}cm</div>
           {hasOps && <Bt on={() => st.wallOps.delOps(fi, w.id)}>Kapı/pencereleri kaldır</Bt>}
+          {(() => {
+            const ids = w.grp ? fl.walls.filter((q) => q.grp === w.grp).map((q) => q.id) : [w.id];
+            const what = w.grp ? "Şekli" : "Duvarı";
+            const n = ed!.floors.length;
+            return (<>
+              {fi < n - 1 && <Bt on={() => st.toFloor(fi, fi + 1, ids, false)}>⬆ {what} üst kata kopyala</Bt>}
+              {fi < n - 1 && <Bt on={() => st.toFloor(fi, fi + 1, ids, true)}>⬆ {what} üst kata taşı</Bt>}
+              {fi > 0 && <Bt on={() => st.toFloor(fi, fi - 1, ids, false)}>⬇ {what} alt kata kopyala</Bt>}
+              {fi > 0 && <Bt on={() => st.toFloor(fi, fi - 1, ids, true)}>⬇ {what} alt kata taşı</Bt>}
+            </>);
+          })()}
           <Bt danger on={() => st.delWall(fi, w.id)}>🗑 Duvarı sil</Bt>
         </>) : r ? (<>
           <b>🏠 {r.name}</b>

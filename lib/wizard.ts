@@ -97,6 +97,8 @@ export function wizardSpec(): WSpec {
 }
 
 const HOL_W = 2.5;
+/** ayrı daireli giriş holü genişliği ve içindeki yürüme yolu (girişten karşıdaki daire kapısına) */
+const APT_W = 4.2, APT_PATH = 2.2;
 const area = (r: WRoom) => Math.max(1, r.w * r.d);
 
 export function floorArea(rs: WRoom[], multi: boolean) {
@@ -282,18 +284,20 @@ export function generate(s: WSpec): WResult {
       // ayrı dairelerde merdiven holü ön cephenin ortasında: giriş evin ortasından
       const holMid = !!(s.apartments && multi);
       const holLeft = false;
+      // ayrı dairelerde giriş holü daha geniş: solda giriş yolu + karşıda daire kapısı, sağda merdiven
+      const HW = holMid ? APT_W : HOL_W;
       const place = (list: WRoom[], y0: number, y1: number, withHol: boolean) => {
-        const wAvail = blk.w - (withHol ? HOL_W : 0);
+        const wAvail = blk.w - (withHol ? HW : 0);
         const sum = list.reduce((a, r) => a + area(r), 0) || 1;
         if (withHol && holMid && list.length >= 2) {
           // odaların yarısı solda, merdiven holü ortada, kalanı sağda
-          const hx0 = (blk.w - HOL_W) / 2;
+          const hx0 = Math.max(1.5, Math.min(blk.w - HW - 1.5, blk.w / 2 - APT_PATH / 2)); // giriş yolu evin ortasında
           let acc = 0, k = 0;
           while (k < list.length && acc + area(list[k]) / 2 <= sum / 2) { acc += area(list[k]); k++; }
           const L = list.slice(0, k), R = list.slice(k);
           const row = (rs: WRoom[], xa: number, xb: number) => { const sm = rs.reduce((a, r) => a + area(r), 0) || 1; let x = xa; rs.forEach((r, i) => { const w = i === rs.length - 1 ? xb - x : ((xb - xa) * area(r)) / sm; cl(x, y0, x + w, y1, r); x += w; }); };
           const L2 = L.length ? L : R.slice(0, 1), R2 = L.length ? (R.length ? R : L2.splice(-1)) : R.slice(1);
-          row(L2, 0, hx0); cl(hx0, y0, hx0 + HOL_W, y1, null, true); row(R2, hx0 + HOL_W, blk.w);
+          row(L2, 0, hx0); cl(hx0, y0, hx0 + HW, y1, null, true); row(R2, hx0 + HW, blk.w);
           return;
         }
         const x0 = withHol && holLeft ? HOL_W : 0;
@@ -428,8 +432,9 @@ export function generate(s: WSpec): WResult {
         if (aptHall && corCell && a === aptHall && b !== corCell) continue; // merdiven holünden yalnız daire kapısı
         if (b.type === "ebeveyn" && a.type !== "yatak") continue; // ebeveyn banyosuna yalnız yatak odasından
         if (a.type === "ebeveyn") continue; // ebeveyn banyosundan başka yere kapı yok
-        const sh = shared(a, b);
+        let sh = shared(a, b);
         if (!sh) continue;
+        if (aptHall && a === aptHall && sh.kind === "h") sh = { ...sh, c: aptHall.x0 + APT_PATH / 2 }; // daire kapısı girişin tam karşısında
         seen.add(b);
         q.push(b);
         if (!doorAt(sh)) warnings.push(`${floorName(fi)}: ${a.name} ile ${b.name} arasına kapı konamadı.`);
@@ -476,6 +481,16 @@ export function generate(s: WSpec): WResult {
             entrance = { side: sd, wall: hit.pc.wall, pos, cell: hubCell };
             break;
           }
+        }
+      }
+      if (aptHall && !entrance) {
+        const blk = blocks[aptHall.b];
+        const hit = cellExt(aptHall).find((e) => e.side === "S");
+        if (hit) {
+          const eX = blk.x + blk.w - (aptHall.x0 + APT_PATH / 2);
+          const pos = O(hit.pc.wall, posIn(hit.pc, Math.min(hit.hi - 0.6, Math.max(hit.lo + 0.6, eX))), 1.0, 2.2, 0, "door");
+          reserved.push({ wall: hit.pc.wall.id, pos, half: 0.6 });
+          entrance = { side: "S", wall: hit.pc.wall, pos, cell: aptHall };
         }
       }
       if (s.entrySide && !entrance) {
@@ -627,7 +642,8 @@ export function generate(s: WSpec): WResult {
     const stairs: Floor["stairs"] = [];
     const holC = cells.find((c) => c.hub && c.type === "hol");
     if (multi && holC && fi < s.floors - 1 && s.innerStair) {
-      stairs.push({ id: uid(), kind: "U", x: (holC.x0 + holC.x1) / 2, y: (holC.y0 + holC.y1) / 2, rot: 0, w: 0.9, mirror: false });
+      const aptS = s.apartments && holC.x1 - holC.x0 >= APT_W - 0.05;
+      stairs.push({ id: uid(), kind: "U", x: aptS ? holC.x1 - 1.05 : (holC.x0 + holC.x1) / 2, y: (holC.y0 + holC.y1) / 2, rot: 0, w: 0.9, mirror: false });
     }
     // dış merdivenler
     const pl = Math.max(0, s.plinth);

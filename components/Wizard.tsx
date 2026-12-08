@@ -9,7 +9,7 @@ import { floorBases, type V3 } from "@/lib/scene3d";
 import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
-const WKEY = "kte_wiz_v6";
+const WKEY = "kte_wiz_v7";
 type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null };
 const loadW = (): Saved | null => { try { const v = localStorage.getItem(WKEY); return v ? (JSON.parse(v) as Saved) : null; } catch { return null; } };
 import RoomEdit from "./editor/RoomEdit";
@@ -96,16 +96,19 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     if (kind === "move") setS((x) => ({ ...x, hx: Math.round((b.hx + dx) * 10) / 10, hy: Math.round((b.hy + dy) * 10) / 10 }));
     else setS((x) => ({ ...x, hrot: Math.round((((b.hrot + dx * 0.5) % 360) + 360) % 360 * 10) / 10 }));
   };
+  /** serbest düzenleme bitti: plan kilitli, son adımda çatı ve görünüm bunun üstüne uygulanır */
+  const [locked, setLocked] = useState<FullData | null>(() => (saved0.current as { locked?: FullData } | null)?.locked ?? null);
   const [sty, setSty] = useState<Sty>(() => ({ ...STY0, ...((saved0.current?.sty as Partial<Sty>) ?? {}) }));
   /** sihirbaz evi + görünüm seçimleri */
   const fullV = useMemo(() => {
-    if (!sty.on) return res.full;
+    const base0 = locked ? { ...locked, roof: { ...locked.roof, kind: s.roof, pitch: s.pitch } } : res.full;
+    if (!sty.on) return base0;
     try {
-      const f = styleHouse(JSON.parse(JSON.stringify(res.full)), { look: sty.look, windows: sty.windows, rail: sty.rail, fence: sty.fence, gate: sty.gate, cantilever: res.full.floors.length > 1 ? sty.cantilever : 0, roof: "keep", furnish: false });
+      const f = styleHouse(JSON.parse(JSON.stringify(base0)), { look: sty.look, windows: sty.windows, rail: sty.rail, fence: sty.fence, gate: sty.gate, cantilever: (locked ?? res.full).floors.length > 1 ? sty.cantilever : 0, roof: "keep", furnish: false });
       if (sty.porch) addPorch(f);
       return f;
-    } catch { return res.full; }
-  }, [res.full, sty]);
+    } catch { return base0; }
+  }, [res.full, sty, locked, s.roof, s.pitch]);
   const fi = Math.min(fl, res.full.floors.length - 1);
   /** serbest düzenleme: o anki plan dondurulur, aynı ekranda elle değiştirilir */
   const we = useWizEdit();
@@ -117,17 +120,17 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   useEffect(() => { const e0 = saved0.current?.ed; if (e0) { we.resume(e0); setMode("2d"); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!embed) return;
-    const t = window.setTimeout(() => { try { localStorage.setItem(WKEY, JSON.stringify({ s, step, sty, ed, draft })); } catch { /* yer yoksa yok say */ } }, 300);
+    const t = window.setTimeout(() => { try { localStorage.setItem(WKEY, JSON.stringify({ s, step, sty, ed, draft, locked })); } catch { /* yer yoksa yok say */ } }, 300);
     return () => window.clearTimeout(t);
-  }, [s, step, sty, ed, draft, embed]);
+  }, [s, step, sty, ed, draft, locked, embed]);
   const resetAll = () => {
     if (!window.confirm("Sihirbaz ve serbest düzenleme baştan başlasın mı? Kaydedilmemiş değişiklikler silinir.")) return;
     try { localStorage.removeItem(WKEY); } catch { /* yok say */ }
     saved0.current = null;
-    we.stop(); setDraft(null); setStep(0); setSty(STY0); setRestored(false);
+    we.stop(); setDraft(null); setLocked(null); setStep(0); setSty(STY0); setRestored(false);
     setS(() => { const d = wizardSpec(); return embed?.plot.rupca ? { ...d, ourPlot: true, rupca: true, tri: embed.plot.tri, plot2: false, plot3: false } : d; });
   };
-  const svg = useMemo(() => planSvg(res.full, fi, 520, 380), [res.full, fi]);
+  const svg = useMemo(() => planSvg(locked ?? res.full, fi, 520, 380), [res.full, locked, fi]);
   /** önizlemede odaya tıkla → "Odalar" adımında o oda seçili gelsin */
   const [hot, setHot] = useState<string | null>(null);
   const [addMenu, setAddMenu] = useState(false);
@@ -154,6 +157,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     return null;
   };
   const pickRoom = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (locked) return;
     const id = roomAt(e);
     if (!id) return;
     setFl(fi);
@@ -219,7 +223,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               <button key={f.id} className={"fl" + (fi === i ? " on" : "")} onClick={() => setFl(i)}>{f.name}</button>
             ))}
             {restored && <button className="wzreset" onClick={resetAll} title="Kaldığın yerden devam ediyorsun; baştan başlamak için">↺ Baştan</button>}
-            {!ed ? <button className="wz2d" onClick={() => { if (draft && draft.key === specKey) we.resume(draft.ed); else we.start(fullV); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
+            {!ed ? <button className="wz2d" onClick={() => { if (locked) { we.resume(locked); setLocked(null); } else if (draft && draft.key === specKey) we.resume(draft.ed); else we.start(fullV); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
             <span className="wzdim">{(() => { const hb = ed ? houseBox(ed.floors[fi]) : null; return hb ? `${f2(hb.W)} × ${f2(hb.D)} m` : `${res.houseW.toFixed(1).replace(".", ",")} × ${res.houseD.toFixed(1).replace(".", ",")} m`; })()}</span>
           </div>
           {!ed && <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
@@ -347,7 +351,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               })() : we.tool === "sel" && <p className="muted small">Soldaki planda bir odaya ya da duvara tıkla.</p>}
               <div className="wnav">
                 <button onClick={() => { if (ed) setDraft({ ed, key: specKey }); we.stop(); }} title="Düzenlemen saklanır: sihirbazda bir şey değiştirmezsen Serbest düzenle kaldığın yerden açar">◀ Sihirbaza dön</button>
-                <button className="go" onClick={() => create()} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve aç"}</button>
+                <button className="go" onClick={() => { if (!ed) return; setLocked(ed); setDraft({ ed, key: specKey }); we.stop(); setStep(STEPS.length - 1); }}>İleri ▶</button>
               </div>
               {err && <div className="err">{err}</div>}
             </div>
@@ -356,9 +360,18 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
         <div className="wzform">
           <div className="wzsteps">
             {STEPS.map((t, i) => (
-              <button key={t} className={step === i ? "on" : i < step ? "done" : ""} onClick={() => setStep(i)}><i>{i + 1}</i> {t}</button>
+              <button key={t} disabled={!!locked && i < STEPS.length - 1} className={step === i ? "on" : i < step ? "done" : ""} onClick={() => setStep(i)}><i>{i + 1}</i> {t}</button>
             ))}
           </div>
+          {locked && (
+            <div className="wzlock">
+              <span>🔒 Plan serbest düzenlemeden geliyor. Şimdi çatıyı ve görünümü seç, sonra evi oluştur.</span>
+              <div>
+                <button onClick={() => { we.resume(locked); setLocked(null); setMode("2d"); }}>✏️ Düzenlemeye dön</button>
+                <button onClick={() => { if (window.confirm("Elle düzenlenen plan bırakılsın, sihirbazın planına dönülsün mü?")) setLocked(null); }}>Sihirbaz planına dön</button>
+              </div>
+            </div>
+          )}
 
           {step === 0 && (
             <section>
