@@ -29,11 +29,13 @@ export type PlanState = {
   joins: ReturnType<typeof endJoins>;
   /** imlecin altındaki duvar ve konum (kapı/pencere önizlemesi için) */
   placeOn: (p: Pt, w: number) => { wall: Wall; pos: number } | null;
+  /** yerleştirilecek / sürüklenen odanın önizleme dikdörtgeni (iç ölçü) */
+  ghost?: { pts: Pt[]; label: string; ok: boolean } | null;
 };
 
 /** 2B planın tamamını tuvale çizer (ızgara, arsa, odalar, duvarlar, açıklıklar, eşyalar, ölçüler) */
 export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState) {
-  const { data, full, fi, view, sel, hover, chain, snapInfo, tool, pick, envPick, regions, roomCanvases, joins, placeOn } = st;
+  const { data, full, fi, view, sel, hover, chain, snapInfo, tool, pick, envPick, regions, roomCanvases, joins, placeOn, ghost } = st;
   const { plot, walls, openings, rooms, stairs, items, env } = data;
   const dpr = window.devicePixelRatio || 1;
   const W = el.clientWidth;
@@ -279,6 +281,21 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
   const ordered = [...items].sort((a, b) => (a.shape === "rug" ? 0 : 1) - (b.shape === "rug" ? 0 : 1));
   for (const it of ordered) drawItem(g, it, s, ox, oy, { selected: sel?.k === "item" && sel.id === it.id, label: true });
   if (tool === "furn" && pick && hover) drawItem(g, { x: hover.x, y: hover.y, rot: 0, w: pick.w, d: pick.d, shape: pick.shape, color: pick.color, name: pick.name }, s, ox, oy, { ghost: true });
+  if (ghost && ghost.pts.length > 2) {
+    const sp = ghost.pts.map((q) => ({ x: q.x * s + ox, y: q.y * s + oy }));
+    g.beginPath();
+    sp.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+    g.closePath();
+    g.fillStyle = ghost.ok ? "rgba(63,107,42,0.18)" : "rgba(217,130,43,0.18)";
+    g.fill();
+    g.setLineDash([6, 4]);
+    g.strokeStyle = ghost.ok ? "#3f6b2a" : "#d9822b";
+    g.lineWidth = 2;
+    g.stroke();
+    g.setLineDash([]);
+    const cx = sp.reduce((a, q) => a + q.x, 0) / sp.length, cy = sp.reduce((a, q) => a + q.y, 0) / sp.length;
+    label(g, ghost.label, cx, cy, "#2f2a20");
+  }
   // alttaki katın merdiveni burada boşluk olarak görünür (hayalet çizildi)
   if (tool === "xstair" && hover) {
     let best: (typeof walls)[number] | null = null;

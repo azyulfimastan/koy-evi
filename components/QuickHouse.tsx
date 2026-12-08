@@ -26,9 +26,9 @@ const ROWS: Row<keyof QuickOpts>[] = [
   { k: "gate", title: "Giriş kapısı", opts: [["surgulu", "Elektrikli sürgülü"], ["cift", "Elektrikli çift kanat"], ["normal", "Normal"]] },
 ];
 
-export default function QuickHouse({ onClose, onCreated, tri }: { onClose: () => void; onCreated: (id: string) => void; tri?: boolean }) {
+export default function QuickHouse({ onClose, onCreated, tri, initName }: { onClose: () => void; onCreated: (id: string) => void; tri?: boolean; initName?: string }) {
   const [o, setO] = useState<QuickOpts>({ ...QUICK_DEFAULT, tri: !!tri });
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initName ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const d = useDeferredValue(o);

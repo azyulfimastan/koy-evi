@@ -43,14 +43,16 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const [qh, setQh] = useState(false);
   const [moreTpl, setMoreTpl] = useState(false);
   const [openHomes, setOpenHomes] = useState(true);
-  const [openTpl, setOpenTpl] = useState(true);
+  const [hub, setHub0] = useState<"quick" | "wiz" | "tpl">("quick");
+  const setHub = (h: "quick" | "wiz" | "tpl") => { setHub0(h); try { localStorage.setItem("kte_hub", h); } catch { /* yok say */ } };
   useEffect(() => {
     try {
       setOpenHomes(localStorage.getItem("kte_homes") !== "0");
-      setOpenTpl(localStorage.getItem("kte_tpls") !== "0");
+      const h = localStorage.getItem("kte_hub");
+      if (h === "quick" || h === "wiz" || h === "tpl") setHub0(h);
     } catch { /* yok say */ }
   }, []);
-  const flip = (key: "kte_homes" | "kte_tpls", v: boolean, set: (b: boolean) => void) => {
+  const flip = (key: "kte_homes", v: boolean, set: (b: boolean) => void) => {
     set(v);
     try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* yok say */ }
   };
@@ -242,6 +244,57 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </form>
       )}
 
+      <section className="newhub" aria-label="Yeni ev">
+        <h2 className="sech">➕ Yeni ev</h2>
+        <div className="hubtabs" role="tablist">
+          {([["quick", "⚡ Hızlı ev", "önerilen"], ["wiz", "✨ Ayrıntılı sihirbaz", ""], ["tpl", "📋 Hazır proje / arsa", ""]] as const).map(([k, t, em]) => (
+            <button key={k} type="button" role="tab" aria-selected={hub === k} className={hub === k ? "on" : ""} onClick={() => setHub(k)}>
+              {t} {em && <em>{em}</em>}
+            </button>
+          ))}
+        </div>
+        <div className="hubcommon">
+          <label className="hubname">Ev adı <input placeholder="örn. Köy evi 1 (boş bırakırsan otomatik)" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <div className="hubtri" role="group" aria-label="Üçgen arsa">
+            <b>176 m² üçgen dahil mi?</b>
+            <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Hayır · 1618 m²</button>
+            <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Evet · 1794 m²</button>
+          </div>
+        </div>
+        {hub === "quick" && (
+          <div className="hubbody">
+            <p>Bizim arsaya birkaç tıkla ev: şekil, yan yapı, görünüm, çatı, çit. Odalar adlı ve eşyalı gelir. Ailecek 10 dakikada bir alternatif.</p>
+            <button type="button" className="primary hubgo" onClick={() => setQh(true)}>⚡ Hızlı evi başlat</button>
+          </div>
+        )}
+        {hub === "wiz" && (
+          <div className="hubbody">
+            <p>Oda oda ölçü gir: kaç oda, kaç m², balkon, kat. Her şeyi kendin belirle.</p>
+            <button type="button" className="primary hubgo" onClick={() => setWiz(true)}>✨ Sihirbazı başlat</button>
+          </div>
+        )}
+        {hub === "tpl" && (
+          <form className="hubbody" onSubmit={create}>
+            <p className="muted small">Bir arsa ya da hazır proje seç, sonra “Bu projeyle başla”.</p>
+            <div className="tpls" role="radiogroup" aria-label="Başlangıç">
+              {TEMPLATES.filter((t, i) => moreTpl || i < 7 || t.key === tpl).map((t) => (
+                <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
+                  <b>{t.name}</b>
+                  <span>{t.desc}</span>
+                </button>
+              ))}
+              {!moreTpl && TEMPLATES.length > 7 && (
+                <button type="button" className="tpl more" onClick={() => setMoreTpl(true)}>
+                  <b>Diğer hazır örnekler ▾</b>
+                  <span>{TEMPLATES.length - 7} örnek daha (revize 1-5, 9, 13, 15 · boş arsalar)</span>
+                </button>
+              )}
+            </div>
+            <button className="primary hubgo">📋 Bu projeyle başla: {TEMPLATES.find((t) => t.key === tpl)?.name}</button>
+          </form>
+        )}
+      </section>
+
       {!!items?.length && (
         <h2 className="sech">
           <button type="button" className="sechbtn" aria-expanded={openHomes} onClick={() => flip("kte_homes", !openHomes, setOpenHomes)}>
@@ -304,49 +357,6 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
           <button onClick={() => setCmp(true)}>⚖️ {sel.length} evi karşılaştır</button>
         </div>
       )}
-      <div className="triask triatop" role="group" aria-label="Üçgen arsa">
-        <b>Arsanın üstündeki 176 m² üçgen sizin mi?</b>
-        <div className="row">
-          <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Dahil değil · 1618 m²</button>
-          <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Dahil · 1794 m²</button>
-        </div>
-        <span className="muted small">Bütün yeni evler ve örnekler buna göre açılır. Sonra değiştirebilirsin: Arsa aracında "Üçgen" düğmesi.</span>
-      </div>
-      {!!items?.length && <h2 className="sech">➕ Yeni ev</h2>}
-      <div className="startcards">
-        <button type="button" className="wizbtn qhbtn" onClick={() => setQh(true)}>
-          <b>⚡ Hızlı ev <em>önerilen</em></b>
-          <span>Bizim arsaya, birkaç tıkla: şekil, yan yapı, görünüm, çatı, çit. Odalar adlı ve eşyalı gelir. Ailecek 10 dakikada bir alternatif.</span>
-        </button>
-        <button type="button" className="wizbtn" onClick={() => setWiz(true)}>
-          <b>✨ Ayrıntılı sihirbaz</b>
-          <span>Oda oda ölçü gir: kaç oda, kaç m², balkon, kat. Her şeyi kendin belirle.</span>
-        </button>
-      </div>
-
-      <form className="newp" onSubmit={create}>
-        <div className="newrow">
-          <input placeholder="Yeni ev adı (örn. Köy evi 1)" value={name} onChange={(e) => setName(e.target.value)} />
-          <button className="primary">+ Yeni ev</button>
-        </div>
-        <button type="button" className="sechbtn tplhead" aria-expanded={openTpl} onClick={() => flip("kte_tpls", !openTpl, setOpenTpl)}>
-          <span className="arr">{openTpl ? "▾" : "▸"}</span> Hazır örnek evler ({TEMPLATES.length})
-        </button>
-        <div className="tpls" role="radiogroup" aria-label="Başlangıç" hidden={!openTpl}>
-          {TEMPLATES.filter((t, i) => moreTpl || i < 7 || t.key === tpl).map((t) => (
-            <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
-              <b>{t.name}</b>
-              <span>{t.desc}</span>
-            </button>
-          ))}
-          {!moreTpl && TEMPLATES.length > 7 && (
-            <button type="button" className="tpl more" onClick={() => setMoreTpl(true)}>
-              <b>Diğer hazır örnekler ▾</b>
-              <span>{TEMPLATES.length - 7} örnek daha (revize 1-5, 9, 13, 15 · boş arsalar)</span>
-            </button>
-          )}
-        </div>
-      </form>
 
       <div className="bkbar">
         <button onClick={() => fileRef.current?.click()}>⬆ Yedekten yükle</button>
@@ -361,8 +371,8 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
       {items?.length === 0 && <div className="empty muted">Henüz ev projen yok. Yukarıdan bir ad yazıp “Yeni ev”e dokun; uygulama seni adım adım yönlendirecek.</div>}
 
       {cmp && <Compare ids={sel} onClose={() => setCmp(false)} onSummary={(id) => { setCmp(false); setSumId(id); }} />}
-      {qh && <QuickHouse tri={tri} onClose={() => setQh(false)} onCreated={(id) => { setQh(false); onOpen(id); }} />}
-      {wiz && <Wizard onClose={() => setWiz(false)} onCreated={(id) => { setWiz(false); onOpen(id); }} />}
+      {qh && <QuickHouse tri={tri} initName={name} onClose={() => setQh(false)} onCreated={(id) => { setQh(false); onOpen(id); }} />}
+      {wiz && <Wizard initName={name} onClose={() => setWiz(false)} onCreated={(id) => { setWiz(false); onOpen(id); }} />}
       {rp && <Replay full={rp.full} name={rp.name} onClose={() => setRp(null)} />}
       {sumId && <Summary id={sumId} onClose={() => { setSumId(null); load(); }} />}
 

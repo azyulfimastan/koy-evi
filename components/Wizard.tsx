@@ -37,12 +37,12 @@ const PRESETS: { name: string; types: RoomType[] }[] = [
 ];
 const mkRoom = (type: RoomType): WRoom => ({ id: newId(), type, w: RT[type].w, d: RT[type].d });
 
-export default function Wizard({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+export default function Wizard({ onClose, onCreated, initName }: { onClose: () => void; onCreated: (id: string) => void; initName?: string }) {
   const [s, setS] = useState<WSpec>(defaultSpec);
   const sRef = useRef(s);
   sRef.current = s;
   const [step, setStep] = useState(0);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initName ?? "");
   const [fl, setFl] = useState(0);
   const [mode, setMode] = useState<"2d" | "3d">("2d");
   const [busy, setBusy] = useState(false);
