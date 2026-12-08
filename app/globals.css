@@ -737,3 +737,6 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .wedext button.on{background:#2d5f9a;color:#fff;border-color:#2d5f9a}
 .wedlen{display:flex;align-items:center;gap:6px}.wedlen input{width:80px}
 .wedsvg.t-line{cursor:crosshair}
+.wzsteps{flex-wrap:wrap;overflow-x:visible}
+.rmmenu.down{bottom:auto;top:calc(100% + 6px);max-height:60vh;overflow:auto}
+.wzreset{margin-left:6px}

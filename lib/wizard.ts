@@ -4,7 +4,7 @@ import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
 
 /* Sihirbaz: girilen rakamlardan (oda, kat, balkon, çatı) otomatik ev üretir. */
-export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj";
+export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj" | "hol";
 export type WRoom = { id: string; type: RoomType; w: number; d: number; band?: "S" | "N"; block?: number; turn?: 0 | 1 | 2 | 3 /* eşya yönü: 0 normal, 1 yatay ayna, 2 dikey ayna, 3 ikisi (180°) */ };
 export type WBalcony = { id: string; floor: number; side: "N" | "E" | "S" | "W"; w: number; d: number };
 export type Side = "N" | "E" | "S" | "W";
@@ -54,6 +54,7 @@ export const RT: Record<RoomType, { name: string; color: string; floor: string; 
   cocuk: { name: "Çocuk odası", color: "#f6d6c8", floor: "laminate", front: 3, w: 3, d: 3 },
   banyo: { name: "Banyo", color: "#cde6f2", floor: "fayans", front: 4, w: 2.2, d: 2.5 },
   wc: { name: "WC", color: "#cde6f2", floor: "fayans", front: 4, w: 1.2, d: 1.8 },
+  hol: { name: "Hol", color: "#ece6d6", floor: "laminate", front: 2, w: 3, d: 2 },
   depo: { name: "Depo", color: "#e4ddcf", floor: "plain", front: 5, w: 2, d: 2 },
   sundurma: { name: "Sundurma", color: "#e6dcc6", floor: "concrete", front: 0, w: 6, d: 3.5 },
   kisbahcesi: { name: "Kış bahçesi", color: "#d3ead0", floor: "fayans", front: 1, w: 4, d: 4 },

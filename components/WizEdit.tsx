@@ -7,7 +7,14 @@ import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
 import { autoRooms, cutWalls } from "@/lib/wallCut";
 
-export type WTool = "sel" | "line" | "rect" | "poly";
+export type WTool = "sel" | "line" | "rect" | "poly" | "circle" | "trim" | "place";
+export const ROOM_PRESETS: [string, number, number][] = [["Yatak odası", 3.6, 4], ["Çocuk odası", 3.2, 3.5], ["Salon", 5, 4.5], ["Mutfak", 3.5, 3.5], ["Banyo", 2.2, 2.6], ["WC", 1.3, 1.7], ["Hol", 3, 2], ["Koridor", 4, 1.2], ["Antre", 3, 1.6], ["Çalışma odası", 3, 3.2], ["Kiler / depo", 2, 2], ["Boş oda", 4, 3.5]];
+const rotP = (p: Pt, a: number): Pt => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
+/** merkez c, iç ölçü w×d, duvar kalınlığı t, evin açısı th: duvar orta çizgisi köşeleri */
+export const roomRect = (c: Pt, w: number, d: number, t: number, th: number): Pt[] => {
+  const W = (w + t) / 2, D = (d + t) / 2;
+  return [[-W, -D], [W, -D], [W, D], [-W, D]].map(([x, y]) => { const q = rotP({ x, y }, th); return { x: r3(c.x + q.x), y: r3(c.y + q.y) }; });
+};
 const COLORS = ["#f2d9a6", "#bfe0c4", "#c9d9f0", "#f0c9c9", "#e4d0f0", "#f0e6a8"];
 const W = 520, H = 380;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -30,6 +37,8 @@ export function useWizEdit(onDone?: () => void) {
   const [ext, setExt] = useState(false);
   const [note, setNote] = useState("");
   const rectNew = useRef(new Set<string>());
+  /** saklanan düzenlemeye kaldığı yerden devam */
+  const resume = (f: FullData) => { setEd(f); setHist([]); setFut([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("↺ Kaldığın yerden devam ediyorsun."); };
   const start = (f: FullData) => { setEd(JSON.parse(JSON.stringify(f))); setHist([]); setFut([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); };
   const stop = () => { setEd(null); setHist([]); setSel(null); onDone?.(); };
   /** fi katına değişiklik uygula (geri alınabilir) */
@@ -62,6 +71,20 @@ export function useWizEdit(onDone?: () => void) {
       return { ...fl, walls: fl.walls.map((q) => (q.id === id ? { ...q, b: nb } : { ...q, a: near(q.a) ? nb : q.a, b: near(q.b) ? nb : q.b })) };
     }, `Duvar ${fm(L)} m yapıldı. Bağlı duvarlar da uzadı/kısaldı.`);
   };
+  /** Kes aracı: önce kesişen her şeyi böl, sonra tıklanan parçalar silinir */
+  const startTrim = (fi: number) => {
+    setTool("trim"); setSel(null); setSelW(null);
+    const cur = edRef.current?.floors[fi];
+    if (!cur) return;
+    const nw = rectNew.current;
+    const old = new Set(cur.walls.filter((w) => !nw.has(w.id)).map((w) => w.id));
+    const r = cutWalls(cur.walls, cur.openings, uid, nw.size && old.size ? old : undefined);
+    if (r.cuts || r.removed) {
+      const rooms = autoRooms(r.walls, cur.rooms, uid, COLORS);
+      rectNew.current = new Set();
+      patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `✂️ ${r.cuts} yerden bölündü${r.removed ? `, dışarıda kalan ${r.removed} parça silindi` : ""}. Şimdi silmek istediğin çizgi parçasına tıkla (kırmızı yanan). Bitince 👆 Seç.`);
+    } else setNote("✂️ Silmek istediğin çizgi parçasına tıkla (kırmızı yanan). Bitince 👆 Seç.");
+  };
   const cut = (fi: number) => {
     if (!ed) return;
     const cur = ed.floors[fi];
@@ -72,6 +95,34 @@ export function useWizEdit(onDone?: () => void) {
     const rooms = autoRooms(r.walls, cur.rooms, uid, COLORS);
     rectNew.current = new Set();
     patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `✂️ ${r.cuts} yerden kesildi${r.removed ? `, dışarıda kalan ${r.removed} parça silindi` : ""}${rooms.length > cur.rooms.length ? `, ${rooms.length - cur.rooms.length} yeni oda` : ""}. Beğenmezsen Geri al.`);
+  };
+  const [preset, setPreset] = useState<[string, number, number] | null>(null);
+  /** hazır oda koy: duvarları ekle, kes, adını ver; içine düştüğü odanın adı korunur */
+  const placeRoom = (fi: number, name: string, w: number, d: number, c: Pt) => {
+    const cur = edRef.current?.floors[fi];
+    if (!cur) return;
+    const th = frameAngle({ walls: mainWalls(cur) });
+    const pts = roomRect(c, w, d, edRef.current!.defT, th);
+    const ras0 = cur.walls.length ? rasterize(cur.walls) : null;
+    const host = ras0 ? cur.rooms.find((r) => { const g = regionAt(ras0, r.seed); return g && !g.open && inRegion(g, c); }) : undefined;
+    const hostReg = host && ras0 ? regionAt(ras0, host.seed) : null;
+    const nw = pts.map((a, k) => ({ id: uid(), a, b: pts[(k + 1) % 4], t: edRef.current!.defT, color: "#7a7266" }));
+    const walls0 = [...cur.walls, ...nw];
+    const old = new Set(cur.walls.map((q) => q.id));
+    const r = cutWalls(walls0, cur.openings, uid, old.size ? old : undefined);
+    const inNew = (p: Pt) => { const l = rotP({ x: p.x - c.x, y: p.y - c.y }, -th); return Math.abs(l.x) <= (w + 0.3) / 2 && Math.abs(l.y) <= (d + 0.3) / 2; };
+    let rooms = cur.rooms.map((rm) => {
+      if (rm !== host || !inNew(rm.seed) || !hostReg) return rm;
+      // ev sahibi odanın adı kalsın: tohumunu yeni odanın dışına taşı
+      for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) {
+        const q = { x: hostReg.x0 + (hostReg.w * i) / 12, y: hostReg.y0 + (hostReg.h * j) / 12 };
+        if (inRegion(hostReg, q) && !inNew(q)) return { ...rm, seed: { x: r3(q.x), y: r3(q.y) } };
+      }
+      return rm;
+    });
+    rooms = [...rooms, { id: uid(), name, seed: { x: r3(c.x), y: r3(c.y) }, color: COLORS[rooms.length % COLORS.length] }];
+    rooms = autoRooms(r.walls, rooms, uid, COLORS);
+    patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `${name} eklendi (${fm(w)} × ${fm(d)} m). Kapıyı sonra 3D'de ekleyebilirsin. Fazla çizgiyi ✂️ Kes ile sil.`);
   };
   const api = useRef({ finishPoly: () => {}, fit: () => {} });
   const delWall = (fi: number, id: string) => {
@@ -91,7 +142,7 @@ export function useWizEdit(onDone?: () => void) {
     }, "Duvar silindi. Beğenmezsen Geri al.");
     setSelW(null);
   };
-  return { ed, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  return { ed, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
@@ -133,7 +184,19 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   const polyR = useRef<Pt[] | null>(null);
   const setPoly = (v: Pt[] | null) => { polyR.current = v; setPolyS(v); };
   const [hov, setHov] = useState<Pt | null>(null);
-  const drag = useRef<null | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean }>(null);
+  const [hovW, setHovW] = useState<string | null>(null);
+  const wallAt = (p: Pt, px = 8) => {
+    let best: string | null = null, bd = px / s;
+    for (const w of fl.walls) {
+      const vx = w.b.x - w.a.x, vy = w.b.y - w.a.y, L2 = vx * vx + vy * vy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - w.a.x) * vx + (p.y - w.a.y) * vy) / L2));
+      const d = Math.hypot(p.x - (w.a.x + vx * t), p.y - (w.a.y + vy * t)) - w.t / 2;
+      if (d < bd) { bd = d; best = w.id; }
+    }
+    return best;
+  };
+  const circlePts = (c: Pt, r: number) => { const n = Math.max(12, Math.min(48, Math.round(r * 8))); return Array.from({ length: n }, (_, i) => ({ x: r3(c.x + r * Math.cos((i / n) * Math.PI * 2)), y: r3(c.y + r * Math.sin((i / n) * Math.PI * 2)) })); };
+  const drag = useRef<null | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean }>(null);
   const lastTap = useRef<{ t: number; p: Pt } | null>(null);
   useEffect(() => { setPoly(null); setGhost(null); setLineA(null); setTyped(""); }, [tool, fi]); // eslint-disable-line react-hooks/exhaustive-deps
   const addLine = (a: Pt, b: Pt) => {
@@ -202,6 +265,9 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
       setTyped("");
       return;
     }
+    if (tool === "place" && st.preset) { const [n, w, d] = st.preset; st.placeRoom(fi, n, w, d, sn(p)); return; }
+    if (tool === "trim") { const id = wallAt(p, 10); if (id) st.delWall(fi, id); return; }
+    if (tool === "circle") { drag.current = { k: "circle", c: polySnap(p), moved: false }; return; }
     if (tool === "rect") { drag.current = { k: "rect", a: sn(p), moved: false }; return; }
     if (tool === "poly") {
       const poly = polyR.current;
@@ -236,7 +302,15 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   function move(e: React.PointerEvent) {
     const p = toPlan(e);
     const d = drag.current;
-    if (!d) { if (tool === "poly" || tool === "line") setHov(polySnap(p)); return; }
+    if (!d && tool === "place" && st.preset) { const c = sn(p); const [n, w, dd] = st.preset; setGhost({ pts: roomRect(c, w, dd, ed!.defT, th), label: `${n} ${fm(w)}×${fm(dd)}`, ok: true }); return; }
+    if (!d) { if (tool === "poly" || tool === "line" || tool === "circle") setHov(polySnap(p)); if (tool === "trim") setHovW(wallAt(p, 10)); return; }
+    if (d.k === "circle") {
+      const r = Math.round(Math.hypot(p.x - d.c.x, p.y - d.c.y) / G) * G;
+      if (!d.moved && r * s < 5) return;
+      d.moved = true;
+      setGhost({ pts: circlePts(d.c, r), label: `r ${fm(r)} m · ⌀ ${fm(r * 2)} m`, ok: r >= 0.3 });
+      return;
+    }
     if (d.k === "rect") {
       const q = rectPts(d.a, sn(p));
       if (!d.moved && Math.hypot(p.x - d.a.x, p.y - d.a.y) * s < 5) return;
@@ -264,6 +338,13 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     drag.current = null;
     setGhost(null);
     if (!d || !d.moved) return;
+    if (d.k === "circle") {
+      const p = toPlan(e);
+      const r = Math.round(Math.hypot(p.x - d.c.x, p.y - d.c.y) / G) * G;
+      if (r < 0.3) { setNote("Çok küçük; biraz daha büyük sürükle."); return; }
+      addWalls(circlePts(d.c, r), `Daire eklendi (çap ${fm(r * 2)} m). Bitince ✂️ Kes.`);
+      return;
+    }
     if (d.k === "rect") {
       const q = rectPts(d.a, sn(toPlan(e)));
       if (q.w < 0.5 || q.d < 0.5) { setNote("Çok küçük; biraz daha büyük sürükle."); return; }
@@ -304,9 +385,9 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   const line = poly ? (hov ? [...poly, hov] : poly) : null;
   const fs = Math.max(9, Math.min(13, s * 0.35));
   return (
-    <svg ref={svgRef} className={"wedsvg t-" + tool} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
+    <svg ref={svgRef} className={"wedsvg t-" + tool} onMouseLeave={() => { setHovW(null); if (tool === "place") setGhost(null); }} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
       {info.map(({ r, b }) => b?.rect ? <polygon key={"f" + r.id} points={boxCorners(b).map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill={sel === r.id ? "#f6dcb4" : "#faf6ec"} /> : null)}
-      {fl.walls.map((w) => <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke={st.selW === w.id ? "#d9822b" : "#3d382f"} strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />)}
+      {fl.walls.map((w) => <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke={tool === "trim" && hovW === w.id ? "#d23b2b" : st.selW === w.id ? "#d9822b" : "#3d382f"} strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />)}
       {fl.openings.map((o) => {
         const w = fl.walls.find((q) => q.id === o.wall);
         if (!w) return null;
