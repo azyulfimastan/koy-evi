@@ -13,6 +13,13 @@ test("şablonlar geçerli ev verisi üretir", () => {
       assert.equal(raw, null);
       continue;
     }
+    if (t.key === "bosbizim") { // bizim arsa: ev yok, yollar var
+      const d0 = normalizeFull(raw);
+      assert.ok(d0.plot.closed && d0.plot.points.length >= 5);
+      assert.equal(d0.floors[0].walls.length, 0);
+      assert.ok(d0.env.objs.some((o) => o.kind === "road"));
+      continue;
+    }
     if (t.key === "ourplot" || t.key === "ourplot2" || t.key === "ourplot3") { // sadece arsa: ev yok, 5 köşeli kapalı arsa
       const pl = normalizeFull(raw).plot;
       assert.equal(pl.points.length, 5);
@@ -32,7 +39,7 @@ test("şablonlar geçerli ev verisi üretir", () => {
 });
 
 test("şablon odaları kapalı ve alanları makul", () => {
-  for (const t of TEMPLATES.filter((x) => x.key !== "empty" && x.key !== "ourplot" && x.key !== "ourplot2" && x.key !== "ourplot3")) {
+  for (const t of TEMPLATES.filter((x) => x.key !== "empty" && x.key !== "bosbizim" && x.key !== "ourplot" && x.key !== "ourplot2" && x.key !== "ourplot3")) {
     const r = computeReport(normalizeFull(t.make()));
     const want = normalizeFull(t.make()).floors.reduce((a, f) => a + f.rooms.length, 0);
     assert.equal(r.rooms.length, want, t.key + ": kapanmayan oda var");
