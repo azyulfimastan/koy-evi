@@ -663,8 +663,8 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .rmfix{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.rmfix button{padding:3px 9px;font-size:12px}.rmfix button.on{background:#3f6b2a;color:#fff}
 .rmpad button:disabled{opacity:.35}
 .to2d{background:#3f6b2a!important;color:#fff!important}
-.cmpban{position:absolute;right:12px;top:10px;z-index:30;display:flex;gap:8px;align-items:center;background:#fff7e0;border:1px solid #e2c66b;border-radius:12px;padding:6px 10px;box-shadow:0 3px 12px rgba(0,0,0,.18);font-size:14px;flex-wrap:wrap;max-width:94%}
-.cmpban.c3{top:56px;right:auto;left:50%;transform:translateX(-50%);z-index:40}
+.cmpban{position:absolute;right:80px;bottom:22px;z-index:30;display:flex;gap:8px;align-items:center;background:#fff7e0;border:1px solid #e2c66b;border-radius:12px;padding:6px 10px;box-shadow:0 3px 12px rgba(0,0,0,.18);font-size:14px;flex-wrap:wrap;max-width:94%}
+.cmpban.c3{top:56px;bottom:auto;right:auto;left:50%;transform:translateX(-50%);z-index:40}
 .v3wrap,.main{position:relative}
 .pcroot{position:fixed;inset:0;z-index:900;background:#f6f3ea;display:flex;flex-direction:column}
 .pcbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:#fffdf8}
@@ -702,3 +702,4 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 @media (max-width:600px){.nhcards{grid-template-columns:1fr}.nhbox{margin:0;padding:12px}}
 .wzsvg.pick{cursor:pointer}
 .wroom.hot{outline:3px solid #3f6b2a;background:#eaf3e2;border-radius:10px}
+.draw2bar button.on{background:#3f6b2a;color:#fff}

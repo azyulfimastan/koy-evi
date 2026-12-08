@@ -20,6 +20,7 @@ import { GATE_KINDS, gateKeyOf, gateName, gateOpen, isGate, FENCES, TREE_ROWS, Z
 import { entranceDoor } from "@/lib/solar";
 import { alongWall, fitOpening, opAt } from "@/lib/opHit";
 import { dressRooms, furnishFloor, furnishRoom, roomKind } from "@/lib/furnish";
+import { cutWalls, autoRooms } from "@/lib/wallCut";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
 import RoomEdit from "./editor/RoomEdit";
 import PlanCompare from "./PlanCompare";
@@ -914,6 +915,27 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const W = (w + pad) / 2, D = (d + pad) / 2;
     return [[-W, -D], [W, -D], [W, D], [-W, D]].map(([x, y]) => ({ x: round3(c.x + x * co - y * si), y: round3(c.y + x * si + y * co) }));
   }
+  /** Paint gibi dikdörtgen: a köşesinden b köşesine, evin açısıyla hizalı */
+  function rectPts(a: Pt, b: Pt, th: number) {
+    const co = Math.cos(th), si = Math.sin(th);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const lx = dx * co + dy * si, ly = -dx * si + dy * co; // yerel eksende köşegen
+    const P = (x: number, y: number) => ({ x: round3(a.x + x * co - y * si), y: round3(a.y + x * si + y * co) });
+    return { pts: [P(0, 0), P(lx, 0), P(lx, ly), P(0, ly)], w: Math.abs(lx), d: Math.abs(ly) };
+  }
+  /** Dikdörtgen aracıyla çizilen duvarlar (kesince ev dışında kalan parçaları silinir) */
+  const rectNew = useRef(new Set<string>());
+  function cutAll() {
+    const cur = dataRef.current;
+    const nw = rectNew.current;
+    const old = new Set(cur.walls.filter((w) => !nw.has(w.id)).map((w) => w.id));
+    const r = cutWalls(cur.walls, cur.openings, uid, nw.size && old.size ? old : undefined);
+    const rooms = autoRooms(r.walls, cur.rooms, uid, ROOM_COLORS);
+    if (!r.cuts && !r.removed) { setNote("Kesişen duvar bulunamadı."); return; }
+    apply({ ...cur, walls: r.walls, openings: r.openings, rooms });
+    rectNew.current = new Set();
+    setNote(`✂️ ${r.cuts} yerden kesildi${r.removed ? `, ev dışında kalan ${r.removed} parça silindi` : ""}${rooms.length > cur.rooms.length ? `, ${rooms.length - cur.rooms.length} yeni oda bulundu` : ""}. Fazla parçaya tıklayıp “Sil” ile silebilirsin. Beğenmezsen Geri al.`);
+  }
   /** 2D görünümü eve yaklaştır ve evi düz (eksenine hizalı) göster */
   function fitHouse() {
     const el = wrap.current, mw = mainWalls(dataRef.current);
@@ -965,6 +987,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     | { kind: "marq"; sx: number; sy: number; moved: boolean; click?: () => void }
     | { kind: "pinch"; d: number; s: number; cx: number; cy: number }
     | { kind: "rot"; sx: number; r0: number }
+    | { kind: "rdraw"; s: Pt; th: number; moved: boolean }
     | { kind: "rmove"; id: string; start: Pt; base: PlanData; free: boolean; th: number; before: FullData; moved: boolean; to?: string | null };
   const drag = useRef<Drag>(null);
 
@@ -1086,6 +1109,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
 
     if (t === "trim") {
       drag.current = pan(() => trimAt(toWorld(p.x, p.y)));
+      return;
+    }
+
+    if (t === "rect" && e.button === 0) {
+      drag.current = { kind: "rdraw", s: sn(w), th: frameAngle({ walls: mainWalls(d) }), moved: false };
       return;
     }
 
@@ -1450,6 +1478,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         return nw;
       });
       setData({ ...cur, walls: walls2 });
+    } else if (d.kind === "rdraw") {
+      const q = rectPts(d.s, sn(wpt), d.th);
+      if (!d.moved && Math.hypot(wpt.x - d.s.x, wpt.y - d.s.y) * viewRef.current.s < 6) return;
+      d.moved = true;
+      setGhost2({ pts: q.pts, label: `${fmt(q.w)} × ${fmt(q.d)} m`, ok: q.w >= 0.5 && q.d >= 0.5 });
     } else if (d.kind === "rmove") {
       const dx = wpt.x - d.start.x, dy = wpt.y - d.start.y;
       if (!d.moved && Math.hypot(dx, dy) * viewRef.current.s < 6) return;
@@ -1633,6 +1666,18 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     if (d.kind === "smove" && !d.moved) return;
     if (d.kind === "imove" && !d.moved) return;
     if (d.kind === "emove" && !d.moved) return;
+    if (d.kind === "rdraw") {
+      setGhost2(null);
+      if (!d.moved) return;
+      const q = rectPts(d.s, sn(toWorld(local(e).x, local(e).y)), d.th);
+      if (q.w < 0.5 || q.d < 0.5) { setNote("Çok küçük; biraz daha büyük sürükle."); return; }
+      const cur = dataRef.current;
+      const ids = q.pts.map(() => uid());
+      ids.forEach((id) => rectNew.current.add(id));
+      apply({ ...cur, walls: [...cur.walls, ...q.pts.map((a, k) => ({ id: ids[k], a, b: q.pts[(k + 1) % 4], t: fullRef.current.defT, color: WALL_COLOR }))] });
+      setNote(`Dikdörtgen eklendi (${fmt(q.w)} × ${fmt(q.d)} m). Bitince “✂️ Duvarları kes”.`);
+      return;
+    }
     if (d.kind === "rmove") {
       setGhost2(null);
       if (!d.moved) return;
@@ -2894,7 +2939,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     return () => { mo.disconnect(); root.removeEventListener("click", click); };
   });
   const GROUPS: [string, string, Tool[]][] = [
-    ["ciz", "✏️ Çiz", is3d ? ["wall", "door", "window", "room"] : ["plot", "wall", "trim", "door", "window", "room"]],
+    ["ciz", "✏️ Çiz", is3d ? ["wall", "door", "window", "room"] : ["plot", "wall", "rect", "trim", "door", "window", "room"]],
     ["yer", "🪑 Yerleştir", ["furn", "env", "stair", "xstair", "balcony"]],
     ["yapi", "🏠 Yapı", ["build", "roof"]],
   ];
@@ -2907,6 +2952,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     ["select", "Seç"],
     ["plot", "Arsa"],
     ["wall", "Duvar"],
+    ["rect", "▭ Dikdörtgen"],
     ["trim", "✂ Kırp"],
     ["door", "Kapı"],
     ["window", "Pencere"],
@@ -3143,6 +3189,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           )}
           {!is3d && tool !== "plot" && (
             <div className="draw2bar" onPointerDown={(e) => e.stopPropagation()}>
+              <button className={tool === "rect" ? "on" : ""} onClick={() => chooseTool(tool === "rect" ? "select" : "rect")}>▭ Dikdörtgen çiz</button>
+              <button onClick={cutAll} title="Kesişen duvarları kesişme yerlerinden böl, ev dışına taşan parçaları sil">✂️ Duvarları kes</button>
               <span className="rmwrap">
                 <button className={place2 ? "on" : ""} onClick={() => { if (place2) { setPlace2(null); setRoomMenu2(false); } else setRoomMenu2((v) => !v); }}>{place2 ? `✕ ${place2.name ?? "Oda"} koymayı bırak` : "▭ Oda ekle ▾"}</button>
                 {roomMenu2 && (
