@@ -2971,16 +2971,16 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   return (
                     <>
                       <label className="edge">
-                        <span>{walk ? "Şuraya git" : "Şuradan başla"}</span>
+                        <span>{walk ? "Şuraya git" : "Serbest uçuş başlangıcı"}</span>
                         <select value={walkRoom} onChange={(e) => setWalkRoom(e.target.value)}>
                           {closed.map((r) => (<option key={r.id} value={r.id}>{r.name}</option>))}
                           <option value="center">Evin ortası</option>
                         </select>
                       </label>
-                      <div className="row">
-                        <button className="primary" onClick={() => enterWalk(walkRoom)}>{walk ? "🕊 Git" : "🕊 Serbest uçuş"}</button>
-                        {walk && <button onClick={() => setWalk(null)}>Uçuşu bitir</button>}
-                      </div>
+                      {walk && (<div className="row">
+                        <button className="primary" onClick={() => enterWalk(walkRoom)}>🕊 Git</button>
+                        <button onClick={() => setWalk(null)}>Uçuşu bitir</button>
+                      </div>)}
                     </>
                   );
                 })()}
