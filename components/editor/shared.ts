@@ -2,7 +2,7 @@ import type { FullData, Pt } from "@/lib/types";
 
 export type View = { s: number; ox: number; oy: number; r?: number }; // r: görünüm dönüşü (radyan, tuvalin merkezi etrafında)
 export type Saved = "saved" | "saving" | "error";
-export type Tool = "select" | "plot" | "wall" | "rect" | "door" | "window" | "room" | "furn" | "env" | "stair" | "xstair" | "trim" | "roof" | "build" | "balcony";
+export type Tool = "select" | "plot" | "wall" | "rect" | "poly" | "door" | "window" | "room" | "furn" | "env" | "stair" | "xstair" | "trim" | "roof" | "build" | "balcony";
 export type Sel =
   | null
   | { k: "pv"; i: number }
@@ -24,6 +24,7 @@ export const TOOL_HINT: Record<Tool, string> = {
   plot: "",
   wall: "Duvarın başlangıcına dokun, sonra köşelere sırayla dokun. Çizerken rakam yazarak ölçü girebilirsin. Bitirmek için aynı noktaya tekrar dokun.",
   rect: "Paint gibi: sol tuşa basılı tutup sürükle, dikdörtgen duvar çizilir (üst üste çizebilirsin). Bitince sol alttaki “✂️ Duvarları kes” ile kesişen duvarları böl.",
+  poly: "Kendi şeklini çiz: köşelere sırayla tıkla. İlk noktaya tıklayınca, çift tıklayınca ya da Enter ile kapanır. Esc: vazgeç. Bitince “✂️ Duvarları kes”.",
   trim: "Fazla uzayan duvar parçasına dokun: en yakın duvar kesişimine kadar kırpılır.",
   door: "Kapı koymak istediğin duvara dokun.",
   window: "Pencere koymak istediğin duvara dokun.",

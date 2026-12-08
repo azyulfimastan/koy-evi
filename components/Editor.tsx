@@ -58,6 +58,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   /** 2D: hazır oda yerleştirme (tür + ölçü) ve sürüklenen oda önizlemesi */
   const [place2, setPlace2] = useState<null | { name: string | null; w: number; d: number }>(null);
   const place2Ref = useRef(place2);
+  /** Sade 2D: düz renkli plan, odaya tıkla-ölçü yaz, sürükle-taşı, şekil çiz */
+  const [simple, setSimpleS] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem("kte_simple2") === "0") setSimpleS(false); } catch { /* yok say */ } }, []);
+  const setSimple = (v: boolean) => { setSimpleS(v); try { localStorage.setItem("kte_simple2", v ? "1" : "0"); } catch { /* yok say */ } };
+  const simpleRef = useRef(simple);
+  simpleRef.current = simple;
+  /** çizilmekte olan çokgen (Şekil çiz) */
+  const [poly, setPoly] = useState<Pt[] | null>(null);
+  const polyRef = useRef(poly);
+  polyRef.current = poly;
+  const polyTap = useRef<{ t: number; x: number; y: number } | null>(null);
   place2Ref.current = place2;
   const [roomMenu2, setRoomMenu2] = useState(false);
   const [ghost2, setGhost2] = useState<null | { pts: Pt[]; label: string; ok: boolean }>(null);
@@ -936,6 +947,41 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     rectNew.current = new Set();
     setNote(`✂️ ${r.cuts} yerden kesildi${r.removed ? `, ev dışında kalan ${r.removed} parça silindi` : ""}${rooms.length > cur.rooms.length ? `, ${rooms.length - cur.rooms.length} yeni oda bulundu` : ""}. Fazla parçaya tıklayıp “Sil” ile silebilirsin. Beğenmezsen Geri al.`);
   }
+  /** Şekil çizerken: yataya/dikeye düzle, yakındaki duvar ucuna ya da duvar çizgisine yapış */
+  function polySnap(raw: Pt): Pt {
+    let q = sn(raw);
+    const pts = polyRef.current, L = pts?.[pts.length - 1];
+    if (L) {
+      const dx = q.x - L.x, dy = q.y - L.y, a = Math.abs(Math.atan2(dy, dx)) % (Math.PI / 2);
+      if (a < 0.09) q = { x: q.x, y: L.y }; else if (a > Math.PI / 2 - 0.09) q = { x: L.x, y: q.y };
+    }
+    const tol = 14 / viewRef.current.s;
+    if (pts && pts.length >= 3 && dist(pts[0], q) < tol) return pts[0];
+    let best: Pt | null = null, bd = tol;
+    for (const w of dataRef.current.walls) for (const e of [w.a, w.b]) { const d0 = dist(e, raw); if (d0 < bd) { bd = d0; best = e; } }
+    if (best) return { ...best };
+    bd = 10 / viewRef.current.s;
+    for (const w of dataRef.current.walls) {
+      const pr = segProject(raw, w.a, w.b);
+      if (pr.d < bd + w.t / 2 && pr.t > 0 && pr.t < 1) { bd = pr.d - w.t / 2; best = { x: round3(w.a.x + (w.b.x - w.a.x) * pr.t), y: round3(w.a.y + (w.b.y - w.a.y) * pr.t) }; }
+    }
+    if (best && L) { // düzlemeyi koru: aynı yatay/dikey hatta kal
+      if (Math.abs(q.y - L.y) < 1e-6 && Math.abs(best.y - L.y) > 0.02) best = q;
+      else if (Math.abs(q.x - L.x) < 1e-6 && Math.abs(best.x - L.x) > 0.02) best = q;
+    }
+    return best ?? q;
+  }
+  function finishPoly() {
+    const pts = polyRef.current;
+    setPoly(null);
+    setHover(null);
+    if (!pts || pts.length < 3) { if (pts?.length) setNote("En az 3 köşe gerekli."); return; }
+    const cur = dataRef.current;
+    const ids = pts.map(() => uid());
+    ids.forEach((id) => rectNew.current.add(id));
+    apply({ ...cur, walls: [...cur.walls, ...pts.map((a, k) => ({ id: ids[k], a, b: pts[(k + 1) % pts.length], t: fullRef.current.defT, color: WALL_COLOR }))] });
+    setNote(`${pts.length} köşeli şekil eklendi. Bitince “✂️ Duvarları kes”: kesişen duvarlar bölünür, yeni odalar bulunur.`);
+  }
   /** 2D görünümü eve yaklaştır ve evi düz (eksenine hizalı) göster */
   function fitHouse() {
     const el = wrap.current, mw = mainWalls(dataRef.current);
@@ -950,14 +996,23 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     setView({ s, ox: W / 2 - cw.x * s, oy: H / 2 - cw.y * s, r: -th });
   }
 
+  const roomDims = useMemo(() => {
+    const m = new Map<string, string | null>();
+    if (!simple) return m;
+    const f2 = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
+    for (const r of data.rooms) {
+      try { const b = roomBox(data, r.id); m.set(r.id, b && b.rect ? `${f2(b.x1 - b.x0)} × ${f2(b.y1 - b.y0)}` : null); } catch { m.set(r.id, null); }
+    }
+    return m;
+  }, [data, simple]);
   // ---------- çizim (components/editor/drawPlan.ts) ----------
   const draw = useCallback(() => {
     if (!cv.current || !wrap.current) return;
     const pl = place2Ref.current, hv = hoverRef.current;
     const gh = ghost2 ?? (pl && hv ? { pts: placeRect(hv, pl.w, pl.d, 0), label: `${pl.name ?? "Oda"} ${String(pl.w).replace(".", ",")}×${String(pl.d).replace(".", ",")}`, ok: true } : null);
-    drawPlan(cv.current, wrap.current, { data, full, fi, view, sel, hover: hv, chain, snapInfo: snapRef.current, tool, pick, envPick, regions, roomCanvases, joins, placeOn, ghost: gh });
+    drawPlan(cv.current, wrap.current, { data, full, fi, view, sel, hover: hv, chain, snapInfo: snapRef.current, tool, pick, envPick, regions, roomCanvases, joins, placeOn, ghost: gh, line: poly ? (hv ? [...poly, hv] : poly) : null, plain: simple, roomDim: (id) => roomDims.get(id) ?? null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, full, fi, view, sel, chain, tool, pick, envPick, regions, roomCanvases, joins, ghost2, place2]);
+  }, [data, full, fi, view, sel, chain, tool, pick, envPick, regions, roomCanvases, joins, ghost2, place2, poly, simple, roomDims]);
   drawRef.current = draw;
 
   useEffect(() => {
@@ -1109,6 +1164,25 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
 
     if (t === "trim") {
       drag.current = pan(() => trimAt(toWorld(p.x, p.y)));
+      return;
+    }
+
+    if (t === "poly" && e.button === 0) {
+      drag.current = pan(() => {
+        const q = polySnap(toWorld(p.x, p.y));
+        const cur = polyRef.current ?? [];
+        const now = performance.now(), lt = polyTap.current;
+        polyTap.current = { t: now, x: p.x, y: p.y };
+        if (cur.length >= 3) {
+          const f = toScreen(cur[0]);
+          if (Math.hypot(f.x - p.x, f.y - p.y) <= 16) { finishPoly(); return; }
+          if (lt && now - lt.t < 400 && Math.hypot(lt.x - p.x, lt.y - p.y) < 8) { finishPoly(); return; }
+        }
+        const last = cur[cur.length - 1];
+        if (last && dist(last, q) < 0.05) return;
+        setPoly([...cur, q]);
+        if (!cur.length) setNote("Köşelere sırayla tıkla. Kapatmak için ilk noktaya (kırmızı) tıkla ya da çift tıkla.");
+      });
       return;
     }
 
@@ -1310,6 +1384,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         }
       }
     }
+    if (simpleRef.current) {
+      const rs0 = rasterize(d.walls);
+      const hr = d.rooms.find((r) => { const reg = regionAt(rs0, r.seed); return !!reg && !reg.open && inRegion(reg, w); });
+      if (hr) {
+        setSel({ k: "room", id: hr.id });
+        setCorners([]); setCornerSel(-1);
+        const hb0 = roomBox(d, hr.id);
+        drag.current = hb0?.rect ? { kind: "rmove", id: hr.id, start: w, base: d, free: standalone(d, hr.id), th: hb0.th ?? 0, before: cloneFull(), moved: false } : pan();
+        return;
+      }
+    }
     for (let i = d.items.length - 1; i >= 0; i--) {
       const it = d.items[i];
       const lp = itemLocal(it, w);
@@ -1401,6 +1486,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       if (t !== "wall") snapRef.current = null;
       if (t === "wall") setHover(snapWall(wpt, chainRef.current));
       else if (t === "plot" && !dataRef.current.plot.closed) setHover(sn(wpt));
+      else if (t === "poly") setHover(polySnap(wpt));
       else if (t === "door" || t === "window" || t === "xstair") setHover(wpt);
       else if (t === "stair" || t === "furn" || t === "env" || t === "build") setHover(sn(wpt));
     };
@@ -1770,6 +1856,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   }
   function chooseTool(t: Tool) {
     setTool(t);
+    setPoly(null);
     setChain(null);
     chainFirst.current = null;
     setHover(null);
@@ -2831,6 +2918,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         redo();
       } else if ((e.key === "Delete" || e.key === "Backspace") && selRef.current) {
         deleteSel();
+      } else if (toolRef.current === "poly" && polyRef.current && (e.key === "Enter" || e.key === "Escape")) {
+        if (e.key === "Enter") finishPoly(); else { setPoly(null); setHover(null); setNote("Şekil iptal edildi."); }
       } else if (toolRef.current === "wall" && chainRef.current && /^[0-9.,]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         openLenDraw(e.key);
@@ -2867,6 +2956,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   }, 0);
 
   function hint() {
+    if (!is3d && simple && tool === "select" && (!sel || sel.k === "room")) return "Odaya tıkla: ölçüsünü yaz. Odayı tutup sürükle: taşı ya da başka odayla yer değiştir. Alttan şekil çiz.";
     if (tool === "plot") {
       if (plot.closed) return "Arsa köşelerini sürükle, kenarın altındaki + ile yeni köşe ekle.";
       return nP === 0
@@ -2939,7 +3029,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     return () => { mo.disconnect(); root.removeEventListener("click", click); };
   });
   const GROUPS: [string, string, Tool[]][] = [
-    ["ciz", "✏️ Çiz", is3d ? ["wall", "door", "window", "room"] : ["plot", "wall", "rect", "trim", "door", "window", "room"]],
+    ["ciz", "✏️ Çiz", is3d ? ["wall", "door", "window", "room"] : ["plot", "wall", "rect", "poly", "trim", "door", "window", "room"]],
     ["yer", "🪑 Yerleştir", ["furn", "env", "stair", "xstair", "balcony"]],
     ["yapi", "🏠 Yapı", ["build", "roof"]],
   ];
@@ -2953,6 +3043,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     ["plot", "Arsa"],
     ["wall", "Duvar"],
     ["rect", "▭ Dikdörtgen"],
+    ["poly", "⬠ Şekil çiz"],
     ["trim", "✂ Kırp"],
     ["door", "Kapı"],
     ["window", "Pencere"],
@@ -3048,7 +3139,14 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           )}
         </span>
       </div>
+      {!is3d && simple ? (
+      <div className="tools modes groups simplebar">
+        <span className="muted small">✏️ Sade 2D · odaya tıkla: ölçü yaz · tut-sürükle: taşı</span>
+        <button onClick={() => { setSimple(false); chooseTool("select"); }} title="Kapı, pencere, eşya, arsa, merdiven, çatı… tüm araçlar">⋯ Tüm araçlar</button>
+      </div>
+      ) : (
       <div className="tools modes groups">
+        {!is3d && <button className="simpbtn" onClick={() => { setSimple(true); setGrp(null); chooseTool("select"); }} title="Sade 2D: sadece oda ve şekil">◻ Sade 2D</button>}
         <button className={tool === "select" && !draw3 ? "on" : ""} onClick={() => { chooseTool("select"); setDraw3(null); setGrp(null); }}>Seç</button>
         {GROUPS.map(([g, l, ts]) => (
           <button key={g} className={"grp" + (curGrp === g ? " on" : "") + (guideTool && ts.includes(guideTool as Tool) && curGrp !== g ? " glow" : "")} aria-expanded={curGrp === g} onClick={() => setGrp(curGrp === g ? null : g)}>
@@ -3056,8 +3154,9 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           </button>
         ))}
       </div>
+      )}
       </div>
-      {curGrp && (
+      {curGrp && !(simple && !is3d) && (
         <div className="tools modes subtools">
           {GROUPS.find((x) => x[0] === curGrp)![2].map((t) => (
             <button key={t} className={(tool === t || (is3d && ((t === "wall" && draw3 === "wall") || (t === "room" && draw3 === "room"))) ? "on" : "") + (guideTool === t && tool !== t ? " glow" : "")} onClick={() => pickTool3(t)}>
@@ -3181,7 +3280,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             }}
           />
           <div className="hint">{note || hint()}</div>
-          {!is3d && cmpBase && (
+          {!is3d && cmpBase && !(simple && sel?.k === "room") && (
             <div className="cmpban" onPointerDown={(e) => e.stopPropagation()}>
               <span>✏️ 2D'de düzenliyorsun. Bitince:</span>
               <button className="primary" onClick={() => { setIs3d(true); setSel(null); setChain(null); setCmpOpen(JSON.stringify(cmpBase.floors) !== JSON.stringify(fullRef.current.floors)); }}>🔍 3D'de önce / şimdi farkını gör</button>
@@ -3189,7 +3288,10 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           )}
           {!is3d && tool !== "plot" && (
             <div className="draw2bar" onPointerDown={(e) => e.stopPropagation()}>
+              {simple && <button className={tool === "select" && !place2 ? "on" : ""} onClick={() => { chooseTool("select"); setPlace2(null); }}>👆 Seç / taşı</button>}
               <button className={tool === "rect" ? "on" : ""} onClick={() => chooseTool(tool === "rect" ? "select" : "rect")}>▭ Dikdörtgen çiz</button>
+              <button className={tool === "poly" ? "on" : ""} onClick={() => chooseTool(tool === "poly" ? "select" : "poly")}>⬠ Şekil çiz</button>
+              {tool === "poly" && poly && poly.length >= 3 && <button className="primary" onClick={finishPoly}>✓ Şekli kapat</button>}
               <button onClick={cutAll} title="Kesişen duvarları kesişme yerlerinden böl, ev dışına taşan parçaları sil">✂️ Duvarları kes</button>
               <span className="rmwrap">
                 <button className={place2 ? "on" : ""} onClick={() => { if (place2) { setPlace2(null); setRoomMenu2(false); } else setRoomMenu2((v) => !v); }}>{place2 ? `✕ ${place2.name ?? "Oda"} koymayı bırak` : "▭ Oda ekle ▾"}</button>
@@ -3203,6 +3305,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                   </div>
                 )}
               </span>
+            </div>
+          )}
+          {!is3d && simple && selRoom && tool === "select" && (
+            <div className="rmcard" onPointerDown={(e) => e.stopPropagation()}>
+              <div className="rmhead">
+                <input value={selRoom.name} onChange={(e) => patchRoom(selRoom.id, (r) => ({ ...r, name: e.target.value }))} aria-label="Oda adı" />
+                <button onClick={() => setSel(null)} aria-label="Kapat">✕</button>
+              </div>
+              <RoomEdit fl={data} roomId={selRoom.id} onApply={(fn, nt) => { apply(fn(dataRef.current)); if (nt) setNote(nt); }} />
+              <span className="muted small">✋ Odayı tutup sürükle: {standalone(data, selRoom.id) ? "serbestçe taşınır." : "başka odanın üstüne bırak, yer değiştirsinler."}</span>
+              <button className="danger" onClick={deleteSel}>🗑 Odayı sil</button>
             </div>
           )}
           {marq && <div className="marq" style={{ left: Math.min(marq.x0, marq.x1), top: Math.min(marq.y0, marq.y1), width: Math.abs(marq.x1 - marq.x0), height: Math.abs(marq.y1 - marq.y0) }} />}
@@ -3258,7 +3371,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           )}
         </div>
 
-        {panel && !(!is3d && tool === "select" && !sel) && (
+        {panel && !(!is3d && tool === "select" && !sel) && !(!is3d && simple && (!sel || sel.k === "room")) && (
           <aside className="side">
             {sel3Panel && (<div className="row3back"><button onClick={() => { setSel(null); setPick3(null); }}>← 3D görünüm paneline dön</button></div>)}
             {is3d && PANEL3.includes(tool) && (

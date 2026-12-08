@@ -31,11 +31,17 @@ export type PlanState = {
   placeOn: (p: Pt, w: number) => { wall: Wall; pos: number } | null;
   /** yerleştirilecek / sürüklenen odanın önizleme dikdörtgeni (iç ölçü) */
   ghost?: { pts: Pt[]; label: string; ok: boolean } | null;
+  /** çizilmekte olan çokgenin köşeleri (açık çizgi) */
+  line?: Pt[] | null;
+  /** sade 2D: doku, eşya yok; düz renkli odalar ve ölçüleri */
+  plain?: boolean;
+  /** oda ölçüsü (dikdörtgen odalarda "4,2 × 3,6") */
+  roomDim?: (id: string) => string | null;
 };
 
 /** 2B planın tamamını tuvale çizer (ızgara, arsa, odalar, duvarlar, açıklıklar, eşyalar, ölçüler) */
 export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState) {
-  const { data, full, fi, view, sel, hover, chain, snapInfo, tool, pick, envPick, regions, roomCanvases, joins, placeOn, ghost } = st;
+  const { data, full, fi, view, sel, hover, chain, snapInfo, tool, pick, envPick, regions, roomCanvases, joins, placeOn, ghost, line, plain, roomDim } = st;
   const { plot, walls, openings, rooms, stairs, items, env } = data;
   const dpr = window.devicePixelRatio || 1;
   const W = el.clientWidth;
@@ -53,6 +59,7 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
   g.fillRect(0, 0, W, H);
   const { s, ox, oy } = view;
   const rot = view.r ?? 0;
+  labelRot = rot;
   const S = (p: Pt) => ({ x: p.x * s + ox, y: p.y * s + oy });
   // görünüm dönüşü: çizim tuvalin merkezi etrafında döner; pusula ve ölçek çubuğu sabit kalır
   g.save();
@@ -99,7 +106,7 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
     g.beginPath();
     sp.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
     g.closePath();
-    g.fillStyle = texPattern(g, "grass", "#a9c98a", s, ox, oy, 0.12) ?? "rgba(122,160,92,0.16)";
+    g.fillStyle = plain ? "rgba(122,160,92,0.12)" : texPattern(g, "grass", "#a9c98a", s, ox, oy, 0.12) ?? "rgba(122,160,92,0.16)";
     g.fill();
   }
   if (pts.length >= 2 || (pts.length === 1 && hover)) {
@@ -124,8 +131,9 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
     const cvs = roomCanvases.get(r.id);
     const reg = regions.get(r.id);
     if (!cvs || !reg) continue;
-    const tex = r.floor && r.floor !== "none" ? r.floor : "";
-    const img = roomImage(g, cvs, reg, tex, floorColor(r.floor, r.floorColor, r.color), r.color + "c0");
+    const tex = r.floor && r.floor !== "none" && !plain ? r.floor : "";
+    const isS = sel?.k === "room" && sel.id === r.id;
+    const img = plain ? roomImage(g, cvs, reg, "", isS ? "#f6dcb4" : "#faf6ec", isS ? "#f6dcb4" : "#faf6ec") : roomImage(g, cvs, reg, tex, floorColor(r.floor, r.floorColor, r.color), r.color + "c0");
     if (img) g.drawImage(img.cv, img.x * s + ox, img.y * s + oy, img.w * s, img.h * s);
   }
 
@@ -279,8 +287,33 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
   }
   // eşyalar (halılar altta)
   const ordered = [...items].sort((a, b) => (a.shape === "rug" ? 0 : 1) - (b.shape === "rug" ? 0 : 1));
-  for (const it of ordered) drawItem(g, it, s, ox, oy, { selected: sel?.k === "item" && sel.id === it.id, label: true });
+  if (!plain) for (const it of ordered) drawItem(g, it, s, ox, oy, { selected: sel?.k === "item" && sel.id === it.id, label: true });
   if (tool === "furn" && pick && hover) drawItem(g, { x: hover.x, y: hover.y, rot: 0, w: pick.w, d: pick.d, shape: pick.shape, color: pick.color, name: pick.name }, s, ox, oy, { ghost: true });
+  if (line && line.length) {
+    const sp = line.map((q) => ({ x: q.x * s + ox, y: q.y * s + oy }));
+    g.beginPath();
+    sp.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+    g.strokeStyle = "#d9822b";
+    g.lineWidth = 3;
+    g.stroke();
+    sp.forEach((q, i) => {
+      g.beginPath();
+      g.arc(q.x, q.y, i === 0 ? 8 : 5, 0, Math.PI * 2);
+      g.fillStyle = i === 0 ? "#c2410c" : "#fff";
+      g.fill();
+      g.strokeStyle = "#d9822b";
+      g.lineWidth = 2;
+      g.stroke();
+    });
+    for (let i = 1; i < line.length; i++) {
+      const L = dist(line[i - 1], line[i]);
+      if (L > 0.05) label(g, fmt(L) + " m", (sp[i - 1].x + sp[i].x) / 2, (sp[i - 1].y + sp[i].y) / 2 - 14, "#8a4b0b");
+    }
+  }
+  if (tool === "poly" && hover && !(line && line.length)) {
+    const h = S(hover);
+    g.beginPath(); g.arc(h.x, h.y, 5, 0, Math.PI * 2); g.fillStyle = "#d9822b"; g.fill();
+  }
   if (ghost && ghost.pts.length > 2) {
     const sp = ghost.pts.map((q) => ({ x: q.x * s + ox, y: q.y * s + oy }));
     g.beginPath();
@@ -507,8 +540,10 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
       label(g, t === r.name ? t : t.slice(0, -1) + "…", q.x, q.y, "#2a2a24", true);
       continue;
     }
+    let dm = plain && roomDim ? roomDim(r.id) : null;
+    if (dm) { g.font = "400 12px system-ui"; if (g.measureText(dm + " m · " + fmt(reg.area) + " m²").width + 12 > avail) dm = null; }
     label(g, r.name, q.x, q.y - 9, isSel ? "#8a4b0b" : "#2a2a24", true);
-    label(g, fmt(reg.area) + " m²", q.x, q.y + 9, isSel ? "#8a4b0b" : "#4a4638", false);
+    label(g, (dm ? dm + " m · " : "") + fmt(reg.area) + " m²", q.x, q.y + 9, isSel ? "#8a4b0b" : "#4a4638", false);
   }
 
   // duvar ölçüleri
@@ -592,6 +627,7 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
   }
 
   g.restore();
+  labelRot = 0;
   // pusula (kuzey oku)
   {
     const cx = W - 36;
@@ -641,7 +677,19 @@ export function drawPlan(c: HTMLCanvasElement, el: HTMLDivElement, st: PlanState
   g.fillText(m >= 1 ? `${m} m` : `${m * 100} cm`, bx + 4, by - 6);
 }
 
+let labelRot = 0; // görünüm dönükken yazılar düz kalsın
 function label(g: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, bold = true) {
+  if (labelRot) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(-labelRot);
+    const r = labelRot;
+    labelRot = 0;
+    label(g, text, 0, 0, color, bold);
+    labelRot = r;
+    g.restore();
+    return;
+  }
   g.font = `${bold ? 600 : 400} 12px system-ui`;
   g.textAlign = "center";
   g.textBaseline = "middle";

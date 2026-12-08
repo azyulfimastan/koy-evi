@@ -703,3 +703,15 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .wzsvg.pick{cursor:pointer}
 .wroom.hot{outline:3px solid #3f6b2a;background:#eaf3e2;border-radius:10px}
 .draw2bar button.on{background:#3f6b2a;color:#fff}
+/* v3.67 sade 2D */
+.simplebar{align-items:center;gap:10px}
+.simplebar .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.simpbtn{background:#eef4ea}
+.rmcard{position:absolute;right:12px;top:12px;z-index:25;width:290px;max-height:calc(100% - 24px);overflow:auto;background:#fffdf8;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:10px;display:flex;flex-direction:column;gap:8px}
+.rmcard .rmhead{display:flex;gap:6px}
+.rmcard .rmhead input{flex:1;font-weight:600;font-size:15px}
+.rmcard .rmpanel{margin:0}
+.rmcard .rmpanel .row input{width:64px}
+@media (max-width:700px){.rmcard{left:8px;right:8px;top:auto;bottom:86px;width:auto;max-height:45%}.simplebar .muted{display:none}.draw2bar{flex-wrap:wrap;right:12px}}
+.cmpban:not(.c3){bottom:84px}
+@media (max-width:700px){.cmpban:not(.c3){bottom:132px;right:8px;left:8px;max-width:none}.rmcard{top:52px;bottom:auto;max-height:55%}}

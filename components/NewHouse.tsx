@@ -2,11 +2,11 @@
 import { useState } from "react";
 import QuickHouse from "./QuickHouse";
 import Wizard from "./Wizard";
-import { HOUSE_TEMPLATES, emptyOurs } from "@/lib/templates";
+import { emptyOurs } from "@/lib/templates";
 import { getWho } from "@/lib/who";
 import type { FullData } from "@/lib/types";
 
-type Start = "quick" | "tpl" | "rooms" | "empty";
+type Start = "quick" | "rooms" | "empty";
 
 /** Tek yeni ev penceresi: 1) arsa  2) nereden başlayalım  3) seçilen yolun ayarları → oluştur */
 export default function NewHouse({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
@@ -17,11 +17,10 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
   const [pd, setPd] = useState("40");
   const [start, setStart] = useState<Start>("quick");
   const [go, setGo] = useState<Start | null>(null);
-  const [tpl, setTpl] = useState(HOUSE_TEMPLATES[0]?.key ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const num = (v: string, def: number) => { const n = parseFloat(v.replace(",", ".")); return isFinite(n) && n >= 6 && n <= 300 ? n : def; };
-  const onlyRupca = (k: Start) => !rupca && (k === "quick" || k === "tpl");
+  const onlyRupca = (k: Start) => !rupca && k === "quick";
 
   async function post(nm: string, data: unknown) {
     setBusy(true);
@@ -40,7 +39,6 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
   function next() {
     if (onlyRupca(start)) return;
     if (start === "empty") return void post(rupca ? "Boş arsa · Rupça" : "Boş arsa", emptyPlot());
-    if (start === "tpl") { const t = HOUSE_TEMPLATES.find((x) => x.key === tpl); return void (t && post(t.name, t.make({ tri }))); }
     setGo(start);
   }
 
@@ -58,7 +56,6 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
 
   const cards: [Start, string, string][] = [
     ["quick", "⚡ Hızlı ev", "Birkaç tıkla: şekil, yan yapı, çatı, görünüm. Odalar adlı ve eşyalı gelir."],
-    ["tpl", "🏠 Hazır evlerden seç", "MODERN, RUPCA ve diğer hazır evler; sonra istediğin gibi değiştir."],
     ["rooms", "📐 Oda oda ben söyleyeyim", "Kaç kat, kaç oda, kaç m², balkon, çatı: sen belirle, ev çizilsin."],
     ["empty", "✏️ Boş arsa", "Arsa, yollar ve komşular hazır; evi kendin çiz."],
   ];
@@ -97,17 +94,6 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
             </button>
           ))}
         </div>
-        {start === "tpl" && !onlyRupca("tpl") && (
-          <div className="tpls nhtpls" role="radiogroup" aria-label="Hazır ev">
-            {HOUSE_TEMPLATES.map((t) => (
-              <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
-                <b>{t.name}</b>
-                <span>{t.desc}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
         <h3><i>3</i> Adı <span className="muted small">(boş bırakırsan otomatik)</span></h3>
         <div className="nhfoot">
           <input placeholder="örn. Köy evi 1" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") next(); }} aria-label="Evin adı" />
