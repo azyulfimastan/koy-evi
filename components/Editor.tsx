@@ -128,6 +128,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const noop = useCallback(() => {}, []);
   const [draw3, setDraw3] = useState<null | "wall" | "room">(null);
   const [katMenu, setKatMenu] = useState(false);
+  const [guide3, setGuide3] = useState(false);
   const v3eff = useMemo<V3>(() => (inWalk ? { ...v3, sec: "none", floors: "all" } : draw3 ? { ...v3, sec: "none", floors: "upto", roof: false } : v3), [v3, inWalk, draw3]);
   const [cat, setCat] = useState(CATS[0]);
   const [cust, setCust] = useState({ name: "", w: "100", d: "60", h: "75", color: "#d9d3b8" });
@@ -1664,7 +1665,20 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     setCat("Özel");
   }
   const patchStair = (id: string, f: (q: Stair) => Stair) => apply({ ...dataRef.current, stairs: dataRef.current.stairs.map((q) => (q.id === id ? f(q) : q)) });
+  const inside3 = v3.floors === "upto" && v3.sec === "h";
+  /** 3D: evin içini gör (seçili kata tepeden, çatısız) / dışarıdan bütün ev */
+  function viewInside(on: boolean, k = fi) {
+    if (on) {
+      setSecPos(+((floorBases(fullRef.current)[k] ?? 0) + 1.3).toFixed(2));
+      setV3((v) => ({ ...v, sec: "h", floors: "upto", roof: false }));
+      setCmd3({ preset: "top", n: Date.now() });
+    } else {
+      setV3((v) => ({ ...v, sec: "none", floors: "all", roof: true }));
+      setCmd3({ preset: "corner", n: Date.now() });
+    }
+  }
   function chooseFloor(i: number) {
+    if (is3d && inside3) setSecPos(+((floorBases(fullRef.current)[i] ?? 0) + 1.3).toFixed(2));
     setFi(i);
     setSel(null);
     setChain(null);
@@ -2752,6 +2766,26 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           </div>
         </div>
       )}
+      {guide3 && (
+        <div className="modal" role="dialog" aria-label="3D rehber" onClick={(e) => e.target === e.currentTarget && setGuide3(false)}>
+          <div className="mcard g3card">
+            <div className="mhead"><b>📘 3D'de ev tasarımı — kısa rehber</b><button className="ghost" onClick={() => setGuide3(false)} aria-label="Kapat">✕</button></div>
+            <ol className="g3list">
+              <li><b>Başla:</b> Evlerim → <b>⚡ Hızlı ev</b>: şekil, yan yapı, görünüm, çatı, çit seç → <b>Evi oluştur</b>. Ev bizim arsaya yerleşik, odalar adlı ve eşyalı gelir.</li>
+              <li><b>Dön, bak:</b> sol tuşla sürükle = döndür · sağ tuşla sürükle = kaydır · tekerlek = yaklaş. Üstte <b>Köşe / Ön / Yan / Üst</b>.</li>
+              <li><b>İçini gör:</b> sağda <b>Kata tepeden bak → Zemin kat / 1. kat</b>. Odaya sağ tık → <b>🔍 Odaya gir</b>.</li>
+              <li><b>Duvar:</b> sağ tık → kapı / pencere ekle, duvarı böl, cepheyi dışarı çıkar, köşe balkonu, bitişik garaj, sil.</li>
+              <li><b>Kapı, pencere:</b> sol tuşla tutup duvar boyunca kaydır · sağ tık → tür (çelik, sürgülü cam, kepenkli…), genişlik.</li>
+              <li><b>Oda:</b> zemine sağ tık → adını seç (Salon, Mutfak…) · <b>Bu odayı eşyala</b>. Sol altta <b>Tüm evi eşyala</b>.</li>
+              <li><b>Yeni duvar / oda:</b> sol altta <b>✏️ Duvar çiz</b> (tıkla, tıkla; rakam yazıp Enter = tam ölçü) veya <b>▭ Oda ekle</b> (en × boy).</li>
+              <li><b>Eşya, çevre, merdiven, balkon:</b> üstte <b>Yerleştir</b> → listeden seç → 3D zemine tıkla. Tut-sürükle ile taşı.</li>
+              <li><b>Görünüm:</b> sağda <b>Malzeme ve renkler</b> → hazır cephe stili tek tıkla. Çatı: <b>Yapı → Çatı</b>.</li>
+              <li><b>Geri al:</b> Ctrl+Z · ileri: Ctrl+Y · seçileni sil: Delete · iptal: Esc.</li>
+              <li><b>Alternatif:</b> Evlerim'de <b>📋 Alternatif kopyala</b>, sonra iki-dört evi seçip <b>⚖️ Karşılaştır</b>. Aile puanı: üstte <b>💬 Aile</b>.</li>
+            </ol>
+          </div>
+        </div>
+      )}
       {showFam && (
         <div className="modal" role="dialog" aria-label="Aile görüşleri" onClick={(e) => e.target === e.currentTarget && setShowFam(false)}>
           <div className="mcard fambox">
@@ -2762,12 +2796,14 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         </div>
       )}
 
+      <div className="toprow2">
       <div className="tools floors">
         {full.floors.map((fl, i) => (
           <button key={fl.id} className={fi === i ? "on" : ""} onClick={() => chooseFloor(i)}>
             {fl.name}
           </button>
         ))}
+        {is3d && !inWalk && (<button className={"inbtn" + (inside3 ? " on" : "")} onClick={() => viewInside(!inside3)} title="Seçili katın içini tepeden gör / bütün eve dön">{inside3 ? "🏠 Dışarıdan bak" : "🔍 İçini gör"}</button>)}
         <span className="kataddw"><button className="add" onClick={() => setKatMenu((v) => !v)}>+ Kat</button>
           {katMenu && (<div className="katmenu" onMouseLeave={() => setKatMenu(false)}>
             <button onClick={() => { setKatMenu(false); addFloor("outer"); }}>🧱 Dış duvarları kopyala <small>(önerilen)</small></button>
@@ -2785,7 +2821,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           <button className="v3btn gd tourbtn" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHelpPos({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) }); setHelpMenu((v) => !v); }} aria-expanded={helpMenu} title="Yardım: demo ve adım adım izle">🎬</button>
           {helpMenu && (
             <div className="helpmenu" role="menu" style={{ top: helpPos.top, right: helpPos.right }}>
-              <button role="menuitem" onClick={() => { setHelpMenu(false); setTourOpen(true); setIs3d(false); }}>🎬 Nasıl kullanılır? (demo)</button>
+              <button role="menuitem" onClick={() => { setHelpMenu(false); setGuide3(true); }}>📘 3D'de nasıl kullanılır? (kısa rehber)</button>
+              <button role="menuitem" onClick={() => { setHelpMenu(false); setTourOpen(true); setIs3d(false); }}>🎬 Eski 2D demo</button>
               <button role="menuitem" className="replaybtn" onClick={() => { setHelpMenu(false); setReplayOpen(true); }}>🎞️ Bu evi adım adım izle</button>
             </div>
           )}
@@ -2798,6 +2835,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
             {l} {curGrp === g ? "▴" : "▾"}
           </button>
         ))}
+      </div>
       </div>
       {curGrp && (
         <div className="tools modes subtools">
@@ -3006,7 +3044,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
 
                 {/* 3B'de seçilen nesne: rengini / kaplamasını değiştir */}
                 {(() => {
-                  if (!pick3) return <div className="muted small">Bir duvara, zemine, eşyaya, çatıya veya ağaca dokun; rengini burada değiştirirsin.</div>;
+                  if (!pick3) return <div className="hint3"><b>Sol tık:</b> seç, ayarları burada · <b>Sağ tık:</b> seçenekler (kapı/pencere ekle, oda adı, eşyala, odaya gir, sil…) · <b>Tut-sürükle:</b> eşya, kapı, pencere taşı. <button className="linkbtn" onClick={() => setGuide3(true)}>📘 Kısa rehber</button></div>;
                   if (pick3.k === "wall") {
                     const w = full.floors[pick3.floor]?.walls.find((q) => q.id === pick3.id);
                     if (!w) return null;

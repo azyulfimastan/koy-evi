@@ -8,6 +8,7 @@ import { getWho, setWho } from "@/lib/who";
 import Compare from "./Compare";
 import Replay from "./Replay";
 import Wizard from "./Wizard";
+import QuickHouse from "./QuickHouse";
 import { normalizeFull } from "@/lib/types";
 import type { FullData } from "@/lib/types";
 import { downloadBackup, parseBackup, stamp } from "@/lib/backup";
@@ -29,7 +30,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const [name, setName] = useState("");
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [err, setErr] = useState("");
-  const [tpl, setTpl] = useState("empty");
+  const [tpl, setTpl] = useState("bosbizim");
   const [tri, setTri] = useState(false); // RUPCA evleri: üstteki 176 m² üçgen arsaya dahil mi?
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
@@ -39,6 +40,8 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const [sel, setSel] = useState<string[]>([]);
   const [cmp, setCmp] = useState(false);
   const [wiz, setWiz] = useState(false);
+  const [qh, setQh] = useState(false);
+  const [moreTpl, setMoreTpl] = useState(false);
   const [who, setWhoS] = useState("");
   const [whoEdit, setWhoEdit] = useState(false);
   const [whoIn, setWhoIn] = useState("");
@@ -215,10 +218,16 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </form>
       )}
 
-      <button type="button" className="wizbtn" onClick={() => setWiz(true)}>
-        <b>✨ Hadi beraber oluşturalım</b>
-        <span>Çizmeden, sadece rakam gir: oda, kat, balkon… Ev kendiliğinden 2D ve 3D çıksın.</span>
-      </button>
+      <div className="startcards">
+        <button type="button" className="wizbtn qhbtn" onClick={() => setQh(true)}>
+          <b>⚡ Hızlı ev <em>önerilen</em></b>
+          <span>Bizim arsaya, birkaç tıkla: şekil, yan yapı, görünüm, çatı, çit. Odalar adlı ve eşyalı gelir. Ailecek 10 dakikada bir alternatif.</span>
+        </button>
+        <button type="button" className="wizbtn" onClick={() => setWiz(true)}>
+          <b>✨ Ayrıntılı sihirbaz</b>
+          <span>Oda oda ölçü gir: kaç oda, kaç m², balkon, kat. Her şeyi kendin belirle.</span>
+        </button>
+      </div>
 
       <form className="newp" onSubmit={create}>
         <div className="newrow">
@@ -226,12 +235,18 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
           <button className="primary">+ Yeni ev</button>
         </div>
         <div className="tpls" role="radiogroup" aria-label="Başlangıç">
-          {TEMPLATES.map((t) => (
+          {TEMPLATES.filter((t, i) => moreTpl || i < 7 || t.key === tpl).map((t) => (
             <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
               <b>{t.name}</b>
               <span>{t.desc}</span>
             </button>
           ))}
+          {!moreTpl && TEMPLATES.length > 7 && (
+            <button type="button" className="tpl more" onClick={() => setMoreTpl(true)}>
+              <b>Diğer hazır örnekler ▾</b>
+              <span>{TEMPLATES.length - 7} örnek daha (revize1–16, eski örnekler, 2. ve 3. arsa)</span>
+            </button>
+          )}
         </div>
         {TEMPLATES.find((t) => t.key === tpl)?.ask === "triangle" && (
           <div className="triask" role="group" aria-label="Üçgen arsa">
@@ -312,6 +327,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </div>
       )}
       {cmp && <Compare ids={sel} onClose={() => setCmp(false)} onSummary={(id) => { setCmp(false); setSumId(id); }} />}
+      {qh && <QuickHouse onClose={() => setQh(false)} onCreated={(id) => { setQh(false); onOpen(id); }} />}
       {wiz && <Wizard onClose={() => setWiz(false)} onCreated={(id) => { setWiz(false); onOpen(id); }} />}
       {rp && <Replay full={rp.full} name={rp.name} onClose={() => setRp(null)} />}
       {sumId && <Summary id={sumId} onClose={() => { setSumId(null); load(); }} />}

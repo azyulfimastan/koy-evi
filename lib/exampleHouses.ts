@@ -9,9 +9,9 @@ import { siteEntrance, siteLandscape, solarFit } from "./solar";
 import { fixRoads } from "./roadfix";
 import { PLOT_R_FULL, PLOT_R_MAIN } from "./ourPlot";
 
-type Struct = "sundurma" | "garaj" | "kisbahcesi" | "caybahcesi";
-type Shape = "rect" | "square" | "L";
-type Ex = { shape: Shape; stairs: "in" | "out"; struct: Struct; detached?: boolean; wingSide?: "S" | "E" | "W" };
+export type Struct = "sundurma" | "garaj" | "kisbahcesi" | "caybahcesi";
+export type Shape = "rect" | "square" | "L";
+export type Ex = { shape: Shape; stairs: "in" | "out"; struct: Struct; detached?: boolean; wingSide?: "S" | "E" | "W" };
 
 const SN: Record<Struct, string> = { sundurma: "Sundurmalı", garaj: "Garajlı", kisbahcesi: "Kış bahçeli", caybahcesi: "Çay bahçeli" };
 const SHN: Record<Shape, string> = { rect: "Dikdörtgen", square: "Kare", L: "L şekilli" };
@@ -133,7 +133,13 @@ export const REVIZE: ExampleDef[] = LIST.map((ex, i) => ({
   name: `revize${i + 1}`,
   desc: `${EXAMPLES[i].name.replace(/^\d+\.\s*/, "")} · bizim arsaya göre · alt 120 · üst 140 m² · hobi yeri${ex.detached ? " + garaj" : ""}`,
   ask: "triangle" as const,
-  make: (opt?: { tri?: boolean }) => {
+  make: (opt?: { tri?: boolean }) => makeRevize(ex, !!opt?.tri),
+}));
+
+/** revize evi: bizim arsaya yerleşik, yollar, giriş, peyzaj dahil */
+export function makeRevize(ex: Ex, tri = false) {
+  {
+    const opt = { tri };
     const full = build(ex, true).full;
     full.plot.points = (opt?.tri ? PLOT_R_FULL : PLOT_R_MAIN).map((q) => ({ ...q }));
     full.env.objs.push(hobiObj(23.5, 8, newId()));
@@ -144,5 +150,5 @@ export const REVIZE: ExampleDef[] = LIST.map((ex, i) => ({
     full.env.objs.push(...siteEntrance(full, newId, { gate: { x: 3.0, y: 38.5 }, garage: ex.detached ? { x: 6, y: 33.5, d: 6.3 } : undefined }));
     siteLandscape(full, newId, { x: 3.0, y: 38.5 });
     return full;
-  },
-}));
+  }
+}

@@ -593,3 +593,27 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .kataddw{position:relative;display:inline-block}.katmenu{position:absolute;top:100%;left:0;z-index:70;background:#fffdf8;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;gap:2px;min-width:260px}.katmenu button{text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;font-size:14px}.katmenu button:hover{background:#f0ebdd}.katmenu small{color:#8a8576}
 .m3names{display:flex;flex-wrap:wrap;gap:3px;padding:4px 0;max-width:300px}.m3names button{font-size:12px!important;padding:4px 7px!important;border:1px solid var(--line)!important;border-radius:12px!important}.m3names button.on{background:#3f6b3f!important;color:#fff}
 .dim3 span.rname{background:#3f6b3f;color:#fff;border-color:#3f6b3f;font-size:12px;padding:2px 7px}
+.startcards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.startcards .wizbtn{margin:0}
+.qhbtn{background:linear-gradient(135deg,#2f5a35,#3f6b3f)!important;color:#fff!important;border-color:#2f5a35!important}
+.qhbtn span{color:#e6efe2!important}
+.qhbtn em{font-style:normal;font-size:11px;background:#f2c14e;color:#3a2a00;border-radius:10px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+@media (max-width:700px){.startcards{grid-template-columns:1fr}}
+.tpl.more{border-style:dashed}
+.qh .qhform{overflow:auto}
+.qhrow{margin-bottom:10px}
+.qhrow h4{margin:6px 0 4px;font-size:14px}
+.qh .wzchips button small{display:block;font-size:11px;opacity:.7}
+.qhinfo{font-size:13px;color:#555}
+.qhbtn b{color:#fff!important}
+.qh .qhform{padding-bottom:90px}
+@media (min-width:1100px){
+  .toprow2{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+  .toprow2>.tools{border-bottom:0!important;flex:none}
+  .toprow2>.tools.groups{flex:1;justify-content:flex-end}
+  .toprow2>.tools.groups button{flex:0 0 auto!important;min-width:120px}
+}
+.g3card{max-width:720px}
+.g3list{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.45}
+.tools .inbtn{border:1px solid #3f6b3f;color:#2f5a35;background:#eef5ea;font-weight:600}.tools .inbtn.on{background:#3f6b3f;color:#fff}
+.hint3{font-size:12.5px;line-height:1.5;color:#5a554c;background:#f3efe4;border-radius:8px;padding:8px 10px}.linkbtn{border:0;background:none;color:#2f5a35;text-decoration:underline;padding:0;font-size:12.5px;cursor:pointer}

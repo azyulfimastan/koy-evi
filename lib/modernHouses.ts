@@ -2,7 +2,7 @@ import type { FullData, Wall } from "./types";
 import { REVIZE } from "./exampleHouses";
 import { FACADES, applyFacade } from "./facade";
 import { dressRooms, furnishFloor } from "./furnish";
-import { GATE_PREFIX, gateName, isGate, isPerimeterFence, perimeterFence } from "./land";
+import { GATE_PREFIX, gateName, isGate, isPerimeterFence, perimeterFence, type FenceKey } from "./land";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const same = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) < 1e-3 && Math.abs(p.y - q.y) < 1e-3;
@@ -36,38 +36,55 @@ export function pushWallOut(fl: FullData["floors"][number], wid: string, dist: n
   fl.walls.push(...extra);
 }
 
-/** revize evini fotoğraflardaki gibi modernleştir */
-export function modernize(full0: FullData, opt: { cantilever: number }): FullData {
-  let full = applyFacade(full0, FACADES.find((f) => f.key === "ustahsap")!);
-  full = { ...full, roof: { ...full.roof, kind: full.roof.kind === "none" ? "none" : "hip", overhang: 1.0 } };
+export type StyleOpts = {
+  /** cephe stili anahtarı (facade.ts) */
+  look: string;
+  /** üst kat çıkması (m), 0 = yok */
+  cantilever: number;
+  roof: "hip" | "gable" | "flat" | "keep";
+  rail: "glass" | "concglass" | "hbar" | "wood" | "solid" | "keep";
+  fence: FenceKey | "keep";
+  gate: "surgulu" | "cift" | "normal";
+  windows: "modern" | "roller" | "classic" | "panjur";
+  furnish: boolean;
+};
+
+/** revize evine görünüm seçeneklerini uygula */
+export function styleHouse(full0: FullData, o: StyleOpts): FullData {
+  const st = FACADES.find((f) => f.key === o.look) ?? FACADES[0];
+  let full = applyFacade(full0, st);
+  if (o.roof !== "keep" && full.roof.kind !== "none") full = { ...full, roof: { ...full.roof, kind: o.roof, ...(o.roof === "flat" ? { overhang: 0.3 } : {}) } };
   const top = full.floors.length - 1;
+  const win = (i: number) => (o.windows === "classic" ? undefined : o.windows === "roller" ? ("roller" as const) : o.windows === "panjur" ? ("panjur" as const) : i === top && top > 0 && st.upper ? ("roller" as const) : ("modern" as const));
   full.floors = full.floors.map((fl, i) => ({
     ...fl,
     walls: fl.walls.map((w) => ({ ...w })),
-    openings: fl.openings.map((o) => (o.kind === "window" ? { ...o, style: i === top && top > 0 ? ("roller" as const) : ("modern" as const) } : o)),
-    balconies: (fl.balconies ?? []).map((b) => ({ ...b, rail: "glass" as const })),
+    openings: fl.openings.map((op) => (op.kind === "window" ? { ...op, style: win(i) } : op)),
+    balconies: (fl.balconies ?? []).map((b) => (o.rail === "keep" ? b : { ...b, rail: o.rail })),
   }));
-  if (top > 0 && opt.cantilever > 0) {
-    // üst katın güney (plan +y) tarafındaki en uzun dış duvarını dışarı çıkar
+  if (top > 0 && o.cantilever > 0) {
     const fl = full.floors[top];
     const ys = fl.walls.flatMap((w) => [w.a.y, w.b.y]);
     const maxY = Math.max(...ys);
-    const south = fl.walls
-      .filter((w) => Math.abs(w.a.y - maxY) < 0.05 && Math.abs(w.b.y - maxY) < 0.05)
-      .sort((a, b) => Math.abs(b.b.x - b.a.x) - Math.abs(a.b.x - a.a.x))[0];
-    if (south) pushWallOut(fl, south.id, opt.cantilever);
+    const south = fl.walls.filter((w) => Math.abs(w.a.y - maxY) < 0.05 && Math.abs(w.b.y - maxY) < 0.05).sort((a, b) => Math.abs(b.b.x - b.a.x) - Math.abs(a.b.x - a.a.x))[0];
+    if (south) pushWallOut(fl, south.id, o.cantilever);
   }
-  // boş odalar hazır eşyalı gelsin
-  full.floors = full.floors.map((fl) => { const r = furnishFloor(fl, uid); return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; });
-  // modern lama çit + elektrikli sürgülü giriş kapısı
+  if (o.furnish) full.floors = full.floors.map((fl) => { const r = furnishFloor(fl, uid); return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; });
   const objs = full.env.objs;
   const gate = objs.find(isGate);
-  if (objs.some(isPerimeterFence)) {
+  if (o.fence !== "keep" && objs.some(isPerimeterFence)) {
     const gp = gate ? { x: gate.x, y: gate.y } : undefined;
-    full.env = { ...full.env, objs: [...objs.filter((o) => !isPerimeterFence(o)), ...perimeterFence(full.plot.points, "lama", uid, gp)] };
+    full.env = { ...full.env, objs: [...objs.filter((q) => !isPerimeterFence(q)), ...perimeterFence(full.plot.points, o.fence, uid, gp)] };
   }
-  full.env = { ...full.env, objs: full.env.objs.map((o) => (o.kind === "fence" && o.name.startsWith(GATE_PREFIX) ? { ...o, name: gateName("surgulu", false), w: 3.8, h: 1.8 } : o)) };
+  full.env = { ...full.env, objs: full.env.objs.map((q) => (q.kind === "fence" && q.name.startsWith(GATE_PREFIX) ? { ...q, name: gateName(o.gate, false), w: o.gate === "normal" ? 3.6 : 3.8, h: o.gate === "normal" ? 1.6 : 1.8 } : q)) };
   return full;
+}
+
+export const MODERN_STYLE: StyleOpts = { look: "ustahsap", cantilever: 0.6, roof: "hip", rail: "glass", fence: "lama", gate: "surgulu", windows: "modern", furnish: true };
+
+/** revize evini fotoğraflardaki gibi modernleştir */
+export function modernize(full0: FullData, opt: { cantilever: number }): FullData {
+  return styleHouse(full0, { ...MODERN_STYLE, cantilever: opt.cantilever });
 }
 
 const PICK: [number, string, number][] = [

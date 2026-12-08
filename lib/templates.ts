@@ -1,3 +1,4 @@
+import type { FullData } from "./types";
 /* Hazır ev şablonları: yeni ev oluştururken seçilir. Sunucuda normalizeFull ile tamamlanır. */
 import { MODERN } from "./modernHouses";
 import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, OUR_SURROUND } from "./ourPlot";
@@ -199,7 +200,7 @@ function cabin() {
   };
 }
 
-import { EXAMPLES, REVIZE } from "./exampleHouses";
+import { EXAMPLES, REVIZE, makeRevize } from "./exampleHouses";
 import { RUPCA } from "./rupcaHouses";
 
 /** Bizim köy arsası: Google Haritalar uydu görüntüsünden ölçekle (20 m çubuğu) çıkarıldı; ölçüler yaklaşık (±1–2 m), kuzey üstte */
@@ -219,12 +220,23 @@ export const LEGACY_TEMPLATES: { key: string; name: string; desc: string; make: 
 ];
 
 export const TEMPLATES: { key: string; name: string; desc: string; ask?: "triangle"; make: (opt?: { tri?: boolean }) => unknown }[] = [
+  ...MODERN,
+  ...RUPCA,
+  { key: "bosbizim", name: "Boş arsa · bizim", desc: "Rupça arsamız (1618 m², üçgen seçilebilir) · yollar ve komşular hazır · evi kendin çiz", ask: "triangle", make: (o) => emptyOurs(!!o?.tri) },
   { key: "empty", name: "Boş arsa", desc: "Sıfırdan kendin çiz", make: () => null },
   { key: "ourplot", name: "Bizim köy arsası", desc: "Haritadan çıkarılan gerçek şekil · ~1460\u00a0m²", make: () => ourPlot() },
   { key: "ourplot2", name: "2. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1735 m²", make: () => ourPlot(OUR_PLOT2) },
   { key: "ourplot3", name: "3. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1848\u00a0m²", make: () => ourPlot(OUR_PLOT3) },
-  ...MODERN,
-  ...RUPCA,
   ...EXAMPLES,
   ...REVIZE,
 ];
+
+/** bizim arsa: yollar, komşu evler, ağaçlar; ev yok */
+function emptyOurs(tri: boolean) {
+  const f = makeRevize({ shape: "rect", stairs: "in", struct: "sundurma" }, tri) as FullData;
+  const keep = new Set(["road", "building", "tree", "pine", "bush"]);
+  f.floors = [{ ...f.floors[0], name: "Zemin kat", walls: [], openings: [], rooms: [], items: [], stairs: [], balconies: [] }];
+  f.env = { ...f.env, objs: f.env.objs.filter((o) => keep.has(o.kind) && !/çit/i.test(o.name)) };
+  f.roof = { ...f.roof, kind: "none" };
+  return f;
+}
