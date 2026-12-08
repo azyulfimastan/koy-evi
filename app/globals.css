@@ -750,3 +750,12 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .wctxrow button{padding:3px 7px;border:1px solid var(--line);text-align:center}
 .wctxrow button.on{background:#3f6b2a;color:#fff}
 .wctxlen{display:flex;align-items:center;gap:6px;padding:4px 6px}.wctxlen input{width:70px}
+.wzv3bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+.wzv3bar button{padding:5px 10px;border-radius:999px;border:1px solid #d8d0bd;background:#fff;font-size:13px}
+.wzv3bar button.on{background:#2d5f9a;color:#fff;border-color:#2d5f9a}
+.wzv3bar button:disabled{opacity:.45}
+.wzv3bar .sep{width:1px;height:20px;background:var(--line);margin:0 2px}
+.wedsnap{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:13px}
+.wedsnap button{padding:4px 9px;border-radius:999px;border:1px solid #d8d0bd;background:#fff;font-size:13px}
+.wedsnap button.on{background:#2d5f9a;color:#fff;border-color:#2d5f9a}
+.wedsnap button:disabled{opacity:.45}

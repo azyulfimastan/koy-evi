@@ -279,11 +279,23 @@ export function generate(s: WSpec): WResult {
       const hasNorth = sp.north.length > 0 && ds < blk.d - 0.5;
       // koridor: ön ve arka oda sıraları arasında boydan boya hol; odalar ona açılır
       const cor = bi === 0 && hasNorth && s.corridor === true && blk.d - ds > COR_W + 2;
-      // ayrı dairelerde merdiven holü girişin olduğu uçta (sol, doğu girişte sağ)
-      const holLeft = !!(s.apartments && multi && s.entrySide !== "E");
+      // ayrı dairelerde merdiven holü ön cephenin ortasında: giriş evin ortasından
+      const holMid = !!(s.apartments && multi);
+      const holLeft = false;
       const place = (list: WRoom[], y0: number, y1: number, withHol: boolean) => {
         const wAvail = blk.w - (withHol ? HOL_W : 0);
         const sum = list.reduce((a, r) => a + area(r), 0) || 1;
+        if (withHol && holMid && list.length >= 2) {
+          // odaların yarısı solda, merdiven holü ortada, kalanı sağda
+          const hx0 = (blk.w - HOL_W) / 2;
+          let acc = 0, k = 0;
+          while (k < list.length && acc + area(list[k]) / 2 <= sum / 2) { acc += area(list[k]); k++; }
+          const L = list.slice(0, k), R = list.slice(k);
+          const row = (rs: WRoom[], xa: number, xb: number) => { const sm = rs.reduce((a, r) => a + area(r), 0) || 1; let x = xa; rs.forEach((r, i) => { const w = i === rs.length - 1 ? xb - x : ((xb - xa) * area(r)) / sm; cl(x, y0, x + w, y1, r); x += w; }); };
+          const L2 = L.length ? L : R.slice(0, 1), R2 = L.length ? (R.length ? R : L2.splice(-1)) : R.slice(1);
+          row(L2, 0, hx0); cl(hx0, y0, hx0 + HOL_W, y1, null, true); row(R2, hx0 + HOL_W, blk.w);
+          return;
+        }
         const x0 = withHol && holLeft ? HOL_W : 0;
         let x = 0;
         list.forEach((r, i) => {

@@ -5,11 +5,11 @@ import dynamic from "next/dynamic";
 import { planFrame, planSvg } from "@/lib/planSvg";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { RT, autoHouse, wizardSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
-import type { V3 } from "@/lib/scene3d";
+import { floorBases, type V3 } from "@/lib/scene3d";
 import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
-const WKEY = "kte_wiz_v5";
+const WKEY = "kte_wiz_v6";
 type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null };
 const loadW = (): Saved | null => { try { const v = localStorage.getItem(WKEY); return v ? (JSON.parse(v) as Saved) : null; } catch { return null; } };
 import RoomEdit from "./editor/RoomEdit";
@@ -131,6 +131,11 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   /** önizlemede odaya tıkla → "Odalar" adımında o oda seçili gelsin */
   const [hot, setHot] = useState<string | null>(null);
   const [addMenu, setAddMenu] = useState(false);
+  /** 3D görünüm seçenekleri: hangi kat, çatı, tepeden kesit */
+  const [vfl, setVfl] = useState<"all" | number>("all");
+  const [vroof, setVroof] = useState(true);
+  const [vsec, setVsec] = useState(false);
+  const [vcmd, setVcmd] = useState<{ preset: "top" | "corner"; n: number } | undefined>(undefined);
   const [hover, setHover] = useState<string | null>(null);
   const hits = useMemo(() => {
     const fl0 = res.full.floors[fi];
@@ -228,8 +233,17 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             <button onClick={() => upd({ hx: 0, hy: 0, hrot: 0 })} disabled={!s.hx && !s.hy && !s.hrot}>Sıfırla</button>
             {mode === "3d" && <span className="hmt2">3D'de evi tutup sürükle · Shift veya sağ tuş: döndür</span>}
           </div>}
+          {mode === "3d" && (
+            <div className="wzv3bar" role="group" aria-label="3D görünüm">
+              <button className={vfl === "all" ? "on" : ""} onClick={() => setVfl("all")}>🏠 Tüm ev</button>
+              {(ed ?? fullV).floors.map((f, i) => <button key={f.id} className={vfl === i ? "on" : ""} onClick={() => setVfl(i)}>{f.name}</button>)}
+              <span className="sep" />
+              <button className={vroof && vfl === "all" && !vsec ? "on" : ""} disabled={vfl !== "all" || vsec} onClick={() => setVroof((v) => !v)} title="Yalnız tüm ev görünümünde">{vroof ? "Çatı dahil" : "Çatı hariç"}</button>
+              <button className={vsec ? "on" : ""} onClick={() => { const on = !vsec; setVsec(on); setVcmd((c) => ({ preset: on ? "top" : "corner", n: (c?.n ?? 0) + 1 })); }} title="Katı tepeden kesip içini gör">✂️ Tepeden kesit</button>
+            </div>
+          )}
           <div className="wzview">
-            {mode === "2d" && ed ? <div className="wzsvg"><WizPlan st={we} fi={fi} /></div> : mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={ed ?? fullV} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={ed ? undefined : onHouseDrag} />}
+            {mode === "2d" && ed ? <div className="wzsvg"><WizPlan st={we} fi={fi} /></div> : mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={ed ?? fullV} fi={vfl === "all" ? 0 : Math.min(vfl, (ed ?? fullV).floors.length - 1)} v3={vfl === "all" && !vsec ? { ...V3_ALL, roof: vroof } : { floors: vsec && vfl === "all" ? "all" : "upto", roof: vfl === "all" && vroof && !vsec, items: true, sec: vsec ? "h" : "none" }} secPos={(floorBases(ed ?? fullV)[vfl === "all" ? (ed ?? fullV).floors.length - 1 : Math.min(vfl, (ed ?? fullV).floors.length - 1)] ?? 0) + 1.3} cmd={vcmd} camKey={`${vfl}|${vsec}`} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={ed ? undefined : onHouseDrag} />}
           </div>
         </div>
 
@@ -245,7 +259,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                 {we.tool === "poly" && <button className="primary" onClick={() => we.api.current.finishPoly()}>✓ Şekli kapat</button>}
                 <button className={we.tool === "trim" ? "on" : ""} onClick={() => we.startTrim(fi)} title="Kesişen duvarları böler, sonra tıkladığın parçayı siler">✂️ Kes</button>
                 <span className="rmwrap wedadd">
-                  <button className={we.tool === "place" ? "on" : ""} onClick={() => setAddMenu((v) => !v)}>{we.tool === "place" && we.preset ? `➕ ${we.preset[0]}` : "➕ Oda ekle ▾"}</button>
+                  <button className={we.tool === "place" ? "on" : ""} onClick={() => setAddMenu((v) => !v)}>{we.tool === "place" && we.preset ? `➕ ${we.preset[0]} (Esc: çık)` : "➕ Oda ekle ▾"}</button>
                   {addMenu && (
                     <div className="rmmenu down" role="menu">
                       {ROOM_PRESETS.map(([n, w, d]) => (
@@ -260,6 +274,13 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                 <button onClick={we.redo} disabled={!we.fut.length} title="Ctrl+Y">↷ İleri al</button>
                 <button className={we.dims ? "on" : ""} onClick={() => we.setDims(!we.dims)} title="Tüm duvar ölçülerini göster">📏 Ölçüler</button>
                 <button onClick={() => we.api.current.fit()}>Sığdır</button>
+              </div>
+              <div className="wedsnap" title="Çizerken yakalama. Shift basılıyken geçici olarak kapanır.">
+                <span>🧲 Yakalama:</span>
+                <button className={we.snap.on ? "on" : ""} onClick={() => we.setSnap({ ...we.snap, on: !we.snap.on })}>{we.snap.on ? "Açık" : "Kapalı"}</button>
+                {([["end", "Uç nokta"], ["mid", "Orta nokta"], ["ortho", "Yatay/dikey"], ["grid", "Izgara 10 cm"]] as const).map(([k, l]) => (
+                  <button key={k} disabled={!we.snap.on} className={we.snap.on && we.snap[k] ? "on" : ""} onClick={() => we.setSnap({ ...we.snap, [k]: !we.snap[k] })}>{l}</button>
+                ))}
               </div>
               {(we.tool === "rect" || we.tool === "poly" || we.tool === "line" || we.tool === "circle") && (
                 <div className="wedext">

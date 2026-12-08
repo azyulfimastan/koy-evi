@@ -1,6 +1,6 @@
 export type Pt = { x: number; y: number };
 export type Plot = { points: Pt[]; closed: boolean };
-export type Wall = { id: string; a: Pt; b: Pt; t: number; color: string; ext?: string; extTex?: string /* bu duvarın dış kaplaması: wood | stone | brick … (vurgu bölümü) */; int?: string; h?: number /* bu duvarın yüksekliği (m); yoksa kat yüksekliği */ };
+export type Wall = { id: string; a: Pt; b: Pt; t: number; color: string; ext?: string; extTex?: string /* bu duvarın dış kaplaması: wood | stone | brick … (vurgu bölümü) */; int?: string; h?: number /* bu duvarın yüksekliği (m); yoksa kat yüksekliği */; /** serbest düzenlemede aynı çizimle eklenen duvarlar (birlikte taşınır) */ grp?: string };
 export type Opening = {
   id: string;
   wall: string;

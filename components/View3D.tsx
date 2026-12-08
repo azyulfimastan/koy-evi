@@ -818,6 +818,51 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
     dom.addEventListener("auxclick", noMid);
 
     const keyMap: Record<string, string> = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", d: "r", " ": "u", c: "d", shift: "d", q: "tl", arrowleft: "tl", e: "tr", arrowright: "tr" };
+    // serbest uçuş (yürüme modu kapalıyken): WASD ileri/sol/geri/sağ, Q/E aşağı/yukarı, Shift hızlı
+    const fly = new Set<string>();
+    let flyRaf = 0, flyLast = 0, flyFast = false;
+    const FLY: Record<string, [number, number, number]> = { w: [1, 0, 0], s: [-1, 0, 0], a: [0, -1, 0], d: [0, 1, 0], e: [0, 0, 1], q: [0, 0, -1] };
+    const flyTick = (t: number) => {
+      flyRaf = 0;
+      if (!fly.size || walkRef.current) { if (flyLast) { flyLast = 0; motionEnd(); render(); } return; }
+      if (!flyLast) motionStart();
+      const dt = Math.min(0.1, (t - (flyLast || t)) / 1000);
+      flyLast = t;
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      fwd.y = 0;
+      if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
+      fwd.normalize();
+      const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+      let f = 0, r = 0, u = 0;
+      fly.forEach((k) => { const v = FLY[k]; if (v) { f += v[0]; r += v[1]; u += v[2]; } });
+      const sp = Math.min(40, Math.max(4, camera.position.distanceTo(controls.target) * 0.7)) * (flyFast ? 3 : 1) * dt;
+      const mv = fwd.multiplyScalar(f * sp).add(right.multiplyScalar(r * sp)).add(new THREE.Vector3(0, u * sp, 0));
+      camera.position.add(mv);
+      controls.target.add(mv);
+      if (camera.position.y < 0.3) { const dy = 0.3 - camera.position.y; camera.position.y += dy; controls.target.y += dy; }
+      controls.update();
+      if (api.current) api.current.userMoved = true;
+      render();
+      flyRaf = requestAnimationFrame(flyTick);
+    };
+    const flyDown = (e: KeyboardEvent) => {
+      if (walkRef.current || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.isContentEditable) return;
+      if (!el.clientWidth || !el.offsetParent) return; // görünmeyen 3D'de değil
+      const k = e.key.toLowerCase();
+      flyFast = e.shiftKey;
+      if (!FLY[k]) return;
+      e.preventDefault();
+      fly.add(k);
+      if (!flyRaf) flyRaf = requestAnimationFrame(flyTick);
+    };
+    const flyUp = (e: KeyboardEvent) => { fly.delete(e.key.toLowerCase()); flyFast = e.shiftKey; };
+    const flyClear = () => fly.clear();
+    window.addEventListener("keydown", flyDown);
+    window.addEventListener("keyup", flyUp);
+    window.addEventListener("blur", flyClear);
     const onKeyDown = (e: KeyboardEvent) => {
       if (!walkRef.current) return;
       const t = e.target as HTMLElement;
@@ -848,6 +893,10 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
       dom.removeEventListener("auxclick", noMid);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("keydown", flyDown);
+      window.removeEventListener("keyup", flyUp);
+      window.removeEventListener("blur", flyClear);
+      cancelAnimationFrame(flyRaf);
       cancelAnimationFrame(raf.current);
       clearTimeout(refineT);
       if (api.current?.root) disposeTree(api.current.root);
