@@ -42,6 +42,18 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   const [wiz, setWiz] = useState(false);
   const [qh, setQh] = useState(false);
   const [moreTpl, setMoreTpl] = useState(false);
+  const [openHomes, setOpenHomes] = useState(true);
+  const [openTpl, setOpenTpl] = useState(true);
+  useEffect(() => {
+    try {
+      setOpenHomes(localStorage.getItem("kte_homes") !== "0");
+      setOpenTpl(localStorage.getItem("kte_tpls") !== "0");
+    } catch { /* yok say */ }
+  }, []);
+  const flip = (key: "kte_homes" | "kte_tpls", v: boolean, set: (b: boolean) => void) => {
+    set(v);
+    try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* yok say */ }
+  };
   const [who, setWhoS] = useState("");
   const [whoEdit, setWhoEdit] = useState(false);
   const [whoIn, setWhoIn] = useState("");
@@ -66,6 +78,18 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
   }
   const toggle = (id: string) => setSel((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
 
+  async function rename(p: Item) {
+    const n = window.prompt("Ev adı:", p.name);
+    if (!n || !n.trim() || n.trim() === p.name) return;
+    try {
+      const r = await fetch("/api/projects/" + p.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n.trim().slice(0, 80) }) });
+      if (!r.ok) throw new Error();
+      setNote("✅ Ad değişti: " + n.trim());
+      load();
+    } catch {
+      setErr("Ad değiştirilemedi.");
+    }
+  }
   async function duplicate(p: Item) {
     setBusy("Kopyalanıyor…");
     try {
@@ -218,8 +242,14 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </form>
       )}
 
-      {!!items?.length && <h2 className="sech">🏠 Evlerim ({items.length})</h2>}
       {!!items?.length && (
+        <h2 className="sech">
+          <button type="button" className="sechbtn" aria-expanded={openHomes} onClick={() => flip("kte_homes", !openHomes, setOpenHomes)}>
+            <span className="arr">{openHomes ? "▾" : "▸"}</span> 🏠 Evlerim ({items.length})
+          </button>
+        </h2>
+      )}
+      {!!items?.length && openHomes && (
         <div className="selbar">
           <button onClick={() => setSel(sel.length === items.length ? [] : items.map((p) => p.id))}>
             {sel.length === items.length ? "☐ Seçimi kaldır" : "☑ Tümünü seç"}
@@ -229,7 +259,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         </div>
       )}
 
-      <div className="grid">
+      <div className="grid" hidden={!openHomes}>
         {items?.map((p) => (
           <div className="pcard" key={p.id}>
             <input type="checkbox" className="psel" checked={sel.includes(p.id)} onChange={() => toggle(p.id)} aria-label={p.name + " karşılaştırmaya veya silmeye seç"} />
@@ -259,6 +289,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
               )}
             </div>
             <div className="pactions">
+              <button onClick={() => rename(p)}>✏️ Adı değiştir</button>
               <button onClick={() => duplicate(p)}>📋 Alternatif kopyala</button>
               <button onClick={() => setSumId(p.id)}>📄 Özet</button>
               <button onClick={() => watch(p)}>🎞️ Adım adım izle</button>
@@ -267,12 +298,20 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
         ))}
       </div>
 
-      {items && items.length >= 2 && sel.length < 2 && <div className="muted small" style={{ margin: "6px 0" }}>Alternatifleri karşılaştırmak için evlerin köşesindeki kutuyu işaretle (en çok 4). Silmek için “Tümünü seç” de kullanabilirsin.</div>}
-      {sel.length >= 2 && sel.length <= 4 && (
+      {openHomes && items && items.length >= 2 && sel.length < 2 && <div className="muted small" style={{ margin: "6px 0" }}>Alternatifleri karşılaştırmak için evlerin köşesindeki kutuyu işaretle (en çok 4). Silmek için “Tümünü seç” de kullanabilirsin.</div>}
+      {openHomes && sel.length >= 2 && sel.length <= 4 && (
         <div className="cmpbar">
           <button onClick={() => setCmp(true)}>⚖️ {sel.length} evi karşılaştır</button>
         </div>
       )}
+      <div className="triask triatop" role="group" aria-label="Üçgen arsa">
+        <b>Arsanın üstündeki 176 m² üçgen sizin mi?</b>
+        <div className="row">
+          <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Dahil değil · 1618 m²</button>
+          <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Dahil · 1794 m²</button>
+        </div>
+        <span className="muted small">Bütün yeni evler ve örnekler buna göre açılır. Sonra değiştirebilirsin: Arsa aracında "Üçgen" düğmesi.</span>
+      </div>
       {!!items?.length && <h2 className="sech">➕ Yeni ev</h2>}
       <div className="startcards">
         <button type="button" className="wizbtn qhbtn" onClick={() => setQh(true)}>
@@ -290,7 +329,10 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
           <input placeholder="Yeni ev adı (örn. Köy evi 1)" value={name} onChange={(e) => setName(e.target.value)} />
           <button className="primary">+ Yeni ev</button>
         </div>
-        <div className="tpls" role="radiogroup" aria-label="Başlangıç">
+        <button type="button" className="sechbtn tplhead" aria-expanded={openTpl} onClick={() => flip("kte_tpls", !openTpl, setOpenTpl)}>
+          <span className="arr">{openTpl ? "▾" : "▸"}</span> Hazır örnek evler ({TEMPLATES.length})
+        </button>
+        <div className="tpls" role="radiogroup" aria-label="Başlangıç" hidden={!openTpl}>
           {TEMPLATES.filter((t, i) => moreTpl || i < 7 || t.key === tpl).map((t) => (
             <button type="button" key={t.key} role="radio" aria-checked={tpl === t.key} className={"tpl" + (tpl === t.key ? " on" : "")} onClick={() => setTpl(t.key)}>
               <b>{t.name}</b>
@@ -304,16 +346,6 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
             </button>
           )}
         </div>
-        {TEMPLATES.find((t) => t.key === tpl)?.ask === "triangle" && (
-          <div className="triask" role="group" aria-label="Üçgen arsa">
-            <b>Arsanın üstündeki 176 m² üçgen sizin mi?</b>
-            <div className="row">
-              <button type="button" className={!tri ? "on" : ""} onClick={() => setTri(false)}>Dahil değil · 1618 m²</button>
-              <button type="button" className={tri ? "on" : ""} onClick={() => setTri(true)}>Dahil · 1794 m²</button>
-            </div>
-            <span className="muted small">Emin değilseniz sonra değiştirebilirsiniz: Arsa aracında "Üçgen" düğmesi.</span>
-          </div>
-        )}
       </form>
 
       <div className="bkbar">
@@ -329,7 +361,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
       {items?.length === 0 && <div className="empty muted">Henüz ev projen yok. Yukarıdan bir ad yazıp “Yeni ev”e dokun; uygulama seni adım adım yönlendirecek.</div>}
 
       {cmp && <Compare ids={sel} onClose={() => setCmp(false)} onSummary={(id) => { setCmp(false); setSumId(id); }} />}
-      {qh && <QuickHouse onClose={() => setQh(false)} onCreated={(id) => { setQh(false); onOpen(id); }} />}
+      {qh && <QuickHouse tri={tri} onClose={() => setQh(false)} onCreated={(id) => { setQh(false); onOpen(id); }} />}
       {wiz && <Wizard onClose={() => setWiz(false)} onCreated={(id) => { setWiz(false); onOpen(id); }} />}
       {rp && <Replay full={rp.full} name={rp.name} onClose={() => setRp(null)} />}
       {sumId && <Summary id={sumId} onClose={() => { setSumId(null); load(); }} />}

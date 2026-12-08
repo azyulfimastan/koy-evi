@@ -26,8 +26,8 @@ const ROWS: Row<keyof QuickOpts>[] = [
   { k: "gate", title: "Giriş kapısı", opts: [["surgulu", "Elektrikli sürgülü"], ["cift", "Elektrikli çift kanat"], ["normal", "Normal"]] },
 ];
 
-export default function QuickHouse({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
-  const [o, setO] = useState<QuickOpts>(QUICK_DEFAULT);
+export default function QuickHouse({ onClose, onCreated, tri }: { onClose: () => void; onCreated: (id: string) => void; tri?: boolean }) {
+  const [o, setO] = useState<QuickOpts>({ ...QUICK_DEFAULT, tri: !!tri });
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");

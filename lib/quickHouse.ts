@@ -49,7 +49,8 @@ export function quickHouse(o: QuickOpts): FullData {
       // dış duvar mı: normal yönünde başka duvar yok
       const out = !fl.walls.some((q) => q !== w && segHit(m, { x: m.x + n.x * 30, y: m.y + n.y * 30 }, q.a, q.b));
       if (!out) continue;
-      const score = ((n.x * tx + n.y * ty) / tn) * 10 + L * 0.3;
+      const hasDoor = fl.openings.some((q) => q.wall === w.id && q.kind === "door");
+      const score = ((n.x * tx + n.y * ty) / tn) * 10 + L * 0.3 + (hasDoor ? 6 : 0); // kapılı dış duvar tercih edilir
       if (!best || score > best.score) best = { w, score, n };
     }
     if (best) {
@@ -58,8 +59,15 @@ export function quickHouse(o: QuickOpts): FullData {
       const side = best.n.x * -uy + best.n.y * ux >= 0 ? 1 : -1;
       const df = defaultPorch();
       const pw = Math.min(df.w, L - 0.2);
-      const door = fl.openings.find((q) => q.wall === w.id && q.kind === "door");
-      const at = door ? door.pos : L / 2;
+      // verandanın altında tek giriş kapısı olsun: fazlası kaldırılır, hiç yoksa ortaya eklenir
+      const doors = fl.openings.filter((q) => q.wall === w.id && q.kind === "door");
+      let door = doors.sort((p, q) => Math.abs(p.pos - L / 2) - Math.abs(q.pos - L / 2))[0];
+      if (doors.length > 1) fl.openings = fl.openings.filter((q) => !(q.wall === w.id && q.kind === "door" && q !== door));
+      if (!door) {
+        door = { id: "op" + Math.random().toString(36).slice(2, 8), wall: w.id, pos: L / 2, w: 1, h: 2.2, sill: 0, kind: "door", shape: "rect", flip: false, hinge: false, style: "steel" };
+        fl.openings = [...fl.openings.filter((q) => !(q.wall === w.id && Math.abs(q.pos - L / 2) < 1.2)), door]; // ortadaki pencere varsa yerini kapıya bırakır
+      }
+      const at = door.pos;
       fl.porches = [{ id: "porch" + Math.random().toString(36).slice(2, 8), wall: w.id, pos: Math.max(pw / 2, Math.min(L - pw / 2, at)), side: side as 1 | -1, ...df, w: pw }];
     }
   }

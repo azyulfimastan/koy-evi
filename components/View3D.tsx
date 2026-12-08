@@ -48,7 +48,7 @@ type Api = {
 
 export type View3DCmd = { preset: Preset; n: number; /** plan noktasına yakından bak (odaya gir) */ focus?: { x: number; y: number; h: number; r: number } };
 
-export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** kamera yeniden kadrajı bu anahtar değişince olur (çizim modu değişince olmaz) */ camKey?: string; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
+export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; /** seçili odayı tutup sürükleme (açıkken) */ roomDrag?: { floor: number; id: string } | null; onRoomMove?: (floor: number, id: string, dx: number, dy: number, phase: "start" | "move" | "end") => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** kamera yeniden kadrajı bu anahtar değişince olur (çizim modu değişince olmaz) */ camKey?: string; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
   const host = useRef<HTMLDivElement>(null);
   const compass = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -76,6 +76,10 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
   const onOpMoveRef = useRef(onOpMove);
   onOpMoveRef.current = onOpMove;
   const onItemMoveRef = useRef(onItemMove);
+  const roomDragRef = useRef(roomDrag);
+  roomDragRef.current = roomDrag;
+  const onRoomMoveRef = useRef(onRoomMove);
+  onRoomMoveRef.current = onRoomMove;
   onItemMoveRef.current = onItemMove;
   const handle = useRef<HTMLDivElement>(null);
   const placeRef = useRef<() => void>(() => {});
@@ -540,6 +544,25 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
         return;
       }
     };
+    /* seçili odayı sol tuşla tutup sürükleme (oda taşıma modu) */
+    let rdrag: { floor: number; id: string; plane: THREE.Plane; x0: number; z0: number; pid: number; started: boolean } | null = null;
+    const tryRoomDrag = (e: PointerEvent) => {
+      const a = api.current;
+      const rd = roomDragRef.current;
+      if (!a?.root || !rd || !onRoomMoveRef.current || walkRef.current || e.button !== 0) return;
+      const r = dom.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+      for (const h of ray.intersectObject(a.root, true)) {
+        const mt = (h.object as THREE.Mesh).material as THREE.Material;
+        if (mt && mt.transparent) continue;
+        const lp = localPt(h.object, h.point);
+        if (lp.g?.userData.floor !== rd.floor) return;
+        const rm = roomAtPoint(fullRef.current.floors[rd.floor], lp.x, lp.y);
+        if (!rm || rm.id !== rd.id) return;
+        rdrag = { floor: rd.floor, id: rd.id, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -h.point.y), x0: h.point.x, z0: h.point.z, pid: e.pointerId, started: false };
+        return;
+      }
+    };
     /* kapı/pencereyi sol tuşla tutup duvar boyunca kaydırma */
     let odrag: { floor: number; id: string; wall: string; g: THREE.Object3D | null; plane: THREE.Plane; off: number; pid: number; started: boolean } | null = null;
     const tryOpDrag = (e: PointerEvent) => {
@@ -585,10 +608,12 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
       hdrag = null;
       const drawing = !!drawOnRef.current;
       if (e.isPrimary && !drawing) tryHouseDrag(e);
-      if (e.isPrimary && !drawing) tryItemDrag(e);
+      rdrag = null;
+      if (e.isPrimary && !drawing) tryRoomDrag(e);
+      if (e.isPrimary && !drawing && !rdrag) tryItemDrag(e);
       odrag = null;
       if (e.isPrimary && !idrag && !hdrag && !drawing) tryOpDrag(e);
-      if (idrag || odrag) a_ctl(false); // tutulan nesne varken kamera dönmesin
+      if (idrag || odrag || rdrag) a_ctl(false); // tutulan nesne varken kamera dönmesin
       rtap = e.button === 2 ? { x: e.clientX, y: e.clientY, ok: true } : null;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now(), ok: e.button === 0 || e.pointerType === "touch" };
@@ -646,6 +671,18 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
         }
         return;
       }
+      if (rdrag && e.pointerId === rdrag.pid && ptrs.size === 1) {
+        if (!rdrag.started) {
+          if (!tap || tap.ok) return;
+          rdrag.started = true;
+          a_ctl(false);
+          try { dom.setPointerCapture?.(e.pointerId); } catch { /* yoksay */ }
+          onRoomMoveRef.current?.(rdrag.floor, rdrag.id, 0, 0, "start");
+        }
+        const pt = planePt(e.clientX, e.clientY, rdrag.plane);
+        if (pt) onRoomMoveRef.current?.(rdrag.floor, rdrag.id, pt.x - rdrag.x0, pt.z - rdrag.z0, "move");
+        return;
+      }
       if (idrag && e.pointerId === idrag.pid && ptrs.size === 1) {
         if (!idrag.started) {
           if (!tap || tap.ok) return; // 6 px geçilene kadar tıklama sayılır
@@ -682,6 +719,14 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
           tap = null;
         }
         hdrag = null;
+      }
+      if (rdrag && e.pointerId === rdrag.pid) {
+        a_ctl(true);
+        if (rdrag.started) {
+          onRoomMoveRef.current?.(rdrag.floor, rdrag.id, 0, 0, "end");
+          tap = null;
+        }
+        rdrag = null;
       }
       if ((odrag && e.pointerId === odrag.pid) || (idrag && e.pointerId === idrag.pid)) a_ctl(true);
       if (odrag && e.pointerId === odrag.pid) {

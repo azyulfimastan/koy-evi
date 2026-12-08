@@ -20,6 +20,7 @@ import { GATE_KINDS, gateKeyOf, gateName, gateOpen, isGate, FENCES, TREE_ROWS, Z
 import { entranceDoor } from "@/lib/solar";
 import { alongWall, fitOpening, opAt } from "@/lib/opHit";
 import { dressRooms, furnishFloor, furnishRoom, roomKind } from "@/lib/furnish";
+import { moveRoom, resizeRoom, roomBox } from "@/lib/roomOps";
 import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
@@ -2015,6 +2016,25 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const [dims3, setDims3] = useState(false);
   const [cur3, setCur3] = useState<Pt | null>(null);
   const [room3, setRoom3] = useState({ w: "4", d: "3.5" });
+  /** türlü oda ekleme: Yatak odası, Mutfak, Tuvalet… (adıyla birlikte, hazır ölçüyle) */
+  const ROOM_PRESETS: [string, number, number][] = [["Yatak odası", 3.6, 4], ["Salon", 5, 4.5], ["Mutfak", 3.5, 3.5], ["Banyo", 2.2, 2.6], ["Tuvalet", 1.3, 1.7], ["Antre / Koridor", 3, 1.6], ["Çalışma odası", 3, 3.2], ["Depo / Kiler", 2, 2], ["Boş oda", 4, 3.5]];
+  const [roomName3, setRoomName3] = useState<string | null>(null);
+  const [roomMenu3, setRoomMenu3] = useState(false);
+  const [roomMove3, setRoomMove3] = useState(false);
+  const [nudge3, setNudge3] = useState(0.5);
+  const rbase = useRef<FullData | null>(null);
+  const nudgeRoom = (floor: number, id: string, dx: number, dy: number) => {
+    patchFloor3(floor, (fl) => moveRoom(fl, id, dx, dy));
+  };
+  const onRoomMove = (floor: number, id: string, dx: number, dy: number, phase: "start" | "move" | "end") => {
+    if (phase === "start") { commit(fullRef.current); rbase.current = fullRef.current; return; }
+    if (phase === "end") { rbase.current = null; return; }
+    const b = rbase.current;
+    if (!b) return;
+    const g = b.snap > 0 ? b.snap : 0.05;
+    const sx = Math.round(dx / g) * g, sy = Math.round(dy / g) * g;
+    setFull({ ...b, floors: b.floors.map((fl, i) => (i === floor ? moveRoom(fl, id, sx, sy) : fl)) });
+  };
   const [len3, setLen3] = useState("");
   const chain3First = useRef<Pt | null>(null);
   const len3Ref = useRef<HTMLInputElement>(null);
@@ -2059,8 +2079,15 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       const c = { x, y };
       if (phase === "move") { setCur3(c); return; }
       const r = roomRect(c);
-      edit3d((f) => ({ ...f, floors: f.floors.map((q, i) => (i === fi ? { ...q, walls: [...q.walls, ...r.map((a, k) => ({ id: uid(), a, b: r[(k + 1) % 4], t: f.defT, color: WALL_COLOR }))] } : q)) }));
-      setNote("Oda eklendi. Tekrar tıklayarak bir oda daha ekleyebilirsin.");
+      const rid = uid();
+      const nm = roomName3;
+      edit3d((f) => ({ ...f, floors: f.floors.map((q, i) => (i === fi ? { ...q, walls: [...q.walls, ...r.map((a, k) => ({ id: uid(), a, b: r[(k + 1) % 4], t: f.defT, color: WALL_COLOR }))], rooms: nm ? [...q.rooms, { id: rid, name: nm, seed: { x: round3((r[0].x + r[2].x) / 2), y: round3((r[0].y + r[2].y) / 2) }, color: ROOM_COLORS[q.rooms.length % ROOM_COLORS.length] }] : q.rooms } : q)) }));
+      if (nm) {
+        setDraw3(null);
+        setRoomName3(null);
+        setPick3({ k: "room", id: rid, floor: fi });
+        setNote(`${nm} eklendi. Sağ panelden ölçüsünü değiştir, ◀▲▼▶ ile ya da “Sürükleyerek taşı” ile yerini ayarla.`);
+      } else setNote("Oda eklendi. Tekrar tıklayarak bir oda daha ekleyebilirsin.");
       return;
     }
     const p = snap3(x, y, chain3);
@@ -2168,7 +2195,18 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     return (
       <div className="draw3bar">
         <button className={draw3 === "wall" ? "on" : ""} onClick={() => setDraw3(draw3 === "wall" ? null : "wall")}>✏️ Duvar çiz</button>
-        <button className={draw3 === "room" ? "on" : ""} onClick={() => setDraw3(draw3 === "room" ? null : "room")}>▭ Oda ekle</button>
+        <span className="rmwrap">
+          <button className={draw3 === "room" ? "on" : ""} onClick={() => { if (draw3 === "room") { setDraw3(null); setRoomName3(null); setRoomMenu3(false); } else setRoomMenu3((v) => !v); }}>▭ Oda ekle ▾</button>
+          {roomMenu3 && (
+            <div className="rmmenu" role="menu">
+              {ROOM_PRESETS.map(([n, w, d]) => (
+                <button key={n} role="menuitem" onClick={() => { setRoom3({ w: String(w), d: String(d) }); setRoomName3(n === "Boş oda" ? null : n); setRoomMenu3(false); setDraw3("room"); }}>
+                  {n} <em>{String(w).replace(".", ",")}×{String(d).replace(".", ",")} m</em>
+                </button>
+              ))}
+            </div>
+          )}
+        </span>
         {draw3 === "wall" && (<>
           <span className="d3info">{chain3 ? <>Uzunluk: <b>{fmt(segL)} m</b></> : "Zemine tıkla: başlangıç"}</span>
           <input ref={len3Ref} className="d3len" placeholder="m yaz + Enter" value={len3} onChange={(e) => setLen3(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { commitLen3(); (e.target as HTMLInputElement).blur(); } if (e.key === "Escape") { setLen3(""); (e.target as HTMLInputElement).blur(); } }} />
@@ -2177,7 +2215,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {draw3 === "room" && (<>
           <label>En <input className="d3len" value={room3.w} onChange={(e) => setRoom3({ ...room3, w: e.target.value })} /></label>
           <label>Boy <input className="d3len" value={room3.d} onChange={(e) => setRoom3({ ...room3, d: e.target.value })} /></label>
-          <span className="muted small">m · Zemine tıkla: oda koy</span>
+          <span className="muted small">m · {roomName3 ? <b>{roomName3}</b> : "Oda"}: zemine tıkla, koy</span>
         </>)}
         <button onClick={furnish3} title="Bu kattaki boş odalara hazır eşya yerleştir">🛋 Bu katı eşyala</button>
         <button onClick={furnishAll3} title="Bütün katlardaki boş odalara hazır eşya yerleştir">🏠 Tüm evi eşyala</button>
@@ -2957,7 +2995,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {renderMenu3()}
         {renderDraw3()}
         {is3d && note && <div className={"toast3" + (draw3 ? " up" : "")}>{note}</div>}
-        {is3d && <View3D camKey={`${v3.floors}|${v3.cut}|${v3.sec}|${v3.floors === "all" && v3.sec === "none" ? "" : fi}|${inWalk}`} dims={dims3 || !!draw3} drawOn={!!draw3 || placing3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={onPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
+        {is3d && <View3D roomDrag={roomMove3 && pick3?.k === "room" ? { floor: pick3.floor, id: pick3.id } : null} onRoomMove={onRoomMove} camKey={`${v3.floors}|${v3.cut}|${v3.sec}|${v3.floors === "all" && v3.sec === "none" ? "" : fi}|${inWalk}`} dims={dims3 || !!draw3} drawOn={!!draw3 || placing3} drawPrev={drawPrev3} onDraw={onDraw3} onMenu={onMenu3} onOpMove={onOpMove} full={full} fi={fi} v3={v3eff} name={name} walk={walk} pan={pan3} sel={pick3} onPick={onPick3} onExit={() => setWalk(null)} onWallH={onWallH} onItemMove={onItemMove} secPos={secPos} secFlip={secFlip} cmd={cmd3} onFly={() => enterWalk(walkRoom)} onHouseMenu={() => setHm((v) => !v)} hmOn={hm} onHouseDrag={hm ? onHouseDrag : undefined} />}
         {is3d && hm && !walk && (
           <div className="hmove hmed" role="group" aria-label="Evi taşı ve döndür">
             <span className="hmt">🏠 Evin yerini değiştir:</span>
@@ -3122,7 +3160,38 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                     const setR = (fn: (x: Room) => Room) => edit3d((f) => ({ ...f, floors: f.floors.map((fl, i) => (i === pick3.floor ? { ...fl, rooms: fl.rooms.map((q) => (q.id === r.id ? fn(q) : q)) } : fl)) }));
                     return (
                       <div className="pk">
-                        <h4>Seçilen: {r.name} zemini</h4>
+                        <h4>Seçilen: {r.name}</h4>
+                        {(() => {
+                          const fl3 = full.floors[pick3.floor];
+                          const rb = fl3 ? roomBox(fl3, r.id) : null;
+                          if (!rb || !rb.rect) return <div className="muted small">Ölçü ve taşıma için kapalı, dikdörtgen bir oda gerekir (bu oda öyle değil).</div>;
+                          const W = rb.x1 - rb.x0, D = rb.y1 - rb.y0;
+                          const fm = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
+                          const apply = (w: number, d: number) => { if (isFinite(w) && isFinite(d)) patchFloor3(pick3.floor, (fl) => resizeRoom(fl, r.id, w, d)); };
+                          const num = (v: string) => parseFloat(v.replace(",", "."));
+                          return (
+                            <div className="rmpanel">
+                              <b>📐 Oda ölçüsü (iç, m)</b>
+                              <div className="row">
+                                <label>En <input key={"w" + fm(W)} defaultValue={fm(W)} inputMode="decimal" onBlur={(e) => apply(num(e.target.value), D)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>
+                                <label>Boy <input key={"d" + fm(D)} defaultValue={fm(D)} inputMode="decimal" onBlur={(e) => apply(W, num(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>
+                              </div>
+                              <span className="muted small">Sol-üst köşe sabit kalır; sağ ve alt duvar kayar. = {fm(W * D)} m²</span>
+                              <b>✋ Yerini değiştir</b>
+                              <div className="rmpad">
+                                <button onClick={() => nudgeRoom(pick3.floor, r.id, -nudge3, 0)} aria-label="Sola">◀</button>
+                                <button onClick={() => nudgeRoom(pick3.floor, r.id, 0, -nudge3)} aria-label="Yukarı (kuzey)">▲</button>
+                                <button onClick={() => nudgeRoom(pick3.floor, r.id, 0, nudge3)} aria-label="Aşağı (güney)">▼</button>
+                                <button onClick={() => nudgeRoom(pick3.floor, r.id, nudge3, 0)} aria-label="Sağa">▶</button>
+                                <select value={nudge3} onChange={(e) => setNudge3(parseFloat(e.target.value))} aria-label="Adım">
+                                  <option value={0.1}>10 cm</option><option value={0.5}>50 cm</option><option value={1}>1 m</option>
+                                </select>
+                              </div>
+                              <button className={roomMove3 ? "on" : ""} onClick={() => setRoomMove3((v) => !v)}>{roomMove3 ? "✓ Sürükleme açık: odanın zeminini tutup çek" : "✋ Sürükleyerek taşı"}</button>
+                            </div>
+                          );
+                        })()}
+                        <h4>Zemin</h4>
                         <label className="edge">
                           <span>Kaplama</span>
                           <select value={r.floor ?? "none"} onChange={(e) => setR((q) => ({ ...q, floor: e.target.value === "none" ? undefined : e.target.value, floorColor: undefined }))}>
