@@ -6,6 +6,8 @@ import { planFrame, planSvg } from "@/lib/planSvg";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { RT, autoHouse, wizardSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
 import { floorBases, type V3 } from "@/lib/scene3d";
+import type { Pick3 } from "./View3D";
+import { ROOM_PRESETS as RP2 } from "./WizEdit";
 import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
@@ -138,6 +140,15 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const [vfl, setVfl] = useState<"all" | number>("all");
   const [vroof, setVroof] = useState(true);
   const [vsec, setVsec] = useState(false);
+  /** 3D sağ tık menüsü (tam ekranda da çalışır) */
+  const [m3, setM3] = useState<null | { p: Pick3 | null; pt: { x: number; y: number; h: number } | null; floor: number; x: number; y: number }>(null);
+  useEffect(() => {
+    if (!m3) return;
+    const close = (e: Event) => { if (!(e.target as Element)?.closest?.(".m3menu")) setM3(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setM3(null); };
+    window.addEventListener("pointerdown", close); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", esc); };
+  }, [m3]);
   const [vcmd, setVcmd] = useState<{ preset: "top" | "corner"; n: number } | undefined>(undefined);
   const [hover, setHover] = useState<string | null>(null);
   const hits = useMemo(() => {
@@ -248,7 +259,65 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             </div>
           )}
           <div className="wzview">
-            {mode === "2d" && ed ? <div className="wzsvg"><WizPlan st={we} fi={fi} /></div> : mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={ed ?? fullV} fi={vfl === "all" ? 0 : Math.min(vfl, (ed ?? fullV).floors.length - 1)} v3={vfl === "all" && !vsec ? { ...V3_ALL, roof: vroof } : { floors: vsec && vfl === "all" ? "all" : "upto", roof: vfl === "all" && vroof && !vsec, items: true, sec: vsec ? "h" : "none" }} secPos={(floorBases(ed ?? fullV)[vfl === "all" ? (ed ?? fullV).floors.length - 1 : Math.min(vfl, (ed ?? fullV).floors.length - 1)] ?? 0) + 1.3} cmd={vcmd} camKey={`${vfl}|${vsec}`} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={ed ? undefined : onHouseDrag} />}
+            {m3 && mode === "3d" && (() => {
+              const base = ed ?? locked ?? fullV;
+              const fiM = Math.max(0, Math.min(base.floors.length - 1, m3.floor >= 0 ? m3.floor : 0));
+              const flM = base.floors[fiM];
+              const ensure = () => { if (!we.ed) { if (locked) { we.resume(locked); setLocked(null); } else we.start(fullV); } };
+              const run = (fn: () => void, later = false) => { ensure(); if (later) window.setTimeout(fn, 60); else fn(); setM3(null); };
+              const B = ({ on, children, danger, later }: { on: () => void; children: React.ReactNode; danger?: boolean; later?: boolean }) => <button className={danger ? "danger" : ""} onClick={() => run(on, later)}>{children}</button>;
+              const p = m3.p, pt = m3.pt;
+              const W2 = typeof window !== "undefined" ? window.innerWidth : 1200, H2 = typeof window !== "undefined" ? window.innerHeight : 800;
+              const style = { position: "fixed" as const, left: Math.min(m3.x, W2 - 250), top: Math.min(m3.y, H2 - 420), right: "auto", bottom: "auto", width: "auto", height: "auto", zIndex: 2000 };
+              let body: React.ReactNode = null;
+              if (p?.k === "wall") {
+                const w = flM.walls.find((q) => q.id === p.id);
+                if (w) {
+                  const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+                  const at = pt ? Math.max(0, Math.min(L, ((pt.x - w.a.x) * (w.b.x - w.a.x) + (pt.y - w.a.y) * (w.b.y - w.a.y)) / (L || 1))) : L / 2;
+                  body = (<>
+                    <b>🧱 Duvar · {f2(L)} m</b>
+                    <B on={() => we.wallOps.opening(fiM, w.id, "door", at)}>🚪 Buraya kapı ekle</B>
+                    <B on={() => we.wallOps.opening(fiM, w.id, "window", at)}>🪟 Buraya pencere ekle</B>
+                    <B on={() => we.wallOps.split(fiM, w.id, at)}>✂️ Buradan böl</B>
+                    <div className="wctxrow">Kalınlık:{[0.1, 0.15, 0.2, 0.3].map((t) => <button key={t} className={Math.abs(w.t - t) < 0.01 ? "on" : ""} onClick={() => run(() => we.wallOps.thick(fiM, w.id, t))}>{Math.round(t * 100)}</button>)}cm</div>
+                    <B danger on={() => we.delWall(fiM, w.id)}>🗑 Duvarı sil</B>
+                  </>);
+                }
+              } else if (p?.k === "op") {
+                const o = flM.openings.find((q) => q.id === p.id);
+                if (o) body = (<>
+                  <b>{o.kind === "door" ? "🚪 Kapı" : "🪟 Pencere"} · {f2(o.w)} m</b>
+                  <div className="wctxrow">Genişlik:{(o.kind === "door" ? [0.8, 0.9, 1, 1.2] : [0.6, 1, 1.4, 2]).map((v) => <button key={v} className={Math.abs(o.w - v) < 0.01 ? "on" : ""} onClick={() => run(() => we.wallOps.opSet(fiM, o.id, { w: v }))}>{f2(v)}</button>)}m</div>
+                  {o.kind === "door" && <B on={() => we.wallOps.opSet(fiM, o.id, { flip: !o.flip })}>↔ Açılış yönünü çevir</B>}
+                  <B danger on={() => we.wallOps.opDel(fiM, o.id)}>🗑 Sil</B>
+                </>);
+              } else if (p?.k === "stair") {
+                const q = flM.stairs.find((x) => x.id === p.id);
+                if (q) body = (<>
+                  <b>🪜 Merdiven</b>
+                  <B on={() => we.stairOps.set(fiM, q.id, { rot: (q.rot + 90) % 360 })}>⟳ 90° döndür</B>
+                  <B on={() => we.stairOps.set(fiM, q.id, { mirror: !q.mirror })}>⇋ Aynala</B>
+                  <div className="wctxrow">Tür:{([["straight", "Düz"], ["L", "L"], ["U", "U"], ["spiral", "Döner"]] as const).map(([k, l]) => <button key={k} className={q.kind === k ? "on" : ""} onClick={() => run(() => we.stairOps.set(fiM, q.id, { kind: k }))}>{l}</button>)}</div>
+                  <B danger on={() => we.stairOps.del(fiM, q.id)}>🗑 Merdiveni sil</B>
+                </>);
+              } else if (p?.k === "room") {
+                const r = flM.rooms.find((x) => x.id === p.id);
+                body = (<>
+                  <b>🏠 {r?.name ?? "Oda"}</b>
+                  <B on={() => { setMode("2d"); window.setTimeout(() => we.setSel(p.id), 80); }}>📐 2D'de ölçüsünü değiştir</B>
+                  {pt && <B on={() => we.stairOps.add(fiM, { x: pt.x, y: pt.y })}>🪜 Buraya merdiven koy</B>}
+                </>);
+              }
+              if (!body && pt) body = (<>
+                <b>Buraya ekle</b>
+                <B on={() => we.stairOps.add(fiM, { x: pt.x, y: pt.y })}>🪜 Merdiven</B>
+                {RP2.slice(0, 7).map(([n, rw, rd]) => <B key={n} later on={() => we.placeRoom(fiM, n, rw, rd, { x: Math.round(pt.x * 10) / 10, y: Math.round(pt.y * 10) / 10 })}>➕ {n}</B>)}
+              </>);
+              if (!body) return null;
+              return <div className="wctx m3menu" style={style} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>{body}<span className="muted small" style={{ padding: "2px 6px" }}>Değişiklik serbest düzenlemeye yazılır.</span></div>;
+            })()}
+            {mode === "2d" && ed ? <div className="wzsvg"><WizPlan st={we} fi={fi} /></div> : mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={ed ?? fullV} fi={vfl === "all" ? 0 : Math.min(vfl, (ed ?? fullV).floors.length - 1)} v3={vfl === "all" && !vsec ? { ...V3_ALL, roof: vroof } : { floors: vsec && vfl === "all" ? "all" : "upto", roof: vfl === "all" && vroof && !vsec, items: true, sec: vsec ? "h" : "none" }} secPos={(floorBases(ed ?? fullV)[vfl === "all" ? (ed ?? fullV).floors.length - 1 : Math.min(vfl, (ed ?? fullV).floors.length - 1)] ?? 0) + 1.3} cmd={vcmd} camKey={`${vfl}|${vsec}`} onMenu={(p, pt, floor, cx, cy) => setM3({ p, pt, floor, x: cx, y: cy })} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={ed ? undefined : onHouseDrag} />}
           </div>
         </div>
 

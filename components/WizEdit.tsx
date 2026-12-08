@@ -153,6 +153,8 @@ export function useWizEdit(onDone?: () => void) {
     }, kind === "door" ? "Kapı eklendi." : "Pencere eklendi."),
     thick: (fi: number, id: string, t: number) => patch(fi, (fl) => ({ ...fl, walls: fl.walls.map((q) => (q.id === id ? { ...q, t } : q)) }), `Duvar kalınlığı ${Math.round(t * 100)} cm.`),
     delOps: (fi: number, id: string) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.filter((o) => o.wall !== id) }), "Kapı/pencereler kaldırıldı."),
+    opSet: (fi: number, id: string, p: Partial<{ w: number; h: number; flip: boolean; hinge: boolean }>) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.map((o) => (o.id === id ? { ...o, ...p } : o)) }), "Güncellendi."),
+    opDel: (fi: number, id: string) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.filter((o) => o.id !== id) }), "Silindi."),
     delRoom: (fi: number, id: string) => { patch(fi, (fl) => ({ ...fl, rooms: fl.rooms.filter((r) => r.id !== id) }), "Oda adı silindi (duvarlar duruyor)."); setSel(null); },
   };
   /** aynı çizimle eklenen duvarları (ve içindeki oda adını) birlikte taşı */
