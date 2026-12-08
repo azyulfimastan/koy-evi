@@ -162,6 +162,8 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
   const ws = useRef({ yaw: 0, pitch: 0, x: 0, z: 0, y: 1.6, fov: 70 });
   const held = useRef(new Set<string>());
   const raf = useRef(0);
+  const adaptRef = useRef<((t: number) => void) | null>(null);
+  const motionRef = useRef<{ start: () => void; end: () => void } | null>(null);
   const [hq, setHq] = useState(() => {
     try {
       return localStorage.getItem("kte_q") !== "low";
@@ -265,6 +267,12 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
       // hareket ederken hızlı çizim (ortam gölgesi yok), durunca yüksek kalite
       const hq = hqRef.current && !(moving || held.current.size > 0);
       if (api.current) fadeOccluders(api.current.root, camera.position, api.current.houseBox ?? null, !walkRef.current);
+      // hareket sırasında gökyüzü gölgelendiricisi kapalı, hazır bulanık gökyüzü arka plan (ekran kartını rahatlatır)
+      const fast = moving || held.current.size > 0;
+      if (look.sky.visible === fast) {
+        look.sky.visible = !fast;
+        scene.background = fast ? look.envRT?.texture ?? null : null;
+      }
       const t0 = performance.now();
       renderLook(look, camera, hq);
       const w2 = window as unknown as { __rms?: number[] };
@@ -284,31 +292,61 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
     };
     // kamera hareketinde: aynı karede gelen birden çok olayı tek çizime indir, yüksek çözünürlüklü ekranda hareket sırasında çözünürlüğü düşür
     let chRaf = 0;
-    controls.addEventListener("change", () => {
-      if (chRaf) return;
-      chRaf = requestAnimationFrame(() => {
-        chRaf = 0;
-        render();
-      });
-    });
+    // uyarlanır çözünürlük: kareler uzun sürüyorsa hareket sırasında çözünürlük kademeli düşer, hızlanırsa geri artar
+    let pScale = 1;
+    let lastT = 0;
+    let lastSet = 0;
+    let ema = 16;
     const setDpr = (v: number) => {
       if (Math.abs(renderer.getPixelRatio() - v) < 0.01) return;
       renderer.setPixelRatio(v);
       const w = el.clientWidth;
       const h = el.clientHeight;
-      if (w && h) {
-        renderer.setSize(w, h, false);
-        resizeLook(look, w, h, v);
+      if (w && h) renderer.setSize(w, h, false); // composer hareket sırasında kullanılmıyor, ona dokunma (yeniden tahsis takılma yapar)
+    };
+    const adapt = (now: number) => {
+      if (lastT) {
+        const d = now - lastT;
+        if (d < 250) ema = ema * 0.8 + d * 0.2;
+      }
+      lastT = now;
+      if (now - lastSet < 450) return;
+      let ns = pScale;
+      if (ema > 26) ns = Math.max(0.5, pScale * 0.8);
+      else if (ema < 15 && pScale < 1) ns = Math.min(1, pScale * 1.15);
+      if (Math.abs(ns - pScale) > 0.04) {
+        pScale = ns;
+        lastSet = now;
+        setDpr(Math.min(dpr, pScale));
       }
     };
+    adaptRef.current = adapt;
+    const motionStart = () => {
+      lastT = 0;
+      ema = 16;
+      setDpr(Math.min(dpr, pScale, 1));
+    };
+    const motionEnd = () => {
+      lastT = 0;
+      setDpr(dpr);
+    };
+    motionRef.current = { start: motionStart, end: motionEnd };
+    controls.addEventListener("change", () => {
+      if (chRaf) return;
+      chRaf = requestAnimationFrame((t) => {
+        chRaf = 0;
+        if (moving) adapt(t);
+        render();
+      });
+    });
     controls.addEventListener("start", () => {
       moving = true;
       if (api.current) api.current.userMoved = true;
-      if (dpr > 1.05) setDpr(1);
+      motionStart();
     });
     controls.addEventListener("end", () => {
       moving = false;
-      setDpr(dpr);
+      motionEnd();
       render();
     });
 
@@ -336,10 +374,22 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
       camera.updateProjectionMatrix();
     };
     let last = 0;
+    let heldOn = false;
     const tick = (now: number) => {
       raf.current = 0;
       const wk = walkRef.current;
-      if (!wk || held.current.size === 0) return;
+      if (!wk || held.current.size === 0) {
+        if (heldOn) {
+          heldOn = false;
+          motionRef.current?.end();
+          render();
+        }
+        return;
+      }
+      if (!heldOn) {
+        heldOn = true;
+        motionRef.current?.start();
+      }
       const dt = Math.min(0.1, (now - (last || now)) / 1000);
       last = now;
       const w = ws.current;
@@ -373,6 +423,7 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
         lamp.position.x = w.x;
         lamp.position.z = w.z;
       }
+      adaptRef.current?.(now);
       applyLook();
       render();
       raf.current = requestAnimationFrame(tick);

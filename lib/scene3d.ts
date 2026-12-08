@@ -886,16 +886,22 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
     // kaide (taş/tuğla) + döşeme
     add(p.w, H - 0.05, p.d, 0, (H - 0.05) / 2, zc, m.plinth);
     add(p.w + 0.06, 0.06, p.d + 0.03, 0, H - 0.03, zc + 0.015, deckM);
-    // basamaklar
-    const n = Math.max(0, Math.round(H / 0.17));
-    const sw = Math.min(2.2, p.w * 0.4);
-    const stepX = p.steps === "side" ? -p.w / 2 + sw / 2 + 0.15 : 0;
-    for (let i = 0; i < n; i++) {
-      const top = H - (i + 1) * (H / (n + 0)) + H / n; // i. basamağın üstü
-      const y = H - i * (H / n);
-      void top;
-      add(sw, y - H / n, 0.3, stepX, (y - H / n) / 2 + 0.0001, z1 + 0.15 + i * 0.3, m.plinth);
-      add(sw + 0.04, 0.04, 0.32, stepX, y - H / n - 0.02 + 0.0001, z1 + 0.15 + i * 0.3, deckM);
+    // basamaklar: döşeme son basamak sayılır; alçak (≤22 cm) verandada basamak yok
+    const n = H <= 0.22 ? 0 : Math.max(2, Math.round(H / 0.17));
+    const bay = (p.w - 0.4) / Math.max(1, p.cols - 1); // iki sütun arası açıklık
+    let stepX = 0;
+    let sw = Math.min(2.2, p.w * 0.4);
+    if (p.steps === "side") stepX = -p.w / 2 + sw / 2 + 0.15;
+    else if (p.cols === 3) {
+      // 3 sütunda ortadaki sütun girişin önüne gelmesin: basamak sol açıklığın ortasına
+      stepX = -(p.w - 0.4) / 4;
+      sw = Math.min(sw, Math.max(0.9, bay - 0.5));
+    }
+    for (let k = 1; k < n; k++) {
+      const topY = H - (k * H) / n;
+      const zk = z1 + 0.15 + (k - 1) * 0.3;
+      add(sw, topY, 0.3, stepX, topY / 2, zk, m.plinth);
+      add(sw + 0.04, 0.04, 0.32, stepX, topY - 0.02, zk, deckM);
     }
     // sütunlar + çatı
     const top = base + (fl.height ?? 2.8);
@@ -951,23 +957,28 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
         }
       }
     }
-    // oturma takımı: kanepe + 2 koltuk + sehpa (basamağın karşı tarafında)
+    // oturma takımı: kapının ve basamağın yanındaki boş bölgede (kapıyı kapatmaz)
     if (p.seat && p.d >= 1.6) {
-      const lim = Math.max(0, p.w / 2 - 1.65);
-      const sx = Math.max(-lim, Math.min(lim, stepX <= 0 ? p.w / 4 + 0.2 : -p.w / 4 - 0.2));
-      const zz = z0 + 0.55;
-      const wood = bm.wood;
-      add(1.6, 0.42, 0.7, sx, H + 0.21, zz, wood);
-      add(1.5, 0.12, 0.6, sx, H + 0.48, zz + 0.02, cushion);
-      add(1.6, 0.45, 0.12, sx, H + 0.65, zz - 0.3, wood);
-      for (const dx of [-1.15, 1.15]) {
-        add(0.65, 0.42, 0.65, sx + dx, H + 0.21, zz + 0.65, wood);
-        add(0.58, 0.1, 0.58, sx + dx, H + 0.47, zz + 0.65, cushion);
+      const dir = stepX <= 0 ? 1 : -1;
+      const zw = p.w / 2 - 1.05; // kapı payından kenara kalan genişlik
+      if (zw >= 0.7) {
+        const cx = dir * (0.9 + zw / 2 - 0.05);
+        const zz = z0 + 0.55;
+        const wood = bm.wood;
+        if (zw >= 1.7) {
+          add(1.6, 0.42, 0.7, cx, H + 0.21, zz, wood);
+          add(1.5, 0.12, 0.6, cx, H + 0.48, zz + 0.02, cushion);
+          add(1.6, 0.45, 0.12, cx, H + 0.65, zz - 0.3, wood);
+        } else {
+          add(0.7, 0.42, 0.7, cx, H + 0.21, zz, wood);
+          add(0.6, 0.1, 0.6, cx, H + 0.47, zz + 0.02, cushion);
+          add(0.7, 0.45, 0.12, cx, H + 0.65, zz - 0.3, wood);
+        }
+        const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.45, 18), wood);
+        tb.position.set(cx, H + 0.225, s * (zz + 0.85));
+        tb.castShadow = true;
+        grp.add(tb);
       }
-      const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.45, 18), wood);
-      tb.position.set(sx, H + 0.225, s * (zz + 0.75));
-      tb.castShadow = true;
-      grp.add(tb);
     }
     g.add(grp);
   }
