@@ -622,3 +622,5 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .qh .qhform{padding-bottom:20px}
 .qh .wzchips button{min-width:44px}
 .m3lbl{font-size:11px;color:#8a8576;padding:4px 8px 0;text-transform:uppercase;letter-spacing:.03em}.m3four{grid-template-columns:repeat(4,1fr)!important}.menu3{max-height:calc(100vh - 20px);overflow:auto}
+/* evi taşıma çubuğu alttaki araç çubuğunun (Duvar çiz…) üstünde dursun */
+@media (min-width:900px){.hmed{bottom:76px;left:12px;right:auto;width:max-content;max-width:calc(100% - 24px)}}
