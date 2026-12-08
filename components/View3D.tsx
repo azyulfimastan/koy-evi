@@ -168,6 +168,7 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
   const raf = useRef(0);
   const adaptRef = useRef<((t: number) => void) | null>(null);
   const motionRef = useRef<{ start: () => void; end: () => void } | null>(null);
+  const pivotRef = useRef<((cx: number, cy: number) => void) | null>(null);
   const [hq, setHq] = useState(() => {
     try {
       return localStorage.getItem("kte_q") !== "low";
@@ -301,6 +302,8 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
     let lastT = 0;
     let lastSet = 0;
     let ema = 16;
+    // hareket sırasında çözünürlük: ekranın kendi oranından fazla düşmesin (bulanıklaşmasın), en az 0,9
+    const motionPr = () => Math.max(Math.min(dpr, 0.9), dpr * pScale);
     const setDpr = (v: number) => {
       if (Math.abs(renderer.getPixelRatio() - v) < 0.01) return;
       renderer.setPixelRatio(v);
@@ -316,19 +319,19 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
       lastT = now;
       if (now - lastSet < 450) return;
       let ns = pScale;
-      if (ema > 26) ns = Math.max(0.5, pScale * 0.8);
+      if (ema > 28) ns = Math.max(0.6, pScale * 0.85);
       else if (ema < 15 && pScale < 1) ns = Math.min(1, pScale * 1.15);
       if (Math.abs(ns - pScale) > 0.04) {
         pScale = ns;
         lastSet = now;
-        setDpr(Math.min(dpr, pScale));
+        setDpr(motionPr());
       }
     };
     adaptRef.current = adapt;
     const motionStart = () => {
       lastT = 0;
       ema = 16;
-      setDpr(Math.min(dpr, pScale, 1));
+      setDpr(motionPr());
     };
     const motionEnd = () => {
       lastT = 0;
@@ -343,12 +346,43 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
         render();
       });
     });
+    // dönüş merkezi göstergesi (turuncu nokta): döndürürken nereye göre döndüğü görünsün
+    const pivotDot = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: "#e0782a", depthTest: false, transparent: true, opacity: 0.9 }));
+    pivotDot.renderOrder = 999;
+    pivotDot.visible = false;
+    scene.add(pivotDot);
+    const showPivot = (on: boolean) => {
+      pivotDot.visible = on;
+      if (on) { pivotDot.position.copy(controls.target); pivotDot.scale.setScalar(Math.max(0.05, camera.position.distanceTo(controls.target) * 0.008)); }
+    };
+    controls.addEventListener("change", () => { if (pivotDot.visible) showPivot(true); });
+    pivotRef.current = (cx: number, cy: number) => {
+      const a = api.current;
+      if (!a?.root) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+      let pt: THREE.Vector3 | null = null;
+      for (const h of ray.intersectObject(a.root, true)) {
+        const m = (h.object as THREE.Mesh).material as THREE.Material;
+        if (!h.object.visible || (m && m.transparent && m.opacity < 0.5)) continue;
+        pt = h.point; break;
+      }
+      if (!pt) pt = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      if (!pt) return;
+      // görüntü zıplamasın: merkez, ekran ortasındaki bakış çizgisi üzerinde, imlecin altındaki şeyin derinliğinde
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      const d = pt.clone().sub(camera.position).dot(dir);
+      if (d > 0.5 && d < 400) { controls.target.copy(camera.position).addScaledVector(dir, d); controls.update(); }
+    };
     controls.addEventListener("start", () => {
+      showPivot(true);
       moving = true;
       if (api.current) api.current.userMoved = true;
       motionStart();
     });
     controls.addEventListener("end", () => {
+      showPivot(false);
       moving = false;
       motionEnd();
       render();
@@ -614,6 +648,7 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
       odrag = null;
       if (e.isPrimary && !idrag && !hdrag && !drawing) tryOpDrag(e);
       if (idrag || odrag || rdrag) a_ctl(false); // tutulan nesne varken kamera dönmesin
+      else if (!hdrag && !drawing && !walkRef.current && e.isPrimary && e.pointerType === "mouse" && (e.button === 0 || e.button === 1)) pivotRef.current?.(e.clientX, e.clientY);
       rtap = e.button === 2 ? { x: e.clientX, y: e.clientY, ok: true } : null;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now(), ok: e.button === 0 || e.pointerType === "touch" };

@@ -15,7 +15,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
   const [tri, setTri] = useState(false);
   const [pw, setPw] = useState("30");
   const [pd, setPd] = useState("40");
-  const [start, setStart] = useState<Start>("quick");
+  const [start, setStart] = useState<Start>("rooms");
   const [go, setGo] = useState<Start | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -55,8 +55,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
     );
 
   const cards: [Start, string, string][] = [
-    ["quick", "⚡ Hızlı ev", "Birkaç tıkla: şekil, yan yapı, çatı, görünüm. Odalar adlı ve eşyalı gelir."],
-    ["rooms", "📐 Oda oda ben söyleyeyim", "Kaç kat, kaç oda, kaç m², balkon, çatı: sen belirle, ev çizilsin."],
+    ["rooms", "📐 Oda oda ben söyleyeyim", "Kat, oda, m², şekil, balkon, çatı ve dış görünüm: hepsi tek yerde. Sonra serbest düzenle."],
     ["empty", "✏️ Boş arsa", "Arsa, yollar ve komşular hazır; evi kendin çiz."],
   ];
   return (
@@ -78,7 +77,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
         <div className="nhcards">
           {cards.map(([k, t, d]) => (
             <button key={k} className={"nhcard" + (start === k ? " on" : "")} disabled={onlyRupca(k)} onClick={() => setStart(k)}>
-              <b>{t}{k === "quick" && <em>önerilen</em>}</b>
+              <b>{t}{k === "rooms" && <em>önerilen</em>}</b>
               <span>{onlyRupca(k) ? "Yalnızca Rupça arsası için." : d}</span>
             </button>
           ))}

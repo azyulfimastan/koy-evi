@@ -9,6 +9,8 @@ import type { V3 } from "@/lib/scene3d";
 import { WizPlan, useWizEdit, type WTool } from "./WizEdit";
 import RoomEdit from "./editor/RoomEdit";
 import { houseBox, scaleHouse } from "@/lib/houseSize";
+import { styleHouse, type StyleOpts } from "@/lib/modernHouses";
+import { addPorch } from "@/lib/quickHouse";
 
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
 const n2 = (v: string) => parseFloat(v.replace(",", "."));
@@ -16,7 +18,18 @@ const n2 = (v: string) => parseFloat(v.replace(",", "."));
 const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <div className="wz3load">3D hazırlanıyor…</div> });
 const V3_ALL: V3 = { floors: "all", roof: true, items: true, sec: "none" };
 const SIDES = { S: "Ön (yol tarafı)", N: "Arka", E: "Sağ", W: "Sol" } as const;
-const STEPS = ["Arsa ve kat", "Ev şekli", "Odalar", "Balkonlar", "Çatı ve son"];
+const STEPS = ["Arsa ve kat", "Ev şekli", "Odalar", "Balkonlar", "Çatı ve görünüm"];
+/** Görünüm seçenekleri (eski "Hızlı ev"den) */
+type Sty = { on: boolean; look: string; windows: StyleOpts["windows"]; rail: StyleOpts["rail"]; fence: StyleOpts["fence"]; gate: StyleOpts["gate"]; porch: boolean; cantilever: number };
+const STY0: Sty = { on: true, look: "ustahsap", windows: "modern", rail: "glass", fence: "lama", gate: "surgulu", porch: false, cantilever: 0 };
+const STY_ROWS: { k: keyof Sty; t: string; o: [unknown, string][] }[] = [
+  { k: "look", t: "Dış görünüm", o: [["ustahsap", "Modern: krem + üst kat ahşap"], ["modern", "Modern: krem + ahşap vurgu"], ["koyu", "Koyu ahşap + gri"], ["tas", "Taş kaide + açık sıva"], ["koy", "Klasik köy (kiremit)"]] },
+  { k: "windows", t: "Pencereler", o: [["modern", "Modern tek cam"], ["roller", "Kepenkli"], ["panjur", "Ahşap panjurlu"], ["classic", "Klasik bölmeli"]] },
+  { k: "rail", t: "Balkon korkuluğu", o: [["glass", "Çerçevesiz cam"], ["concglass", "Beton + cam"], ["hbar", "Yatay çubuk"], ["wood", "Ahşap lamel"], ["solid", "Dolu beton"]] },
+  { k: "porch", t: "Giriş verandası", o: [[false, "Yok"], [true, "🏡 Sütunlu veranda"]] },
+  { k: "fence", t: "Arsa çiti", o: [["lama", "Modern lama"], ["panel", "Yeşil panel"], ["kafes", "Siyah kafes"], ["tas", "Taş duvar"], ["tahta", "Ahşap"]] },
+  { k: "gate", t: "Giriş kapısı", o: [["surgulu", "Elektrikli sürgülü"], ["cift", "Elektrikli çift kanat"], ["normal", "Normal"]] },
+];
 const SIDE_LABEL = { S: "Ön (yol tarafı)", N: "Arka", E: "Sağ", W: "Sol" } as const;
 const SHAPES: [WSpec["shape"], string][] = [["rect", "▭ Dikdörtgen"], ["L", "L"], ["T", "T"], ["U", "U"], ["custom", "✏️ Kendi şeklim"]];
 
@@ -74,6 +87,16 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     if (kind === "move") setS((x) => ({ ...x, hx: Math.round((b.hx + dx) * 10) / 10, hy: Math.round((b.hy + dy) * 10) / 10 }));
     else setS((x) => ({ ...x, hrot: Math.round((((b.hrot + dx * 0.5) % 360) + 360) % 360 * 10) / 10 }));
   };
+  const [sty, setSty] = useState<Sty>(STY0);
+  /** sihirbaz evi + görünüm seçimleri */
+  const fullV = useMemo(() => {
+    if (!sty.on) return res.full;
+    try {
+      const f = styleHouse(JSON.parse(JSON.stringify(res.full)), { look: sty.look, windows: sty.windows, rail: sty.rail, fence: sty.fence, gate: sty.gate, cantilever: res.full.floors.length > 1 ? sty.cantilever : 0, roof: "keep", furnish: false });
+      if (sty.porch) addPorch(f);
+      return f;
+    } catch { return res.full; }
+  }, [res.full, sty]);
   const fi = Math.min(fl, res.full.floors.length - 1);
   /** serbest düzenleme: o anki plan dondurulur, aynı ekranda elle değiştirilir */
   const we = useWizEdit();
@@ -138,7 +161,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   async function create() {
     setBusy(true);
     setErr("");
-    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data: embed?.finish ? embed.finish(ed ?? res.full) : ed ?? res.full }) });
+    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data: embed?.finish ? embed.finish(ed ?? fullV) : ed ?? fullV }) });
     setBusy(false);
     if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
     const p = await r.json();
@@ -162,7 +185,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {mode === "2d" && res.full.floors.length > 1 && res.full.floors.map((f, i) => (
               <button key={f.id} className={"fl" + (fi === i ? " on" : "")} onClick={() => setFl(i)}>{f.name}</button>
             ))}
-            {!ed ? <button className="wz2d" onClick={() => { we.start(res.full); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
+            {!ed ? <button className="wz2d" onClick={() => { we.start(fullV); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
             <span className="wzdim">{(() => { const hb = ed ? houseBox(ed.floors[fi]) : null; return hb ? `${f2(hb.W)} × ${f2(hb.D)} m` : `${res.houseW.toFixed(1).replace(".", ",")} × ${res.houseD.toFixed(1).replace(".", ",")} m`; })()}</span>
           </div>
           {!ed && <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
@@ -177,7 +200,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {mode === "3d" && <span className="hmt2">3D'de evi tutup sürükle · Shift veya sağ tuş: döndür</span>}
           </div>}
           <div className="wzview">
-            {mode === "2d" && ed ? <div className="wzsvg"><WizPlan st={we} fi={fi} /></div> : mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={ed ?? res.full} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={ed ? undefined : onHouseDrag} />}
+            {mode === "2d" && ed ? <div className="wzsvg"><WizPlan st={we} fi={fi} /></div> : mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={ed ?? fullV} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={ed ? undefined : onHouseDrag} />}
           </div>
         </div>
 
@@ -433,6 +456,17 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               </div>
               {s.roof !== "flat" && s.roof !== "none" && <Num label="Çatı eğimi (°)" v={s.pitch} on={(n) => upd({ pitch: n })} min={10} max={60} step={1} />}
               <label className="wchk"><input type="checkbox" checked={s.furnish} onChange={(e) => upd({ furnish: e.target.checked })} /> Eşyaları da yerleştir</label>
+              <h3>Görünüm</h3>
+              <label className="wchk"><input type="checkbox" checked={sty.on} onChange={(e) => setSty({ ...sty, on: e.target.checked })} /> Hazır dış görünüm uygula (cephe, pencere, çit…)</label>
+              {sty.on && STY_ROWS.map((row) => (
+                <div key={row.k} className="qhrow">
+                  <h4>{row.t}</h4>
+                  <div className="wzchips">
+                    {row.o.map(([v, l]) => <button key={String(v)} className={sty[row.k] === v ? "on" : ""} onClick={() => { setSty({ ...sty, [row.k]: v }); setMode("3d"); }}>{l}</button>)}
+                  </div>
+                </div>
+              ))}
+              {sty.on && res.full.floors.length > 1 && <label className="wchk"><input type="checkbox" checked={sty.cantilever > 0} onChange={(e) => setSty({ ...sty, cantilever: e.target.checked ? 0.6 : 0 })} /> Üst kat 60 cm çıkmalı</label>}
               {!embed && (<>
               <h3>Evin adı</h3>
               <input className="wname" placeholder="örn. Alternatif A" value={name} onChange={(e) => setName(e.target.value)} />

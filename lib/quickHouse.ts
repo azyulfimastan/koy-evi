@@ -30,7 +30,27 @@ export function quickHouse(o: QuickOpts): FullData {
   // L planda yan yapı kanatta; ayrı garajda gövdeye sundurma eklenir
   const full = makeRevize({ shape: o.shape, stairs: o.plan === "daire" ? o.stairs : "in", struct, detached, plan: o.plan, beds: o.beds } as Parameters<typeof makeRevize>[0], o.tri) as FullData;
   if (o.plinth > 0) full.build = { ...(full.build ?? defaultBuild()), plinth: o.plinth, plinthTex: "stone" };
-  if (o.porch) {
+  if (o.porch) addPorch(full);
+  return styleHouse(full, { ...o, cantilever: o.look === "ustahsap" || o.look === "koyu" || o.look === "modern" ? o.cantilever : 0 });
+}
+
+/** seçimlerden kısa ad önerisi */
+export function quickName(o: QuickOpts) {
+  const sh = { rect: "Dikdörtgen", square: "Kare", L: "L" }[o.shape];
+  const st = { sundurma: "sundurmalı", garaj: "garajlı", kisbahcesi: "kış bahçeli", caybahcesi: "çay bahçeli", ayrigaraj: "ayrı garajlı" }[o.struct];
+  return o.plan === "daire" ? `${sh} ${st} · 2 daire` : `${sh} ${st} · ${o.beds}+1`;
+}
+
+function segHit(p1: { x: number; y: number }, p2: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) {
+  const d = (p2.x - p1.x) * (b.y - a.y) - (p2.y - p1.y) * (b.x - a.x);
+  if (Math.abs(d) < 1e-9) return false;
+  const t = ((a.x - p1.x) * (b.y - a.y) - (a.y - p1.y) * (b.x - a.x)) / d;
+  const u = ((a.x - p1.x) * (p2.y - p1.y) - (a.y - p1.y) * (p2.x - p1.x)) / d;
+  return t > 0.01 && t <= 1 && u >= 0 && u <= 1;
+}
+
+/** Giriş tarafındaki dış duvara sütunlu veranda ekler (yerinde değiştirir) */
+export function addPorch(full: FullData) {
     const fl = full.floors[0];
     const pts = fl.walls.flatMap((w) => [w.a, w.b]);
     const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
@@ -71,20 +91,3 @@ export function quickHouse(o: QuickOpts): FullData {
       fl.porches = [{ id: "porch" + Math.random().toString(36).slice(2, 8), wall: w.id, pos: Math.max(pw / 2, Math.min(L - pw / 2, at)), side: side as 1 | -1, ...df, w: pw }];
     }
   }
-  return styleHouse(full, { ...o, cantilever: o.look === "ustahsap" || o.look === "koyu" || o.look === "modern" ? o.cantilever : 0 });
-}
-
-/** seçimlerden kısa ad önerisi */
-export function quickName(o: QuickOpts) {
-  const sh = { rect: "Dikdörtgen", square: "Kare", L: "L" }[o.shape];
-  const st = { sundurma: "sundurmalı", garaj: "garajlı", kisbahcesi: "kış bahçeli", caybahcesi: "çay bahçeli", ayrigaraj: "ayrı garajlı" }[o.struct];
-  return o.plan === "daire" ? `${sh} ${st} · 2 daire` : `${sh} ${st} · ${o.beds}+1`;
-}
-
-function segHit(p1: { x: number; y: number }, p2: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) {
-  const d = (p2.x - p1.x) * (b.y - a.y) - (p2.y - p1.y) * (b.x - a.x);
-  if (Math.abs(d) < 1e-9) return false;
-  const t = ((a.x - p1.x) * (b.y - a.y) - (a.y - p1.y) * (b.x - a.x)) / d;
-  const u = ((a.x - p1.x) * (p2.y - p1.y) - (a.y - p1.y) * (p2.x - p1.x)) / d;
-  return t > 0.01 && t <= 1 && u >= 0 && u <= 1;
-}
