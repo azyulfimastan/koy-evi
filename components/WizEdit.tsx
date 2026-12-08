@@ -6,6 +6,8 @@ import { uid } from "@/lib/types";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
 import { autoRooms, cutWalls } from "@/lib/wallCut";
+import { stairBox, stairRise } from "@/lib/stairs";
+import type { Stair } from "@/lib/types";
 
 export type WTool = "sel" | "line" | "rect" | "poly" | "circle" | "trim" | "place";
 export const ROOM_PRESETS: [string, number, number][] = [["Yatak odası", 3.6, 4], ["Çocuk odası", 3.2, 3.5], ["Salon", 5, 4.5], ["Mutfak", 3.5, 3.5], ["Banyo", 2.2, 2.6], ["WC", 1.3, 1.7], ["Hol", 3, 2], ["Koridor", 4, 1.2], ["Antre", 3, 1.6], ["Çalışma odası", 3, 3.2], ["Kiler / depo", 2, 2], ["Boş oda", 4, 3.5]];
@@ -31,6 +33,8 @@ export function useWizEdit(onDone?: () => void) {
   const [dims, setDims] = useState(true);
   const [tool, setTool] = useState<WTool>("sel");
   const [sel, setSel] = useState<string | null>(null);
+  /** seçili merdiven */
+  const [selS, setSelS] = useState<string | null>(null);
   /** seçili duvar */
   const [selW, setSelW] = useState<string | null>(null);
   /** çizilen şekil evi dışa doğru büyütsün mü (dışarıda kalan parçalar silinmez) */
@@ -148,6 +152,11 @@ export function useWizEdit(onDone?: () => void) {
     delOps: (fi: number, id: string) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.filter((o) => o.wall !== id) }), "Kapı/pencereler kaldırıldı."),
     delRoom: (fi: number, id: string) => { patch(fi, (fl) => ({ ...fl, rooms: fl.rooms.filter((r) => r.id !== id) }), "Oda adı silindi (duvarlar duruyor)."); setSel(null); },
   };
+  const stairOps = {
+    set: (fi: number, id: string, p: Partial<Stair>, nt = "Merdiven güncellendi.") => patch(fi, (fl) => ({ ...fl, stairs: fl.stairs.map((q) => (q.id === id ? { ...q, ...p } : q)) }), nt),
+    del: (fi: number, id: string) => { patch(fi, (fl) => ({ ...fl, stairs: fl.stairs.filter((q) => q.id !== id) }), "Merdiven silindi."); setSelS(null); },
+    add: (fi: number, c: Pt) => { const id = uid(); patch(fi, (fl) => ({ ...fl, stairs: [...fl.stairs, { id, kind: "U", x: r3(c.x), y: r3(c.y), rot: 0, w: 1, mirror: false }] }), "Merdiven eklendi. Tutup sürükleyerek taşı, sağ tıkla değiştir."); setSelS(id); },
+  };
   const api = useRef({ finishPoly: () => {}, fit: () => {} });
   const delWall = (fi: number, id: string) => {
     patch(fi, (fl) => {
@@ -166,7 +175,7 @@ export function useWizEdit(onDone?: () => void) {
     }, "Duvar silindi. Beğenmezsen Geri al.");
     setSelW(null);
   };
-  return { ed, wallOps, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  return { ed, selS, setSelS, stairOps, wallOps, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
@@ -209,15 +218,20 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   const setPoly = (v: Pt[] | null) => { polyR.current = v; setPolyS(v); };
   const [hov, setHov] = useState<Pt | null>(null);
   const [hovW, setHovW] = useState<string | null>(null);
-  const [ctx, setCtx] = useState<null | { x: number; y: number; p: Pt; wall?: string; room?: string; len?: boolean }>(null);
+  const sBox = (q: Stair) => { try { return stairBox(q, stairRise(ed!, fi, q)); } catch { return { W: q.w, D: 3 }; } };
+  const sCorners = (q: Stair, dx = 0, dy = 0) => { const b = sBox(q), a = (q.rot * Math.PI) / 180; return [[-b.W / 2, -b.D / 2], [b.W / 2, -b.D / 2], [b.W / 2, b.D / 2], [-b.W / 2, b.D / 2]].map(([x, y]) => { const r = rotP({ x, y }, a); return { x: q.x + dx + r.x, y: q.y + dy + r.y }; }); };
+  const stairAt = (p: Pt) => fl.stairs.find((q) => { const b = sBox(q), l = rotP({ x: p.x - q.x, y: p.y - q.y }, (-q.rot * Math.PI) / 180); return Math.abs(l.x) <= b.W / 2 && Math.abs(l.y) <= b.D / 2; })?.id ?? null;
+  const [ctx, setCtx] = useState<null | { x: number; y: number; p: Pt; wall?: string; room?: string; stair?: string; len?: boolean }>(null);
   const onCtx = (e: React.MouseEvent) => {
     e.preventDefault();
     const p = toPlan(e);
     const host = (e.currentTarget as Element).getBoundingClientRect();
-    const wid = wallAt(p, 10);
-    const rid = wid ? null : roomAt(p);
+    const sid = stairAt(p);
+    const wid = sid ? null : wallAt(p, 10);
+    const rid = wid || sid ? null : roomAt(p);
+    st.setSelS(sid);
     if (wid) { st.setSelW(wid); setSel(null); } else if (rid) { setSel(rid); st.setSelW(null); }
-    setCtx({ x: Math.min(e.clientX - host.left, host.width - 240), y: Math.min(e.clientY - host.top, host.height - 380), p, wall: wid ?? undefined, room: rid ?? undefined });
+    setCtx({ x: Math.min(e.clientX - host.left, host.width - 240), y: Math.min(e.clientY - host.top, host.height - 380), p, wall: wid ?? undefined, room: rid ?? undefined, stair: sid ?? undefined });
   };
   useEffect(() => {
     if (!ctx) return;
@@ -236,7 +250,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     return best;
   };
   const circlePts = (c: Pt, r: number) => { const n = Math.max(12, Math.min(48, Math.round(r * 8))); return Array.from({ length: n }, (_, i) => ({ x: r3(c.x + r * Math.cos((i / n) * Math.PI * 2)), y: r3(c.y + r * Math.sin((i / n) * Math.PI * 2)) })); };
-  const drag = useRef<null | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean }>(null);
+  const drag = useRef<null | { k: "stair"; id: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean }>(null);
   const lastTap = useRef<{ t: number; p: Pt } | null>(null);
   useEffect(() => { setPoly(null); setGhost(null); setLineA(null); setTyped(""); }, [tool, fi]); // eslint-disable-line react-hooks/exhaustive-deps
   const addLine = (a: Pt, b: Pt) => {
@@ -323,6 +337,9 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
       setPoly([...(poly ?? []), q]);
       return;
     }
+    const sid = stairAt(p);
+    st.setSelS(sid);
+    if (sid) { setSel(null); st.setSelW(null); drag.current = { k: "stair", id: sid, s0: p, moved: false }; return; }
     const id = roomAt(p);
     setSel(id);
     st.setSelW(null);
@@ -345,6 +362,14 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const d = drag.current;
     if (!d && tool === "place" && st.preset) { const c = sn(p); const [n, w, dd] = st.preset; setGhost({ pts: roomRect(c, w, dd, ed!.defT, th), label: `${n} ${fm(w)}×${fm(dd)}`, ok: true }); return; }
     if (!d) { if (tool === "poly" || tool === "line" || tool === "circle") setHov(polySnap(p)); if (tool === "trim") setHovW(wallAt(p, 10)); return; }
+    if (d.k === "stair") {
+      const dx = Math.round((p.x - d.s0.x) / G) * G, dy = Math.round((p.y - d.s0.y) / G) * G;
+      if (!d.moved && Math.hypot(p.x - d.s0.x, p.y - d.s0.y) * s < 5) return;
+      d.moved = true; d.dx = dx; d.dy = dy;
+      const q = fl.stairs.find((x) => x.id === d.id);
+      if (q) setGhost({ pts: sCorners(q, dx, dy), label: "Merdiven", ok: true });
+      return;
+    }
     if (d.k === "circle") {
       const r = Math.round(Math.hypot(p.x - d.c.x, p.y - d.c.y) / G) * G;
       if (!d.moved && r * s < 5) return;
@@ -379,6 +404,11 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     drag.current = null;
     setGhost(null);
     if (!d || !d.moved) return;
+    if (d.k === "stair") {
+      const q = fl.stairs.find((x) => x.id === d.id);
+      if (q && (d.dx || d.dy)) st.stairOps.set(fi, d.id, { x: r3(q.x + (d.dx ?? 0)), y: r3(q.y + (d.dy ?? 0)) }, "Merdiven taşındı.");
+      return;
+    }
     if (d.k === "circle") {
       const p = toPlan(e);
       const r = Math.round(Math.hypot(p.x - d.c.x, p.y - d.c.y) / G) * G;
@@ -436,7 +466,19 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const Bt = ({ on, children, danger }: { on: () => void; children: React.ReactNode; danger?: boolean }) => <button className={danger ? "danger" : ""} onClick={() => { on(); close(); }}>{children}</button>;
     return (
       <div className="wctx" style={{ left: Math.max(4, ctx.x), top: Math.max(4, ctx.y) }} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
-        {w ? (<>
+        {ctx.stair ? (() => {
+          const q = fl.stairs.find((x) => x.id === ctx.stair);
+          if (!q) return null;
+          const K: [Stair["kind"], string][] = [["straight", "Düz"], ["L", "L"], ["U", "U"], ["spiral", "Döner"]];
+          return (<>
+            <b>🪜 Merdiven</b>
+            <div className="wctxrow">Tür:{K.map(([k, l]) => <button key={k} className={q.kind === k ? "on" : ""} onClick={() => { st.stairOps.set(fi, q.id, { kind: k }); close(); }}>{l}</button>)}</div>
+            <div className="wctxrow">Genişlik:{[0.8, 0.9, 1, 1.2].map((v) => <button key={v} className={Math.abs(q.w - v) < 0.01 ? "on" : ""} onClick={() => { st.stairOps.set(fi, q.id, { w: v }); close(); }}>{fm(v)}</button>)}m</div>
+            <Bt on={() => st.stairOps.set(fi, q.id, { rot: (q.rot + 90) % 360 })}>⟳ 90° döndür</Bt>
+            <Bt on={() => st.stairOps.set(fi, q.id, { mirror: !q.mirror })}>⇋ Aynala (dönüş yönü)</Bt>
+            <Bt danger on={() => st.stairOps.del(fi, q.id)}>🗑 Merdiveni sil</Bt>
+          </>);
+        })() : w ? (<>
           <b>🧱 Duvar · {fm(L)} m</b>
           {ctx.len ? (
             <label className="wctxlen">Uzunluk <input autoFocus defaultValue={fm(L)} inputMode="decimal" onKeyDown={(e) => { if (e.key === "Enter") { st.setWallLen(fi, w.id, parseFloat((e.target as HTMLInputElement).value.replace(",", "."))); close(); } if (e.key === "Escape") close(); }} /> m ↵</label>
@@ -454,6 +496,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
           <Bt danger on={() => st.wallOps.delRoom(fi, r.id)}>🗑 Oda adını sil</Bt>
         </>) : (<>
           <b>Boş alan</b>
+          <Bt on={() => st.stairOps.add(fi, sn(ctx.p))}>🪜 Buraya merdiven koy</Bt>
           {ROOM_PRESETS.slice(0, 7).map(([n, rw, rd]) => <Bt key={n} on={() => st.placeRoom(fi, n, rw, rd, sn(ctx.p))}>➕ {n} koy</Bt>)}
         </>)}
       </div>
@@ -470,6 +513,18 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
         const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
         const a = { x: w.a.x + ux * (o.pos - o.w / 2), y: w.a.y + uy * (o.pos - o.w / 2) }, b = { x: w.a.x + ux * (o.pos + o.w / 2), y: w.a.y + uy * (o.pos + o.w / 2) };
         return (<g key={o.id}><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke="#fffdf6" strokeWidth={Math.max(2, w.t * s + 1)} /><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke={o.kind === "window" ? "#4a90c8" : "#a0623a"} strokeWidth={2} /></g>);
+      })}
+      {fl.stairs.map((q) => {
+        const cs = sCorners(q), b = sBox(q), a = (q.rot * Math.PI) / 180;
+        const n = Math.max(4, Math.round(b.D / 0.28));
+        const on = st.selS === q.id;
+        return (
+          <g key={"st" + q.id}>
+            <polygon points={cs.map((c) => `${X(c.x)},${Y(c.y)}`).join(" ")} fill={on ? "rgba(217,130,43,.25)" : "rgba(255,255,255,.75)"} stroke={on ? "#d9822b" : "#5d5a52"} strokeWidth={on ? 2.5 : 1.4} />
+            {Array.from({ length: n - 1 }, (_, i) => { const y = -b.D / 2 + ((i + 1) * b.D) / n; const p1 = rotP({ x: -b.W / 2, y }, a), p2 = rotP({ x: b.W / 2, y }, a); return <line key={i} x1={X(q.x + p1.x)} y1={Y(q.y + p1.y)} x2={X(q.x + p2.x)} y2={Y(q.y + p2.y)} stroke="#8a8574" strokeWidth={0.8} />; })}
+            <text className="wedlbl" x={X(q.x)} y={Y(q.y) + 4} fontSize={11} fontWeight={600} textAnchor="middle" fill="#5d5a52">🪜 {q.kind === "straight" ? "Düz" : q.kind === "spiral" ? "Döner" : q.kind}</text>
+          </g>
+        );
       })}
       {info.map(({ r, g, b }) => {
         const c = g && !g.open ? { x: g.cx, y: g.cy } : r.seed;

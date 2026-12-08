@@ -4,12 +4,12 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { planFrame, planSvg } from "@/lib/planSvg";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
-import { RT, autoHouse, defaultSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
+import { RT, autoHouse, wizardSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
 import type { V3 } from "@/lib/scene3d";
 import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
-const WKEY = "kte_wiz_v1";
+const WKEY = "kte_wiz_v3";
 type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null };
 const loadW = (): Saved | null => { try { const v = localStorage.getItem(WKEY); return v ? (JSON.parse(v) as Saved) : null; } catch { return null; } };
 import RoomEdit from "./editor/RoomEdit";
@@ -72,7 +72,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const [s, setS] = useState<WSpec>(() => {
     const sv = saved0.current;
     if (sv?.s && embed?.plot.rupca) return { ...sv.s, ourPlot: true, rupca: true, tri: embed.plot.tri };
-    const d = defaultSpec();
+    const d = wizardSpec();
     if (!embed) return d;
     return embed.plot.rupca ? { ...d, ourPlot: true, rupca: true, tri: embed.plot.tri, plot2: false, plot3: false } : { ...d, ourPlot: false, rupca: false, plotW: embed.plot.w, plotD: embed.plot.d };
   });
@@ -125,7 +125,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     try { localStorage.removeItem(WKEY); } catch { /* yok say */ }
     saved0.current = null;
     we.stop(); setDraft(null); setStep(0); setSty(STY0); setRestored(false);
-    setS(() => { const d = defaultSpec(); return embed?.plot.rupca ? { ...d, ourPlot: true, rupca: true, tri: embed.plot.tri, plot2: false, plot3: false } : d; });
+    setS(() => { const d = wizardSpec(); return embed?.plot.rupca ? { ...d, ourPlot: true, rupca: true, tri: embed.plot.tri, plot2: false, plot3: false } : d; });
   };
   const svg = useMemo(() => planSvg(res.full, fi, 520, 380), [res.full, fi]);
   /** önizlemede odaya tıkla → "Odalar" adımında o oda seçili gelsin */
@@ -288,7 +288,23 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                   </div>
                 );
               })()}
-              {sr ? (
+              {we.selS && efl?.stairs.some((q) => q.id === we.selS) ? (() => {
+                const q = efl.stairs.find((x) => x.id === we.selS)!;
+                const K: [typeof q.kind, string][] = [["straight", "Düz"], ["L", "L dönüşlü"], ["U", "U dönüşlü"], ["spiral", "Döner"]];
+                return (
+                  <div className="wedroom">
+                    <b>🪜 Merdiven</b>
+                    <div className="wedtools">{K.map(([k, l]) => <button key={k} className={q.kind === k ? "on" : ""} onClick={() => we.stairOps.set(fi, q.id, { kind: k })}>{l}</button>)}</div>
+                    <label className="wedlen">Genişlik <input key={"sw" + q.id + q.w} defaultValue={f2(q.w)} inputMode="decimal" onBlur={(e) => { const v = n2(e.target.value); if (v >= 0.6 && v <= 2) we.stairOps.set(fi, q.id, { w: v }); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /> m</label>
+                    <div className="wedtools">
+                      <button onClick={() => we.stairOps.set(fi, q.id, { rot: (q.rot + 90) % 360 })}>⟳ 90° döndür</button>
+                      <button onClick={() => we.stairOps.set(fi, q.id, { mirror: !q.mirror })}>⇋ Aynala</button>
+                    </div>
+                    <span className="muted small">Tutup sürükle: taşı. Sağ tık: tüm seçenekler.</span>
+                    <button className="danger" onClick={() => we.stairOps.del(fi, q.id)}>🗑 Merdiveni sil</button>
+                  </div>
+                );
+              })() : sr ? (
                 <div className="wedroom">
                   <div className="rmhead">
                     <input value={sr.name} onChange={(e) => { const v = e.target.value; we.patch(fi, (f) => ({ ...f, rooms: f.rooms.map((r) => (r.id === sr.id ? { ...r, name: v } : r)) })); }} aria-label="Oda adı" />

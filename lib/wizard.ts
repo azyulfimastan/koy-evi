@@ -80,6 +80,19 @@ export function defaultSpec(): WSpec {
 }
 
 
+/** Sihirbazın ilk evi: 16 × 12 m, girişten düz hol, odalar hole açılır */
+export function wizardSpec(): WSpec {
+  const d = defaultSpec();
+  const r = (type: RoomType, w: number, dd: number): WRoom => ({ id: newId(), type, w, d: dd });
+  return {
+    ...d, autoSize: false, houseW: 16, houseD: 12, corridor: true, floors: 2, innerStair: true,
+    rooms: [
+      [r("salon", 6, 5), r("mutfak", 4, 5), r("yatak", 4, 4.5), r("calisma", 3.5, 4), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
+      [r("yatak", 4.5, 4.5), r("yatak", 4, 4.5), r("cocuk", 3.5, 4.5), r("cocuk", 3.5, 4), r("banyo", 3, 3)],
+    ],
+  };
+}
+
 const HOL_W = 2.5;
 const area = (r: WRoom) => Math.max(1, r.w * r.d);
 
@@ -283,6 +296,10 @@ export function generate(s: WSpec): WResult {
       }
     });
 
+    { // koridor + merdiven holü birlikteyse adları ayrılsın
+      const hs = cells.filter((c) => c.type === "hol");
+      if (hs.length > 1) hs.filter((c) => !(c.x1 - c.x0 > c.y1 - c.y0 + 1)).forEach((c) => { c.name = "Merdiven holü"; });
+    }
     // ---- duvarlar ----
     const walls: Wall[] = [];
     const mk = (ax: number, ay: number, bx: number, by: number, t: number) => {
@@ -368,8 +385,8 @@ export function generate(s: WSpec): WResult {
     };
     const shared = (a: Cell, b: Cell) => {
       const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-      if (Math.abs(a.x1 - b.x0) < 0.02 || Math.abs(b.x1 - a.x0) < 0.02) return oy >= 1.2 ? { kind: "v" as const, at: Math.abs(a.x1 - b.x0) < 0.02 ? a.x1 : b.x1, c: Math.max(a.y0, b.y0) + oy / 2 } : null;
-      if (Math.abs(a.y1 - b.y0) < 0.02 || Math.abs(b.y1 - a.y0) < 0.02) return ox >= 1.2 ? { kind: "h" as const, at: Math.abs(a.y1 - b.y0) < 0.02 ? a.y1 : b.y1, c: Math.max(a.x0, b.x0) + ox / 2 } : null;
+      if (Math.abs(a.x1 - b.x0) < 0.02 || Math.abs(b.x1 - a.x0) < 0.02) return oy >= 1.05 ? { kind: "v" as const, at: Math.abs(a.x1 - b.x0) < 0.02 ? a.x1 : b.x1, c: Math.max(a.y0, b.y0) + oy / 2 } : null;
+      if (Math.abs(a.y1 - b.y0) < 0.02 || Math.abs(b.y1 - a.y0) < 0.02) return ox >= 1.05 ? { kind: "h" as const, at: Math.abs(a.y1 - b.y0) < 0.02 ? a.y1 : b.y1, c: Math.max(a.x0, b.x0) + ox / 2 } : null;
       return null;
     };
     const doorAt = (sh: NonNullable<ReturnType<typeof shared>>) => {
