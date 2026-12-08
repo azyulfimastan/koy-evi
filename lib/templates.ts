@@ -200,7 +200,7 @@ function cabin() {
   };
 }
 
-import { EXAMPLES, REVIZE, makeRevize } from "./exampleHouses";
+import { REVIZE, makeRevize } from "./exampleHouses";
 import { RUPCA } from "./rupcaHouses";
 
 /** Bizim köy arsası: Google Haritalar uydu görüntüsünden ölçekle (20 m çubuğu) çıkarıldı; ölçüler yaklaşık (±1–2 m), kuzey üstte */
@@ -224,11 +224,10 @@ export const TEMPLATES: { key: string; name: string; desc: string; ask?: "triang
   ...RUPCA,
   { key: "bosbizim", name: "Boş arsa · bizim", desc: "Rupça arsamız (1618 m², üçgen seçilebilir) · yollar ve komşular hazır · evi kendin çiz", ask: "triangle", make: (o) => emptyOurs(!!o?.tri) },
   { key: "empty", name: "Boş arsa", desc: "Sıfırdan kendin çiz", make: () => null },
-  { key: "ourplot", name: "Bizim köy arsası", desc: "Haritadan çıkarılan gerçek şekil · ~1460\u00a0m²", make: () => ourPlot() },
   { key: "ourplot2", name: "2. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1735 m²", make: () => ourPlot(OUR_PLOT2) },
   { key: "ourplot3", name: "3. arsa", desc: "Arsa Ölçer'den · 5 köşeli · 1848\u00a0m²", make: () => ourPlot(OUR_PLOT3) },
-  ...EXAMPLES,
-  ...REVIZE,
+  // eski 1-16 örnekler kaldırıldı; revize'lerden çeşitliliği koruyan 8 tanesi kalır (diğerleri Hızlı ev ile üretilir)
+  ...REVIZE.filter((r) => ["rev1", "rev2", "rev3", "rev4", "rev5", "rev9", "rev13", "rev15"].includes(r.key)),
 ];
 
 /** bizim arsa: yollar, komşu evler, ağaçlar; ev yok */

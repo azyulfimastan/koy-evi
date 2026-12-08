@@ -300,7 +300,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
           {!moreTpl && TEMPLATES.length > 7 && (
             <button type="button" className="tpl more" onClick={() => setMoreTpl(true)}>
               <b>Diğer hazır örnekler ▾</b>
-              <span>{TEMPLATES.length - 7} örnek daha (revize1–16, eski örnekler, 2. ve 3. arsa)</span>
+              <span>{TEMPLATES.length - 7} örnek daha (revize 1-5, 9, 13, 15 · boş arsalar)</span>
             </button>
           )}
         </div>
