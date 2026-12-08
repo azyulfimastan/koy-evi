@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { FullData } from "@/lib/types";
+import { terrainFn } from "@/lib/terrain";
 import { buildHouse, disposeTree, fadeOccluders, floorBases, roomAtPoint, setNight, setSecPlane, type V3 } from "@/lib/scene3d";
 import dynamic from "next/dynamic";
 import type { PhotoCam } from "@/lib/photo";
@@ -180,7 +181,7 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
     const el = host.current;
     if (!el) return;
     const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.75 : 2);
     renderer.setPixelRatio(dpr);
     renderer.localClippingEnabled = true;
@@ -227,11 +228,48 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
     // dokunmatik cihazda: hareket ederken hızlı çizim, durunca yüksek kalite
     let moving = false;
     let refineT = 0;
+    (window as unknown as { __v3info?: () => unknown }).__v3info = () => {
+      let nodes = 0;
+      let meshes = 0;
+      scene.traverse((o) => {
+        nodes++;
+        if ((o as THREE.Mesh).isMesh) meshes++;
+      });
+      const part = (o: THREE.Object3D | undefined) => {
+        let m = 0;
+        let pk = 0;
+        o?.traverse((x) => {
+          if ((x as THREE.Mesh).isMesh) {
+            m++;
+            if (x.userData.pick) pk++;
+          }
+        });
+        return [m, pk];
+      };
+      const rc = (api.current as unknown as { root?: THREE.Object3D })?.root?.children;
+      const kinds: Record<string, number[]> = {};
+      const envG = rc?.[2];
+      const objs = (fullRef.current.env.objs || []) as { id: string; kind: string }[];
+      envG?.children.forEach((c) => {
+        const o = objs.find((q) => q.id === c.userData.id);
+        const k = o?.kind || "?";
+        let m = 0;
+        c.traverse((x) => (x as THREE.Mesh).isMesh && m++);
+        (kinds[k] ||= [0, 0]);
+        kinds[k][0]++;
+        kinds[k][1] += m;
+      });
+      return { kinds, parts: (rc || []).map(part), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, nodes, meshes, geos: renderer.info.memory.geometries, dpr: renderer.getPixelRatio() };
+    };
     const render = () => {
       // hareket ederken hızlı çizim (ortam gölgesi yok), durunca yüksek kalite
       const hq = hqRef.current && !(moving || held.current.size > 0);
       if (api.current) fadeOccluders(api.current.root, camera.position, api.current.houseBox ?? null, !walkRef.current);
+      const t0 = performance.now();
       renderLook(look, camera, hq);
+      const w2 = window as unknown as { __rms?: number[] };
+      (w2.__rms ||= []).push(performance.now() - t0);
+      if (w2.__rms.length > 60) w2.__rms.shift();
       updCompass();
       placeRef.current();
       labelsRef.current();
@@ -241,16 +279,36 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
           if (!moving && held.current.size === 0) {
             renderLook(look, camera, true);
           }
-        }, 180);
+        }, 320);
       }
     };
-    controls.addEventListener("change", render);
+    // kamera hareketinde: aynı karede gelen birden çok olayı tek çizime indir, yüksek çözünürlüklü ekranda hareket sırasında çözünürlüğü düşür
+    let chRaf = 0;
+    controls.addEventListener("change", () => {
+      if (chRaf) return;
+      chRaf = requestAnimationFrame(() => {
+        chRaf = 0;
+        render();
+      });
+    });
+    const setDpr = (v: number) => {
+      if (Math.abs(renderer.getPixelRatio() - v) < 0.01) return;
+      renderer.setPixelRatio(v);
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w && h) {
+        renderer.setSize(w, h, false);
+        resizeLook(look, w, h, v);
+      }
+    };
     controls.addEventListener("start", () => {
       moving = true;
       if (api.current) api.current.userMoved = true;
+      if (dpr > 1.05) setDpr(1);
     });
     controls.addEventListener("end", () => {
       moving = false;
+      setDpr(dpr);
       render();
     });
 
@@ -777,14 +835,20 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
   useEffect(() => {
     const a = api.current;
     if (!a) return;
+    const ac = a as unknown as { envCache?: { key: string; env: THREE.Group } | null };
     if (a.root) {
       a.scene.remove(a.root);
+      if (ac.envCache) a.root.remove(ac.envCache.env); // çevre (ağaç, yol, komşu) değişmediyse yeniden kurulmaz, korunur
       disposeTree(a.root);
     }
     const f = fullRef.current;
     const t0 = performance.now();
     setSecPlane(a.secPlane, v3.sec, secPosRef.current, secFlipRef.current);
-    const { house, ground, env, cutPlane } = buildHouse(f, fi, v3, a.secPlane);
+    const ek = terrainFn(f) ? "" : JSON.stringify(f.env.objs);
+    const reuse = ek && ac.envCache?.key === ek ? ac.envCache.env : undefined;
+    const { house, ground, env, cutPlane } = buildHouse(f, fi, v3, a.secPlane, reuse);
+    if (ac.envCache && ac.envCache.env !== env) disposeTree(ac.envCache.env);
+    ac.envCache = ek ? { key: ek, env } : null;
     setLookClip(a.look, v3.sec !== "none" ? [a.secPlane] : v3.cut ? [cutPlane] : []);
     (window as unknown as { __v3ms?: number }).__v3ms = Math.round(performance.now() - t0);
     const root = new THREE.Group();

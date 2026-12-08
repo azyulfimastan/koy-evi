@@ -1914,10 +1914,13 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
         [-0.12, 0.72, 0.22, 0.6],
         [0.18, 0.62, -0.28, 0.55],
       ];
+      const mt = leafMat("#ffffff"); // tek ortak yaprak malzemesi (parçalar birleşebilsin); küme rengi köşe rengine işlenir
       blobs.forEach((b, i) => {
-        const mt = leafMat("#ffffff");
-        mt.color = shade(o.color, i + 1);
-        const m2 = add(blob(hs * 0.37 + i * 3.1), mt, b[0] * w * 0.7, th + ch * b[1], b[2] * d * 0.7);
+        const bg = blob(hs * 0.37 + i * 3.1);
+        const tint = shade(o.color, i + 1);
+        const ca = bg.attributes.color as THREE.BufferAttribute | undefined;
+        if (ca) for (let v = 0; v < ca.count; v++) ca.setXYZ(v, ca.getX(v) * tint.r, ca.getY(v) * tint.g, ca.getZ(v) * tint.b);
+        const m2 = add(bg, mt, b[0] * w * 0.7, th + ch * b[1], b[2] * d * 0.7);
         m2.scale.set(w * 0.33 * b[3], ch * 0.33 * b[3], d * 0.33 * b[3]);
       });
     } else if (o.kind === "pine") {
@@ -2335,6 +2338,7 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
     og.rotation.y = (-o.rot * Math.PI) / 180;
     og.position.set(o.x, hf ? hf(o.x, o.y) : 0, o.y);
     if (o.kind === "tree" || o.kind === "pine") og.userData.foliage = { r: Math.max(o.w, o.d) / 2, top: o.h };
+    mergeByMaterial(og);
     g.add(og);
   }
 }
@@ -2351,10 +2355,10 @@ export function roomAtPoint(fl: Floor, x: number, y: number) {
 }
 
 /** Tüm 3B sahneyi kur. house: ev parçaları (kadraj için), ground: zemin, env: çevre. */
-export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plane) {
+export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plane, envReuse?: THREE.Group) {
   const house = new THREE.Group();
   const ground = new THREE.Group();
-  const env = new THREE.Group();
+  const env = envReuse ?? new THREE.Group();
   const bases = floorBases(f);
   let lo = 0;
   let hi = f.floors.length - 1;
@@ -2456,7 +2460,7 @@ export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plan
       gm0.material = mt;
     }
   }
-  buildEnv(f.env.objs, env, terrainFn(f));
+  if (!envReuse) buildEnv(f.env.objs, env, terrainFn(f));
   return { house, ground, env, roofShown, cutPlane };
 }
 
@@ -2507,9 +2511,17 @@ export function fadeOccluders(root: THREE.Object3D | null, cam: THREE.Vector3, h
   const baseY = ok ? house!.min.y : 0;
   const dx = hc.x - cam.x, dz = hc.z - cam.z;
   const L2 = dx * dx + dz * dz;
-  root.traverse((g) => {
-    const f = g.userData.foliage as { r: number; top: number } | undefined;
-    if (!f) return;
+  // ağaç listesi bir kez çıkarılır (her karede tüm sahneyi gezmeyelim)
+  let list = root.userData.foliageList as THREE.Object3D[] | undefined;
+  if (!list) {
+    list = [];
+    root.traverse((g) => {
+      if (g.userData.foliage) list!.push(g);
+    });
+    root.userData.foliageList = list;
+  }
+  list.forEach((g) => {
+    const f = g.userData.foliage as { r: number; top: number };
     let hide = false;
     if (ok && L2 > 4) {
       g.getWorldPosition(wp);
@@ -2544,4 +2556,65 @@ function ghostLeaf() {
     _ghost.userData.shared = true; // disposeTree silmesin
   }
   return _ghost;
+}
+
+/** Bir nesnenin parçalarını malzemeye göre birleştirir: çizim çağrısı sayısı düşer (kasmayı azaltır).
+ *  Nesnenin kendi grubu (seçme, taşıma, ağaç saydamlaşması) aynen kalır. */
+export function mergeByMaterial(root: THREE.Group) {
+  if ((globalThis as unknown as { __nomerge?: boolean }).__nomerge) return;
+  root.updateMatrix();
+  const inv = new THREE.Matrix4();
+  const groups = new Map<string, { mat: THREE.Material; cast: boolean; recv: boolean; geos: THREE.BufferGeometry[]; src: THREE.Mesh[] }>();
+  const walk = (o: THREE.Object3D, acc: THREE.Matrix4) => {
+    o.children.forEach((c) => {
+      c.updateMatrix();
+      const m = acc.clone().multiply(c.matrix);
+      const mesh = c as THREE.Mesh;
+      if (mesh.isMesh && !Array.isArray(mesh.material) && !c.userData.pick && !(mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh && mesh.geometry.attributes.position) {
+        const k = mesh.material.uuid + "|" + (mesh.castShadow ? 1 : 0) + (mesh.receiveShadow ? 1 : 0);
+        let gr = groups.get(k);
+        if (!gr) groups.set(k, (gr = { mat: mesh.material, cast: mesh.castShadow, recv: mesh.receiveShadow, geos: [], src: [] }));
+        let ge = mesh.geometry.clone();
+        if (ge.index) ge = ge.toNonIndexed();
+        ge.applyMatrix4(m);
+        gr.geos.push(ge);
+        gr.src.push(mesh);
+      } else if (c.children.length) walk(c, m);
+    });
+  };
+  inv.identity();
+  walk(root, inv);
+  groups.forEach((gr) => {
+    if (gr.geos.length < 2) {
+      gr.geos.forEach((q) => q.dispose());
+      return;
+    }
+    // aynı öznitelikler (konum, normal, uv) olmalı
+    const keep = ["position", "normal", "uv", "color"];
+    gr.geos.forEach((q) => Object.keys(q.attributes).forEach((n) => keep.includes(n) || q.deleteAttribute(n)));
+    if (gr.geos.some((q) => !q.attributes.uv)) {
+      gr.geos.forEach((q) => {
+        if (!q.attributes.uv) q.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 2), 2));
+      });
+    }
+    if (gr.geos.some((q) => q.attributes.color) && gr.geos.some((q) => !q.attributes.color)) {
+      gr.geos.forEach((q) => {
+        if (!q.attributes.color) q.setAttribute("color", new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 3).fill(1), 3));
+      });
+    }
+    if (gr.geos.some((q) => !q.attributes.normal)) {
+      gr.geos.forEach((q) => !q.attributes.normal && q.computeVertexNormals());
+    }
+    const mg = mergeGeometries(gr.geos);
+    gr.geos.forEach((q) => q.dispose());
+    if (!mg) return;
+    gr.src.forEach((mm) => {
+      mm.parent?.remove(mm);
+      mm.geometry.dispose();
+    });
+    const nm = new THREE.Mesh(mg, gr.mat);
+    nm.castShadow = gr.cast;
+    nm.receiveShadow = gr.recv;
+    root.add(nm);
+  });
 }
