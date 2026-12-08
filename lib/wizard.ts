@@ -86,7 +86,7 @@ export function floorArea(rs: WRoom[], multi: boolean) {
 export const floorName = (i: number) => (i === 0 ? "Zemin kat" : `${i}. kat`);
 
 
-export type WResult = { full: FullData; warnings: string[]; rooms: { floor: number; name: string; w: number; d: number; a: number; want: number }[]; houseW: number; houseD: number };
+export type WResult = { full: FullData; warnings: string[]; rooms: { floor: number; name: string; w: number; d: number; a: number; want: number }[]; houseW: number; houseD: number; /** plan odası id → sihirbaz odası id */ roomSrc?: Record<string, string> };
 
 export function autoHouse(s: WSpec) {
   const multi = s.floors > 1;
@@ -112,7 +112,7 @@ export function shapePreset(kind: "L" | "T" | "U", s: WSpec): { houseW: number; 
 }
 
 type Block = { x: number; y: number; w: number; d: number };
-type Cell = { turn?: number; x0: number; y0: number; x1: number; y1: number; b: number; name: string; type: RoomType | "hol"; want: number; hub?: boolean };
+type Cell = { src?: string; turn?: number; x0: number; y0: number; x1: number; y1: number; b: number; name: string; type: RoomType | "hol"; want: number; hub?: boolean };
 type Piece = { e0: number; e1: number; wall: Wall; ext: boolean };
 
 const edgeOf = (b: Block, side: Side) =>
@@ -214,6 +214,7 @@ export function generate(s: WSpec): WResult {
 
   const floors: Floor[] = [];
   const report: WResult["rooms"] = [];
+  const roomSrc: Record<string, string> = {}; // plan odası id → sihirbaz odası id
   const T = 0.3, Ti = 0.15, Ts = 0.2;
 
   for (let fi = 0; fi < s.floors; fi++) {
@@ -230,7 +231,7 @@ export function generate(s: WSpec): WResult {
       const rs = per[bi];
       const hol = multi && bi === 0;
       const cl = (x0: number, y0: number, x1: number, y1: number, r: WRoom | null, h = false) =>
-        cells.push({ x0: blk.x + x0, y0: blk.y + y0, x1: blk.x + x1, y1: blk.y + y1, b: bi, name: r ? named(r) : "Hol", type: r ? r.type : "hol", want: r ? area(r) : HOL_W * (y1 - y0), hub: h || undefined, turn: r?.turn });
+        cells.push({ x0: blk.x + x0, y0: blk.y + y0, x1: blk.x + x1, y1: blk.y + y1, b: bi, src: r?.id, name: r ? named(r) : "Hol", type: r ? r.type : "hol", want: r ? area(r) : HOL_W * (y1 - y0), hub: h || undefined, turn: r?.turn });
       if (!hol && blk.w < 4.8 && rs.length > 1) {
         // dar kanat: odalar alt alta
         const order = [...rs].sort((a, b) => (ord.get(a.id) ?? 0) - (ord.get(b.id) ?? 0));
@@ -476,7 +477,9 @@ export function generate(s: WSpec): WResult {
     // odalar
     const rooms: Room[] = cells.map((c) => {
       const t = c.type === "hol" ? { color: "#eadfcf", floor: "marble" } : RT[c.type];
-      return { id: uid(), name: c.name, seed: { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 }, color: t.color, floor: t.floor };
+      const id = uid();
+      if (c.src) roomSrc[id] = c.src;
+      return { id, name: c.name, seed: { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 }, color: t.color, floor: t.floor };
     });
     for (const c of cells) report.push({ floor: fi, name: c.name, w: c.x1 - c.x0, d: c.y1 - c.y0, a: (c.x1 - c.x0) * (c.y1 - c.y0), want: c.want });
 
@@ -637,7 +640,7 @@ export function generate(s: WSpec): WResult {
     },
   };
   const full = normalizeFull(raw);
-  return { full, warnings, rooms: report, houseW: Wt, houseD: Dt };
+  return { full, warnings, rooms: report, houseW: Wt, houseD: Dt, roomSrc };
 }
 
 const SIDE_TR: Record<Side, string> = { N: "arka", E: "sağ", S: "ön", W: "sol" };

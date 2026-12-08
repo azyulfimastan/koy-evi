@@ -700,3 +700,5 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .nhfoot{display:flex;gap:8px}.nhfoot input{flex:1;min-width:0}
 .nhgo{font-size:16px;padding:12px 20px}
 @media (max-width:600px){.nhcards{grid-template-columns:1fr}.nhbox{margin:0;padding:12px}}
+.wzsvg.pick{cursor:pointer}
+.wroom.hot{outline:3px solid #3f6b2a;background:#eaf3e2;border-radius:10px}

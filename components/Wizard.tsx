@@ -2,7 +2,8 @@
 import type { FullData } from "@/lib/types";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { planSvg } from "@/lib/planSvg";
+import { planFrame, planSvg } from "@/lib/planSvg";
+import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { RT, autoHouse, defaultSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
 import type { V3 } from "@/lib/scene3d";
 
@@ -69,6 +70,37 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   };
   const fi = Math.min(fl, res.full.floors.length - 1);
   const svg = useMemo(() => planSvg(res.full, fi, 520, 380), [res.full, fi]);
+  /** önizlemede odaya tıkla → "Odalar" adımında o oda seçili gelsin */
+  const [hot, setHot] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const hits = useMemo(() => {
+    const fl0 = res.full.floors[fi];
+    if (!fl0 || !fl0.walls.length) return null;
+    const ras = rasterize(fl0.walls);
+    return { fr: planFrame(res.full, fi, 520, 380), regs: fl0.rooms.map((r) => ({ id: r.id, g: regionAt(ras, r.seed) })) };
+  }, [res.full, fi]);
+  const roomAt = (e: React.MouseEvent<HTMLDivElement>): string | null => {
+    const el = (e.currentTarget as HTMLDivElement).querySelector("svg");
+    const m = el?.getScreenCTM();
+    if (!el || !m) return null;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    if (!hits) return null;
+    const p = hits.fr.toPlan(pt.x, pt.y);
+    for (const { id, g } of hits.regs) if (g && !g.open && inRegion(g, p)) return res.roomSrc?.[id] ?? null;
+    return null;
+  };
+  const pickRoom = (e: React.MouseEvent<HTMLDivElement>) => {
+    const id = roomAt(e);
+    if (!id) return;
+    setFl(fi);
+    setStep(2);
+    setHot(id);
+    window.setTimeout(() => {
+      const row = document.querySelector(`[data-wroom="${id}"]`) as HTMLElement | null;
+      row?.scrollIntoView({ block: "center", behavior: "smooth" });
+      (row?.querySelector("input") as HTMLInputElement | null)?.focus();
+    }, 60);
+  };
   const auto = autoHouse(s);
 
   function setFloors(n: number) {
@@ -135,7 +167,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {mode === "3d" && <span className="hmt2">3D'de evi tutup sürükle · Shift veya sağ tuş: döndür</span>}
           </div>
           <div className="wzview">
-            {mode === "2d" ? <div className="wzsvg" dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={res.full} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={onHouseDrag} />}
+            {mode === "2d" ? <div className={"wzsvg" + (hover ? " pick" : "")} title={hover ? "Tıkla: bu odanın ölçüsünü değiştir" : undefined} onClick={pickRoom} onMouseMove={(e) => setHover(roomAt(e))} onMouseLeave={() => setHover(null)} dangerouslySetInnerHTML={{ __html: svg }} /> : <View3D full={res.full} fi={0} v3={V3_ALL} name="Sihirbaz" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} onHouseDrag={onHouseDrag} />}
           </div>
         </div>
 
@@ -248,7 +280,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                 {PRESETS.map((p) => <button key={p.name} onClick={() => setRooms(fl, p.types.map(mkRoom))}>{p.name}</button>)}
               </div>
               {rooms.map((r, ri) => (
-                <div className="wroom" key={r.id}>
+                <div className={"wroom" + (hot === r.id ? " hot" : "")} key={r.id} data-wroom={r.id}>
                   <select value={r.type} onChange={(e) => patchRoom(r.id, { type: e.target.value as RoomType, w: RT[e.target.value as RoomType].w, d: RT[e.target.value as RoomType].d })} aria-label="Oda türü">
                     {(Object.keys(RT) as RoomType[]).map((k) => <option key={k} value={k}>{RT[k].name}</option>)}
                   </select>
