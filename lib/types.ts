@@ -96,6 +96,12 @@ export type Porch = {
   rail: "x" | "bars" | "none";
   seat: boolean;
   steps: "front" | "side";
+  /** sütunlar arası kemer */
+  arch?: boolean;
+  /** çatı: düz (varsayılan) ya da duvardan dışa eğimli */
+  roof?: "flat" | "shed";
+  /** basamak/döşeme beton (varsayılan: kaide taşı) */
+  concrete?: boolean;
 };
 export type Roof = {
   kind: "none" | "gable" | "hip" | "pyramid" | "halfhip" | "mansard" | "shed" | "flat"; // none = çatı yok (varsayılan)

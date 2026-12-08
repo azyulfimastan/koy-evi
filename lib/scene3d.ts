@@ -897,10 +897,11 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
       stepX = -(p.w - 0.4) / 4;
       sw = Math.min(sw, Math.max(0.9, bay - 0.5));
     }
+    const stepM = p.concrete ? m.concrete : m.plinth;
     for (let k = 1; k < n; k++) {
       const topY = H - (k * H) / n;
       const zk = z1 + 0.15 + (k - 1) * 0.3;
-      add(sw, topY, 0.3, stepX, topY / 2, zk, m.plinth);
+      add(sw, topY, 0.3, stepX, topY / 2, zk, stepM);
       add(sw + 0.04, 0.04, 0.32, stepX, topY - 0.02, zk, deckM);
     }
     // sütunlar + çatı
@@ -913,10 +914,35 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
         add(0.22, ch, 0.22, x, H + ch / 2, z1 - 0.2, white);
         add(0.3, 0.1, 0.3, x, H + ch + 0.05, z1 - 0.2, white);
       }
-      // kiriş + saçaklı düz çatı
+      // kiriş + saçaklı çatı (düz ya da duvardan dışa eğimli)
       add(p.w + 0.1, 0.25, 0.3, 0, top - 0.17, z1 - 0.2, white);
       const rc = (bm["roofc" + f.roof.color] ??= Object.assign(new THREE.MeshStandardMaterial({ color: f.roof.color, roughness: 0.7 }), { userData: { shared: true } }));
-      add(p.w + 0.6, 0.2, p.d + 0.5, 0, top + 0.02, zc + 0.15, rc);
+      if (p.roof === "shed") {
+        const run = p.d + 0.5, rise = Math.min(0.9, run * 0.3);
+        const len = Math.hypot(run, rise);
+        const me = add(p.w + 0.6, 0.12, len, 0, top + 0.02 + rise / 2, zc + 0.15, rc);
+        me.rotation.x = s * Math.atan2(rise, run);
+      } else add(p.w + 0.6, 0.2, p.d + 0.5, 0, top + 0.02, zc + 0.15, rc);
+      // kemerler: iki sütun arası yarım daire açıklık (kiriş altında)
+      if (p.arch && xs.length > 1) {
+        const yb = top - 0.3;
+        for (let i = 0; i + 1 < xs.length; i++) {
+          const bw = xs[i + 1] - xs[i] - 0.22;
+          if (bw < 0.6) continue;
+          const r = Math.min(bw / 2, Math.max(0.3, yb - H - 2.0));
+          const sh = new THREE.Shape();
+          sh.moveTo(-bw / 2, 0);
+          sh.lineTo(-bw / 2, r);
+          sh.lineTo(bw / 2, r);
+          sh.lineTo(bw / 2, 0);
+          sh.absellipse(0, 0, bw / 2, r, 0, Math.PI, false, 0);
+          const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.2, bevelEnabled: false, curveSegments: 20 });
+          const me = new THREE.Mesh(geo, white);
+          me.position.set((xs[i] + xs[i + 1]) / 2, yb - r, s * (z1 - 0.2) - 0.1);
+          me.castShadow = true;
+          grp.add(me);
+        }
+      }
     }
     // korkuluk (basamak boşluğu açık)
     if (p.rail !== "none") {

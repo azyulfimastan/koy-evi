@@ -88,7 +88,7 @@ export function wizardSpec(): WSpec {
   const d = defaultSpec();
   const r = (type: RoomType, w: number, dd: number): WRoom => ({ id: newId(), type, w, d: dd });
   return {
-    ...d, autoSize: false, houseW: 16, houseD: 12, corridor: true, apartments: true, floors: 2, innerStair: true, roof: "hip", pitch: 25,
+    ...d, autoSize: false, houseW: 16, houseD: 12, corridor: true, apartments: true, floors: 2, innerStair: true, roof: "hip", pitch: 25, plinth: 0.45,
     rooms: [
       [r("salon", 6, 5), r("mutfak", 4, 5), { ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, r("calisma", 3.5, 4), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
       [{ ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, r("yatak", 4, 4.5), r("cocuk", 3.5, 4.5), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
