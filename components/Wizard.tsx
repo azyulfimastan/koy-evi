@@ -126,13 +126,14 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const patchWing = (id: string, p: Partial<WWing>) => upd({ wings: s.wings.map((g) => (g.id === id ? { ...g, ...p } : g)), shape: "custom" });
   const delWing = (gi: number) => upd({ shape: "custom", wings: s.wings.filter((_, i) => i !== gi).map((g) => ({ ...g, to: g.to === gi + 1 ? 0 : g.to > gi + 1 ? g.to - 1 : g.to })) });
 
-  async function create() {
+  async function create(to2d = false) {
     setBusy(true);
     setErr("");
     const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data: embed?.finish ? embed.finish(res.full) : res.full }) });
     setBusy(false);
     if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
     const p = await r.json();
+    if (to2d) try { sessionStorage.setItem("kte_open2d", p.id); } catch { /* yok say */ }
     onCreated(p.id);
   }
 
@@ -153,6 +154,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {mode === "2d" && res.full.floors.length > 1 && res.full.floors.map((f, i) => (
               <button key={f.id} className={"fl" + (fi === i ? " on" : "")} onClick={() => setFl(i)}>{f.name}</button>
             ))}
+            {mode === "2d" && <button className="wz2d" disabled={busy} onClick={() => create(true)} title="Evi oluştur ve sade 2D'de aç: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button>}
             <span className="wzdim">{res.houseW.toFixed(1).replace(".", ",")} × {res.houseD.toFixed(1).replace(".", ",")} m</span>
           </div>
           <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
@@ -371,7 +373,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {step < STEPS.length - 1 ? (
               <button className="go" onClick={() => setStep((x) => x + 1)}>İleri ▶</button>
             ) : (
-              <button className="go" onClick={create} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve aç"}</button>
+              <button className="go" onClick={() => create()} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve aç"}</button>
             )}
           </div>
         </div>

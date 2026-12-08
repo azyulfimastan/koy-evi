@@ -105,7 +105,13 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const [walkRoom, setWalkRoom] = useState("center");
   const [is3d, setIs3d] = useState(false);
   // bilgisayarda proje doğrudan 3D açılır (düzenleme 3D'de)
-  useEffect(() => { setIs3d(true); }, []);
+  // sihirbazdan "Sade 2D'de düzenle" ile gelindiyse 2D açılır
+  const open2d = useRef(false);
+  useEffect(() => {
+    try { if (sessionStorage.getItem("kte_open2d") === id) { sessionStorage.removeItem("kte_open2d"); open2d.current = true; setTool("select"); return; } } catch { /* yok say */ }
+    setIs3d(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /** 3D → 2D'ye geçince evin o anki hâli saklanır; 3D'ye dönünce önce/şimdi kesitle karşılaştırılır */
   const [cmpBase, setCmpBase] = useState<FullData | null>(null);
   const [cmpAsk, setCmpAsk] = useState(false);
@@ -171,6 +177,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     if (prev === false && is3d && cmpBase) setCmpAsk(JSON.stringify(cmpBase.floors) !== JSON.stringify(fullRef.current.floors));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [is3d]);
+  useEffect(() => { if (loaded && open2d.current) { open2d.current = false; planFitted.current = true; window.setTimeout(() => fitHouse(), 200); } }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   fullRef.current = full;
   const fiRef = useRef(fi);
   fiRef.current = fi;
@@ -3187,7 +3194,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       </div>
       </>)}
 
-      {!is3d && (
+      {!is3d && !simple && (
         <Guide
           full={full}
           is3d={is3d}
