@@ -22,7 +22,7 @@ export type Pos = { px: number; py: number; hrot: number };
 export type RupcaDef = { key: string; name: string; desc: string; variant: 1 | 2 | 3; pos: Pos };
 
 export function buildRupca(variant: 1 | 2 | 3, pos?: Pos): ReturnType<typeof generate> {
-  const s: WSpec = defaultSpec();
+  const s: WSpec = { ...defaultSpec(), corridor: false };
   s.floors = 2; s.height = 2.8; s.autoSize = false; s.furnish = true;
   s.plinth = 0.3; s.entryStair = true; s.upperExt = false; s.innerStair = true;
   s.ourPlot = true;

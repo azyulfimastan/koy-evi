@@ -5,8 +5,9 @@ import { defaultSpec, generate, newId, type WSpec } from "../../lib/wizard";
 test("tek katlı varsayılan: her odada kapı, giriş kapısı var", () => {
   const r = generate(defaultSpec());
   const f = r.full.floors[0];
-  assert.equal(f.rooms.length, 4);
-  assert.ok(f.openings.filter((o) => o.kind === "door").length >= 4);
+  assert.equal(f.rooms.length, 5); // 4 oda + hol (koridor)
+  assert.ok(f.rooms.some((r) => r.name === "Hol"));
+  assert.ok(f.openings.filter((o) => o.kind === "door").length >= 5);
   assert.ok(f.walls.length >= 6);
   assert.equal(r.warnings.filter((w) => w.includes("kapısı yok")).length, 0);
 });
@@ -103,4 +104,9 @@ test("oda yeri, sırası, bloğu ve eşya yönü elle belirlenir", () => {
   const k = (turn: 0 | 3) => { const rr = generate({ ...s, rooms: [[t("yatak", 5, 4, { turn })]], wings: [] }); return rr.full.floors[0].items.find((q) => q.key === "bed2")!; };
   assert.ok(Math.abs(k(0).y + k(3).y - 8) < 0.2, "180° çevirince y simetrik");
   assert.equal((k(0).rot + 180) % 360, k(3).rot);
+});
+
+test("koridor kapalıysa hol yok", () => {
+  const r = generate({ ...defaultSpec(), corridor: false });
+  assert.equal(r.full.floors[0].rooms.length, 4);
 });

@@ -43,7 +43,11 @@ export type WSpec = {
   innerStair: boolean; // katlar arası iç merdiven
   shape: "rect" | "L" | "T" | "U" | "custom";
   wings: WWing[]; // ana bloğa (ve birbirlerine) eklenen kanatlar
+  /** hol/koridor: giriş hole açılır, odalar koridordaki kapılardan girilir (varsayılan açık) */
+  corridor?: boolean;
 };
+/** koridor genişliği (m) */
+export const COR_W = 1.4;
 
 export const RT: Record<RoomType, { name: string; color: string; floor: string; front: number; w: number; d: number }> = {
   salon: { name: "Salon", color: "#f3d9a6", floor: "parquet", front: 0, w: 5, d: 4 },
@@ -71,7 +75,7 @@ export function defaultSpec(): WSpec {
   return {
     plotW: 20, plotD: 24, autoSize: true, houseW: 10, houseD: 8, floors: 1, height: 2.8,
     rooms: [[r("salonmutfak", 6, 4.5), r("yatak", 3.5, 3.5), r("yatak", 3, 3), r("banyo", 2.2, 2.5)]],
-    balconies: [], roof: "none", pitch: 30, furnish: true, plinth: 0, entryStair: true, upperExt: false, innerStair: true, shape: "rect", wings: [],
+    balconies: [], roof: "none", pitch: 30, furnish: true, plinth: 0, entryStair: true, upperExt: false, innerStair: true, shape: "rect", wings: [], corridor: true,
   };
 }
 
@@ -93,7 +97,8 @@ export function autoHouse(s: WSpec) {
   const multi = s.floors > 1;
   const A = Math.max(...s.rooms.slice(0, s.floors).map((rs) => floorArea(rs, multi)), 16) * 1.08;
   const W = Math.round(Math.sqrt(A * 1.3) * 2) / 2;
-  const D = Math.round((A / W) * 2) / 2;
+  let D = Math.round((A / W) * 2) / 2;
+  if (s.corridor === true && s.rooms[0]?.length > 2) D = Math.round((D + COR_W) * 2) / 2; // koridor payı
   return { W: Math.max(W, 5), D: Math.max(D, multi ? 7 : 5) };
 }
 
@@ -253,6 +258,8 @@ export function generate(s: WSpec): WResult {
         ds = sp.north.length ? blk.d * Math.min(0.62, Math.max(0.38, sS / tt)) : blk.d;
       }
       const hasNorth = sp.north.length > 0 && ds < blk.d - 0.5;
+      // koridor: ön ve arka oda sıraları arasında boydan boya hol; odalar ona açılır
+      const cor = bi === 0 && hasNorth && s.corridor === true && blk.d - ds > COR_W + 2;
       const place = (list: WRoom[], y0: number, y1: number, withHol: boolean) => {
         const wAvail = blk.w - (withHol ? HOL_W : 0);
         const sum = list.reduce((a, r) => a + area(r), 0) || 1;
@@ -265,7 +272,12 @@ export function generate(s: WSpec): WResult {
         if (withHol) cl(blk.w - HOL_W, y0, blk.w, y1, null, true);
       };
       if (!hasNorth) place([...sp.south, ...sp.north], 0, blk.d, hol);
-      else {
+      else if (cor) {
+        const yc = blk.d - ds;
+        place(sp.south, yc, blk.d, hol);
+        cells.push({ x0: blk.x, y0: blk.y + yc - COR_W, x1: blk.x + blk.w, y1: blk.y + yc, b: bi, name: "Hol", type: "hol", want: COR_W * blk.w, hub: true });
+        place(sp.north, 0, yc - COR_W, false);
+      } else {
         place(sp.south, blk.d - ds, blk.d, hol);
         place(sp.north, 0, blk.d - ds, false);
       }
@@ -366,7 +378,7 @@ export function generate(s: WSpec): WResult {
       O(wl, sh.kind === "v" ? Math.abs(sh.c - wl.a.y) : Math.abs(sh.c - wl.a.x), 0.9, 2.1, 0, "door");
       return true;
     };
-    const hubCell = cells.find((c) => c.hub) ?? cells.find((c) => c.b === 0 && (c.type === "salon" || c.type === "salonmutfak")) ?? cells[0];
+    const hubCell = cells.find((c) => c.hub && c.type === "hol" && c.x1 - c.x0 > c.y1 - c.y0 + 1) ?? cells.find((c) => c.hub) ?? cells.find((c) => c.b === 0 && (c.type === "salon" || c.type === "salonmutfak")) ?? cells[0];
     const seen = new Set<Cell>([hubCell]);
     const q: Cell[] = [hubCell];
     while (q.length) {
@@ -409,7 +421,21 @@ export function generate(s: WSpec): WResult {
     const hasPorch = cells.some((c) => c.type === "sundurma");
     if (fi === 0 && !hasPorch) {
       const cand = [hubCell, ...cells.filter((c) => c.b === 0 && c !== hubCell), ...cells.filter((c) => c.b !== 0)].filter((c) => c.type !== "garaj" && c.type !== "sundurma");
-      if (s.entrySide) {
+      // koridorlu evde ana giriş hole (koridorun ucuna) açılır
+      if (hubCell.type === "hol" && hubCell.x1 - hubCell.x0 > hubCell.y1 - hubCell.y0 + 1) {
+        const ex = cellExt(hubCell);
+        const order = (s.entrySide ? [s.entrySide, "W", "E", "S", "N"] : ["W", "E", "S", "N"]) as Side[];
+        for (const sd of order) {
+          const hit = ex.filter((e) => e.side === sd).sort((x, y) => y.hi - y.lo - (x.hi - x.lo))[0];
+          if (hit && hit.hi - hit.lo >= 1.15) {
+            const pos = O(hit.pc.wall, posIn(hit.pc, (hit.lo + hit.hi) / 2), Math.min(1.0, hit.hi - hit.lo - 0.2), 2.2, 0, "door");
+            reserved.push({ wall: hit.pc.wall.id, pos, half: 0.6 });
+            entrance = { side: sd, wall: hit.pc.wall, pos, cell: hubCell };
+            break;
+          }
+        }
+      }
+      if (s.entrySide && !entrance) {
         // tercih edilen cephede (ör. yola bakan batı) ortak alan odasından giriş
         pref: for (const c of cand.filter((x) => ["hol", "salon", "salonmutfak", "mutfak"].includes(x.type))) {
           const hit = cellExt(c).filter((e) => e.side === s.entrySide).sort((a, b) => b.hi - b.lo - (a.hi - a.lo))[0];

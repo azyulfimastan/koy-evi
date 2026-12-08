@@ -414,6 +414,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
 
           {step === 2 && (
             <section>
+              <label className="wchk wcor"><input type="checkbox" checked={s.corridor === true} onChange={(e) => upd({ corridor: e.target.checked })} /> 🚪 <b>Hol / koridor</b>: ana giriş hole açılır, her odaya holden kapıyla girilir</label>
               {s.floors > 1 && (
                 <div className="wzchips">
                   {Array.from({ length: s.floors }, (_, i) => <button key={i} className={fl === i ? "on" : ""} onClick={() => setFl(i)}>{floorName(i)}</button>)}

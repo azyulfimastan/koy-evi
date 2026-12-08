@@ -31,7 +31,7 @@ const room = (type: RoomType, w: number, d: number, block?: number, band?: "S" |
 const SIZE: Record<Struct, [number, number]> = { sundurma: [6, 3.5], garaj: [3.5, 6], kisbahcesi: [4.5, 4.5], caybahcesi: [4.5, 4.5] };
 
 function build(ex: Ex, rv = false): ReturnType<typeof generate> {
-  const s: WSpec = defaultSpec();
+  const s: WSpec = { ...defaultSpec(), corridor: false };
   const inside = ex.shape !== "L" && !ex.detached; // yan yapı ev gövdesinin içinde (birleşik)
   const [sw, sd] = SIZE[ex.struct];
   const wings: WWing[] = [];
