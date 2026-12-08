@@ -81,6 +81,21 @@ export type Floor = {
   items: Item[];
   cols?: Col[];
   balconies?: Balcony[];
+  /** giriş verandası / ön teras (zemin kat) */
+  porches?: Porch[];
+};
+export type Porch = {
+  id: string;
+  wall: string;
+  pos: number; // duvar başından merkeze (m)
+  w: number; // duvar boyunca (m)
+  d: number; // dışarı (m)
+  side: 1 | -1;
+  /** sütun sayısı (ön kenarda); 0 = sütun ve çatı yok, açık teras */
+  cols: number;
+  rail: "x" | "bars" | "none";
+  seat: boolean;
+  steps: "front" | "side";
 };
 export type Roof = {
   kind: "none" | "gable" | "hip" | "pyramid" | "halfhip" | "mansard" | "shed" | "flat"; // none = çatı yok (varsayılan)

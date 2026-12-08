@@ -621,3 +621,4 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .qhtop{position:sticky;top:-14px;z-index:5;background:#f6f2ea;display:flex;gap:8px;padding:6px 0 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}.qhtop .wname{flex:1;margin:0}.qhtop .go{flex:none;padding:10px 16px;border-radius:12px;border:0;background:#2f5a35;color:#fff;font-weight:700;font-size:15px}
 .qh .qhform{padding-bottom:20px}
 .qh .wzchips button{min-width:44px}
+.m3lbl{font-size:11px;color:#8a8576;padding:4px 8px 0;text-transform:uppercase;letter-spacing:.03em}.m3four{grid-template-columns:repeat(4,1fr)!important}.menu3{max-height:calc(100vh - 20px);overflow:auto}

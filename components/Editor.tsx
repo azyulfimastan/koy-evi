@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import type { Balcony, CatItem, Floor, FullData, Item, Opening, PlanData, Pt, Room, Stair, Wall } from "@/lib/types";
+import type { Balcony, Porch, CatItem, Floor, FullData, Item, Opening, PlanData, Pt, Room, Stair, Wall } from "@/lib/types";
 import { flatten, newFloor, normalizeFull, uid, unflatten, defaultFull, defaultBuild } from "@/lib/types";
 import { roofInfo, ATTIC_MIN } from "@/lib/roof";
 import { buildStages, floorCols } from "@/lib/stages";
-import { BALCONY_RAILS, defaultBalcony, inBalcony } from "@/lib/balcony";
+import { BALCONY_RAILS, defaultBalcony, defaultPorch, inBalcony } from "@/lib/balcony";
 import { placeExtStair, stairCheck, stairBox, stairLocal, stairRise, stairSteps } from "@/lib/stairs";
 import { CATALOG, CATS, itemLocal } from "@/lib/furniture";
 import { area, bounds, dist, fmt, perimeter, round3, setEdgeLength, snapTo, segProject } from "@/lib/geo";
@@ -2271,6 +2271,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     else if (p.k === "env") edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.filter((q) => q.id !== p.id) } }));
     else if (p.k === "stair") patchFloor3(p.floor, (x) => ({ ...x, stairs: x.stairs.filter((q) => q.id !== p.id) }));
     else if (p.k === "balcony") patchFloor3(p.floor, (x) => ({ ...x, balconies: (x.balconies ?? []).filter((q) => q.id !== p.id) }));
+    else if (p.k === "porch") patchFloor3(p.floor, (x) => ({ ...x, porches: (x.porches ?? []).filter((q) => q.id !== p.id) }));
     else return;
     setSel(null);
     setPick3(null);
@@ -2319,6 +2320,30 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     });
     setNote(dist > 0 ? "Cephe dışarı çıkarıldı (alt kattan taşarsa çıkma olur)." : "Cephe içeri alındı.");
   };
+  /** giriş verandası: tıklanan duvarın dışına, ortalanmış */
+  const porch3 = () => {
+    const m = menu3;
+    setMenu3(null);
+    if (!m || m.p.k !== "wall") return;
+    const wid = m.p.id;
+    let newId = "";
+    patchFloor3(m.p.floor, (x) => {
+      const w = x.walls.find((q) => q.id === wid);
+      if (!w) return x;
+      const { n, L } = outN(x, w);
+      const side = n.x * -(w.b.y - w.a.y) + n.y * (w.b.x - w.a.x) >= 0 ? 1 : -1;
+      const df = defaultPorch();
+      const pw = Math.min(df.w, L);
+      const at = m.pt ? alongWall(w, m.pt.x, m.pt.y).s : L / 2;
+      newId = uid();
+      return { ...x, porches: [...(x.porches ?? []).filter((q) => q.wall !== wid), { id: newId, wall: wid, pos: round3(Math.max(pw / 2, Math.min(L - pw / 2, at))), side: side as 1 | -1, ...df, w: round3(pw) }] };
+    });
+    if ((fullRef.current.build?.plinth ?? 0) < 0.3) setNote("Veranda eklendi. Ev yerden yüksek değil; verandaya sağ tıkla → yerden yüksekliği seç (basamaklar kendiliğinden gelir).");
+    else setNote("Veranda eklendi. Sağ tıkla: sütun, korkuluk, oturma alanı.");
+  };
+  const patchPorch = (floor: number, id: string, fn: (p: Porch) => Porch | null) =>
+    patchFloor3(floor, (x) => ({ ...x, porches: (x.porches ?? []).flatMap((q) => (q.id === id ? (fn(q) ? [fn(q)!] : []) : [q])) }));
+  const setPlinth = (h: number) => edit3d((f) => ({ ...f, build: { ...(f.build ?? defaultBuild()), plinth: h, plinthTex: f.build?.plinthTex ?? "stone" } }));
   /** bu duvarın dışına bitişik garaj (kapısı dışa bakar, arabalarla) */
   const garage3 = (k: GarageKind) => {
     const m = menu3;
@@ -2471,6 +2496,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         <button onClick={() => push3(0.6)}>⇱ Cepheyi 60 cm dışarı çıkar</button>
         <button onClick={() => push3(-0.6)}>⇲ Cepheyi 60 cm içeri al</button>
         {p.floor > 0 && <button onClick={cornerBal3}>🏞 Bu köşeye köşe balkonu</button>}
+        {p.floor === 0 && <button onClick={porch3}>🏡 Buraya giriş verandası (sütunlu)</button>}
         {p.floor === 0 && <button onClick={() => garage3("g1")}>🚗 Buraya bitişik garaj (1 araç)</button>}
         {p.floor === 0 && <button onClick={() => garage3("g2")}>🚗🚗 Buraya bitişik garaj (2 araç)</button>}
         {B("🎨 Renk / kaplama (sağ panel)", () => setPanel(true))}
@@ -2508,6 +2534,25 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {B("🎨 Renk (sağ panel)", () => setPanel(true))}
         {B("🗑 Sil", () => del3(p), "danger")}
         <div className="muted small">Sol tuşla tutup sürükleyerek taşı.</div>
+      </>);
+    } else if (p.k === "porch") {
+      const po = f.floors[p.floor]?.porches?.find((q) => q.id === p.id);
+      if (!po) return null;
+      const pl = f.build?.plinth ?? 0;
+      title = "Giriş verandası";
+      body = (<>
+        <div className="m3lbl">Sütun</div>
+        <div className="m3styles m3four">{[0, 2, 3, 4].map((n) => (<button key={n} className={po.cols === n ? "on" : ""} onClick={() => patchPorch(p.floor, p.id, (q) => ({ ...q, cols: n }))}>{n === 0 ? "Yok (açık)" : n + " sütun"}</button>))}</div>
+        <div className="m3lbl">Ev yerden yükseklik</div>
+        <div className="m3styles m3four">{[0, 0.45, 0.9, 1.2].map((h) => (<button key={h} className={Math.abs(pl - h) < 0.02 ? "on" : ""} onClick={() => setPlinth(h)}>{h === 0 ? "Yok" : Math.round(h * 100) + " cm"}</button>))}</div>
+        <div className="m3lbl">Korkuluk</div>
+        <div className="m3styles">{([["x", "✕ Çapraz (X)"], ["bars", "▥ Dikey çıta"], ["none", "Yok"]] as const).map(([k, l]) => (<button key={k} className={po.rail === k ? "on" : ""} onClick={() => patchPorch(p.floor, p.id, (q) => ({ ...q, rail: k }))}>{l}</button>))}</div>
+        <button onClick={() => patchPorch(p.floor, p.id, (q) => ({ ...q, seat: !q.seat }))}>{po.seat ? "🪑 Oturma alanını kaldır" : "🪑 Oturma alanı ekle"}</button>
+        <button onClick={() => patchPorch(p.floor, p.id, (q) => ({ ...q, steps: q.steps === "front" ? "side" : "front" }))}>🪜 Basamak: {po.steps === "front" ? "ortada → yana al" : "yanda → ortaya al"}</button>
+        <button onClick={() => patchPorch(p.floor, p.id, (q) => ({ ...q, w: round3(q.w + 1) }))}>⬌ 1 m genişlet</button>
+        <button onClick={() => patchPorch(p.floor, p.id, (q) => ({ ...q, w: round3(Math.max(2, q.w - 1)) }))}>⬌ 1 m daralt</button>
+        <button onClick={() => patchPorch(p.floor, p.id, (q) => ({ ...q, d: round3(q.d >= 3.4 ? 1.8 : q.d + 0.8) }))}>↕ Derinlik: {fmt(po.d)} m (değiştir)</button>
+        {B("🗑 Verandayı sil", () => patchPorch(p.floor, p.id, () => null), "danger")}
       </>);
     } else if (p.k === "stair" || p.k === "balcony") {
       title = p.k === "stair" ? "Merdiven" : "Balkon";

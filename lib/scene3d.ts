@@ -857,6 +857,123 @@ function balMats() {
   for (const k in _balM) _balM[k].userData.shared = true;
   return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood" | "roller", THREE.Material>;
 }
+/** giriş verandası: yükseltilmiş döşeme, basamaklar, sütunlar + çatı, X korkuluk, oturma takımı */
+function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Group) {
+  const bm = balMats() as Record<string, THREE.Material>;
+  const white = (bm.porchWhite ??= Object.assign(new THREE.MeshStandardMaterial({ color: "#f3f1ec", roughness: 0.6 }), { userData: { shared: true } }));
+  const deckM = (bm.deck ??= Object.assign(new THREE.MeshStandardMaterial({ color: "#9a948a", roughness: 0.8, map: getTex("tiles") ?? null }), { userData: { shared: true } }));
+  const cushion = (bm.cushion ??= Object.assign(new THREE.MeshStandardMaterial({ color: "#d9d2c4", roughness: 0.95 }), { userData: { shared: true } }));
+  for (const p of fl.porches ?? []) {
+    const w = fl.walls.find((q) => q.id === p.wall);
+    if (!w) continue;
+    const r = balconyRect(w, { ...p, rail: "bars", railH: 1, slabT: 0.15 } as Balcony);
+    const grp = new THREE.Group();
+    grp.userData = { pick: "porch", id: p.id };
+    grp.position.set(r.c.x, 0, r.c.y);
+    grp.rotation.y = -Math.atan2(r.u.y, r.u.x);
+    const s = p.side;
+    const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, mat: THREE.Material, rotY = 0) => {
+      const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      me.position.set(x, y, s * z);
+      me.rotation.y = rotY;
+      me.castShadow = true;
+      me.receiveShadow = true;
+      grp.add(me);
+      return me;
+    };
+    const H = Math.max(0.15, base); // döşeme üstü
+    const z0 = r.o0, z1 = r.o0 + p.d, zc = (z0 + z1) / 2;
+    // kaide (taş/tuğla) + döşeme
+    add(p.w, H - 0.05, p.d, 0, (H - 0.05) / 2, zc, m.plinth);
+    add(p.w + 0.06, 0.06, p.d + 0.03, 0, H - 0.03, zc + 0.015, deckM);
+    // basamaklar
+    const n = Math.max(0, Math.round(H / 0.17));
+    const sw = Math.min(2.2, p.w * 0.4);
+    const stepX = p.steps === "side" ? -p.w / 2 + sw / 2 + 0.15 : 0;
+    for (let i = 0; i < n; i++) {
+      const top = H - (i + 1) * (H / (n + 0)) + H / n; // i. basamağın üstü
+      const y = H - i * (H / n);
+      void top;
+      add(sw, y - H / n, 0.3, stepX, (y - H / n) / 2 + 0.0001, z1 + 0.15 + i * 0.3, m.plinth);
+      add(sw + 0.04, 0.04, 0.32, stepX, y - H / n - 0.02 + 0.0001, z1 + 0.15 + i * 0.3, deckM);
+    }
+    // sütunlar + çatı
+    const top = base + (fl.height ?? 2.8);
+    if (p.cols > 0) {
+      const xs = Array.from({ length: p.cols }, (_, i) => (p.cols === 1 ? 0 : -p.w / 2 + 0.2 + (i * (p.w - 0.4)) / (p.cols - 1)));
+      for (const x of xs) {
+        const ch = top - H - 0.3;
+        add(0.28, 0.12, 0.28, x, H + 0.06, z1 - 0.2, white);
+        add(0.22, ch, 0.22, x, H + ch / 2, z1 - 0.2, white);
+        add(0.3, 0.1, 0.3, x, H + ch + 0.05, z1 - 0.2, white);
+      }
+      // kiriş + saçaklı düz çatı
+      add(p.w + 0.1, 0.25, 0.3, 0, top - 0.17, z1 - 0.2, white);
+      add(p.w + 0.6, 0.12, p.d + 0.45, 0, top - 0.02, zc + 0.15, white);
+      const rc = (bm["roofc" + f.roof.color] ??= Object.assign(new THREE.MeshStandardMaterial({ color: f.roof.color, roughness: 0.7 }), { userData: { shared: true } }));
+      add(p.w + 0.62, 0.04, p.d + 0.47, 0, top + 0.06, zc + 0.15, rc);
+    }
+    // korkuluk (basamak boşluğu açık)
+    if (p.rail !== "none") {
+      const RH = 0.9;
+      const gap0 = stepX - sw / 2, gap1 = stepX + sw / 2;
+      const runs: [number, number, number, number][] = [];
+      const fz = z1 - 0.06;
+      if (gap0 > -p.w / 2 + 0.1) runs.push([-p.w / 2 + 0.06, fz, gap0, fz]);
+      if (gap1 < p.w / 2 - 0.1) runs.push([gap1, fz, p.w / 2 - 0.06, fz]);
+      runs.push([-p.w / 2 + 0.06, z0 + 0.05, -p.w / 2 + 0.06, fz], [p.w / 2 - 0.06, z0 + 0.05, p.w / 2 - 0.06, fz]);
+      for (const [xa, za, xb, zb] of runs) {
+        const len = Math.hypot(xb - xa, zb - za);
+        if (len < 0.2) continue;
+        const ax = Math.abs(xb - xa) > 1e-3;
+        const cx = (xa + xb) / 2, cz = (za + zb) / 2;
+        const box = (th: number, h: number, y: number, l = len) => add(ax ? l : th, h, ax ? th : l, cx, y, cz, white);
+        box(0.07, 0.06, H + RH);
+        box(0.06, 0.05, H + 0.1);
+        const nPost = Math.max(2, Math.ceil(len / 1.3) + 1);
+        for (let k = 0; k < nPost; k++) { const t = k / (nPost - 1); add(0.08, RH, 0.08, xa + (xb - xa) * t, H + RH / 2, za + (zb - za) * t, white); }
+        if (p.rail === "x") {
+          for (let k = 0; k < nPost - 1; k++) {
+            const t0 = k / (nPost - 1), t1 = (k + 1) / (nPost - 1);
+            const ux = xa + (xb - xa) * t0, uz = za + (zb - za) * t0, vx = xa + (xb - xa) * t1, vz = za + (zb - za) * t1;
+            const seg = Math.hypot(vx - ux, vz - uz), hh = RH - 0.15;
+            const diag = Math.hypot(seg, hh), ang = Math.atan2(hh, seg);
+            for (const sg of [1, -1]) {
+              const me = new THREE.Mesh(new THREE.BoxGeometry(diag, 0.04, 0.04), white);
+              me.position.set((ux + vx) / 2, H + 0.13 + hh / 2, s * (uz + vz) / 2);
+              me.rotation.set(0, ax ? 0 : -s * Math.PI / 2, sg * ang, "YXZ");
+              me.castShadow = true;
+              grp.add(me);
+            }
+          }
+        } else {
+          const nb = Math.max(2, Math.round(len / 0.12));
+          for (let k = 0; k <= nb; k++) { const t = k / nb; add(0.03, RH - 0.15, 0.03, xa + (xb - xa) * t, H + 0.13 + (RH - 0.15) / 2, za + (zb - za) * t, white); }
+        }
+      }
+    }
+    // oturma takımı: kanepe + 2 koltuk + sehpa (basamağın karşı tarafında)
+    if (p.seat && p.d >= 1.6) {
+      const lim = Math.max(0, p.w / 2 - 1.65);
+      const sx = Math.max(-lim, Math.min(lim, stepX <= 0 ? p.w / 4 + 0.2 : -p.w / 4 - 0.2));
+      const zz = z0 + 0.55;
+      const wood = bm.wood;
+      add(1.6, 0.42, 0.7, sx, H + 0.21, zz, wood);
+      add(1.5, 0.12, 0.6, sx, H + 0.48, zz + 0.02, cushion);
+      add(1.6, 0.45, 0.12, sx, H + 0.65, zz - 0.3, wood);
+      for (const dx of [-1.15, 1.15]) {
+        add(0.65, 0.42, 0.65, sx + dx, H + 0.21, zz + 0.65, wood);
+        add(0.58, 0.1, 0.58, sx + dx, H + 0.47, zz + 0.65, cushion);
+      }
+      const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.45, 18), wood);
+      tb.position.set(sx, H + 0.225, s * (zz + 0.75));
+      tb.castShadow = true;
+      grp.add(tb);
+    }
+    g.add(grp);
+  }
+}
+
 function buildBalconies(fl: Floor, base: number, m: Mats, g: THREE.Group) {
   for (const b of fl.balconies ?? []) {
     const w = fl.walls.find((q) => q.id === b.wall);
@@ -2282,6 +2399,7 @@ export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plan
       if (R("walls", i)) buildWalls(fl, bases[i], m, false, fg, i, R("fit", i));
       if (R("slab", i)) buildSlab(fl, fl, bases[i] + fl.height, plain, fg, plain.concrete, bld.slabT);
       if (R("walls", i)) buildBalconies(fl, bases[i], plain, fg);
+      if (R("walls", i) && i === 0) buildPorches(fl, bases[i], f, plain, fg);
       continue;
     }
     if (i === firstWalls) buildPlinth(f, i, plain, fg);
@@ -2292,6 +2410,7 @@ export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plan
     // alt kattan çıkan merdivenin boşluğu çevresine korkuluk (çıkış ucu açık)
     if (i > 0) for (const st of f.floors[i - 1].stairs.filter((q) => !q.ext)) holeRail(st, f.floors[i - 1].height, bases[i], fg);
     buildBalconies(fl, bases[i], plain, fg);
+    if (i === 0) buildPorches(fl, bases[i], f, plain, fg);
     if (v.items) for (const it of fl.items) buildItem(it, bases[i], m, fg);
     if (bld.topSlab && i === topWalls && !v.cut) buildSlab(fl, fl, bases[i] + fl.height, plain, fg, undefined, bld.slabT);
   }

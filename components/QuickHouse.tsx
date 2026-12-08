@@ -16,6 +16,8 @@ const ROWS: Row<keyof QuickOpts>[] = [
   { k: "shape", title: "Ev şekli", opts: [["rect", "▭ Dikdörtgen", "14 × 10,5 m"], ["square", "◻ Kare", "12 × 12 m"], ["L", "⌐ L şekilli", "yan kanatlı"]] },
   { k: "struct", title: "Yan yapı", opts: [["sundurma", "☂ Sundurma"], ["kisbahcesi", "🪟 Kış bahçesi"], ["caybahcesi", "🍵 Çay bahçesi"], ["garaj", "🚗 Ev içinde garaj"], ["ayrigaraj", "🚗 Ayrı garaj"]] },
   { k: "stairs", title: "Üst kata merdiven", opts: [["in", "🏠 İçeride"], ["out", "🌳 Dışarıda", "her kat ayrı daire gibi"]] },
+  { k: "plinth", title: "Ev yerden yükseklik", opts: [[0, "Yok"], [0.45, "45 cm"], [0.9, "90 cm"], [1.2, "1,2 m"]] },
+  { k: "porch", title: "Giriş verandası", opts: [[false, "Yok"], [true, "🏡 Sütunlu veranda + oturma alanı"]] },
   { k: "look", title: "Dış görünüm", opts: [["ustahsap", "Modern: krem + üst kat ahşap"], ["modern", "Modern: krem + ahşap vurgu"], ["koyu", "Koyu ahşap + gri"], ["tas", "Taş kaide + açık sıva"], ["koy", "Klasik köy (kiremit)"]] },
   { k: "roof", title: "Çatı", opts: [["hip", "Kırma"], ["gable", "Beşik"], ["flat", "Düz (teras)"]] },
   { k: "windows", title: "Pencereler", opts: [["modern", "Modern tek cam"], ["roller", "Kepenkli"], ["panjur", "Ahşap panjurlu"], ["classic", "Klasik bölmeli"]] },

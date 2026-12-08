@@ -1,4 +1,4 @@
-import type { Balcony, Pt, Wall } from "./types";
+import type { Porch, Balcony, Pt, Wall } from "./types";
 
 /** Balkonun plandaki dört köşesi (duvar yüzünden dışarı) ve yön vektörleri */
 export function balconyRect(w: Wall, b: Balcony) {
@@ -29,3 +29,5 @@ export const BALCONY_RAILS: [Balcony["rail"], string][] = [
   ["wood", "Ahşap lamel"],
   ["bars", "Klasik demir"],
 ];
+
+export const defaultPorch = (): Omit<Porch, "id" | "wall" | "pos" | "side"> => ({ w: 6, d: 2.6, cols: 3, rail: "x", seat: true, steps: "front" });
