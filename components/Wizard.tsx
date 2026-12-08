@@ -9,7 +9,7 @@ import type { V3 } from "@/lib/scene3d";
 import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
-const WKEY = "kte_wiz_v3";
+const WKEY = "kte_wiz_v4";
 type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null };
 const loadW = (): Saved | null => { try { const v = localStorage.getItem(WKEY); return v ? (JSON.parse(v) as Saved) : null; } catch { return null; } };
 import RoomEdit from "./editor/RoomEdit";
@@ -373,7 +373,8 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               {s.floors > 1 && (
                 <>
                   <h3>Katlar arası merdiven</h3>
-                  <label className="wchk"><input type="checkbox" checked={s.innerStair} onChange={(e) => upd({ innerStair: e.target.checked })} /> İç merdiven (hol içinde)</label>
+                  <label className="wchk"><input type="checkbox" checked={!!s.apartments} onChange={(e) => upd({ apartments: e.target.checked })} /> 🏢 Her kat ayrı daire: giriş merdiven holüne açılır, her katta holden daire kapısı</label>
+              <label className="wchk"><input type="checkbox" checked={s.innerStair} onChange={(e) => upd({ innerStair: e.target.checked })} /> İç merdiven (hol içinde)</label>
                   <label className="wchk"><input type="checkbox" checked={s.upperExt} onChange={(e) => upd({ upperExt: e.target.checked })} /> 1. kata dış merdiven (sağ cephe)</label>
                 </>
               )}

@@ -45,6 +45,8 @@ export type WSpec = {
   wings: WWing[]; // ana bloğa (ve birbirlerine) eklenen kanatlar
   /** hol/koridor: giriş hole açılır, odalar koridordaki kapılardan girilir (varsayılan açık) */
   corridor?: boolean;
+  /** her kat ayrı daire: giriş merdiven holüne açılır, her katta holden daireye bir kapı */
+  apartments?: boolean;
 };
 /** koridor genişliği (m) */
 export const COR_W = 1.4;
@@ -85,7 +87,7 @@ export function wizardSpec(): WSpec {
   const d = defaultSpec();
   const r = (type: RoomType, w: number, dd: number): WRoom => ({ id: newId(), type, w, d: dd });
   return {
-    ...d, autoSize: false, houseW: 16, houseD: 12, corridor: true, floors: 2, innerStair: true,
+    ...d, autoSize: false, houseW: 16, houseD: 12, corridor: true, apartments: true, floors: 2, innerStair: true,
     rooms: [
       [r("salon", 6, 5), r("mutfak", 4, 5), r("yatak", 4, 4.5), r("calisma", 3.5, 4), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
       [r("yatak", 4.5, 4.5), r("yatak", 4, 4.5), r("cocuk", 3.5, 4.5), r("cocuk", 3.5, 4), r("banyo", 3, 3)],
@@ -273,16 +275,19 @@ export function generate(s: WSpec): WResult {
       const hasNorth = sp.north.length > 0 && ds < blk.d - 0.5;
       // koridor: ön ve arka oda sıraları arasında boydan boya hol; odalar ona açılır
       const cor = bi === 0 && hasNorth && s.corridor === true && blk.d - ds > COR_W + 2;
+      // ayrı dairelerde merdiven holü girişin olduğu uçta (sol, doğu girişte sağ)
+      const holLeft = !!(s.apartments && multi && s.entrySide !== "E");
       const place = (list: WRoom[], y0: number, y1: number, withHol: boolean) => {
         const wAvail = blk.w - (withHol ? HOL_W : 0);
         const sum = list.reduce((a, r) => a + area(r), 0) || 1;
+        const x0 = withHol && holLeft ? HOL_W : 0;
         let x = 0;
         list.forEach((r, i) => {
           const w = i === list.length - 1 ? wAvail - x : (wAvail * area(r)) / sum;
-          cl(x, y0, x + w, y1, r);
+          cl(x0 + x, y0, x0 + x + w, y1, r);
           x += w;
         });
-        if (withHol) cl(blk.w - HOL_W, y0, blk.w, y1, null, true);
+        if (withHol) { if (holLeft) cl(0, y0, HOL_W, y1, null, true); else cl(blk.w - HOL_W, y0, blk.w, y1, null, true); }
       };
       if (!hasNorth) place([...sp.south, ...sp.north], 0, blk.d, hol);
       else if (cor) {
@@ -298,7 +303,7 @@ export function generate(s: WSpec): WResult {
 
     { // koridor + merdiven holü birlikteyse adları ayrılsın
       const hs = cells.filter((c) => c.type === "hol");
-      if (hs.length > 1) hs.filter((c) => !(c.x1 - c.x0 > c.y1 - c.y0 + 1)).forEach((c) => { c.name = "Merdiven holü"; });
+      if (hs.length > 1) hs.filter((c) => !(c.x1 - c.x0 > c.y1 - c.y0 + 1)).forEach((c) => { c.name = s.apartments ? (fi === 0 ? "Giriş ve merdiven holü" : "Merdiven sahanlığı") : "Merdiven holü"; });
     }
     // ---- duvarlar ----
     const walls: Wall[] = [];
@@ -395,13 +400,16 @@ export function generate(s: WSpec): WResult {
       O(wl, sh.kind === "v" ? Math.abs(sh.c - wl.a.y) : Math.abs(sh.c - wl.a.x), 0.9, 2.1, 0, "door");
       return true;
     };
-    const hubCell = cells.find((c) => c.hub && c.type === "hol" && c.x1 - c.x0 > c.y1 - c.y0 + 1) ?? cells.find((c) => c.hub) ?? cells.find((c) => c.b === 0 && (c.type === "salon" || c.type === "salonmutfak")) ?? cells[0];
+    const aptHall = s.apartments && multi ? cells.find((c) => c.hub && c.type === "hol" && !(c.x1 - c.x0 > c.y1 - c.y0 + 1)) : undefined;
+    const corCell = cells.find((c) => c.hub && c.type === "hol" && c.x1 - c.x0 > c.y1 - c.y0 + 1);
+    const hubCell = aptHall ?? corCell ?? cells.find((c) => c.hub) ?? cells.find((c) => c.b === 0 && (c.type === "salon" || c.type === "salonmutfak")) ?? cells[0];
     const seen = new Set<Cell>([hubCell]);
     const q: Cell[] = [hubCell];
     while (q.length) {
       const a = q.shift()!;
       for (const b of cells) {
         if (seen.has(b)) continue;
+        if (aptHall && corCell && a === aptHall && b !== corCell) continue; // merdiven holünden yalnız daire kapısı
         const sh = shared(a, b);
         if (!sh) continue;
         seen.add(b);
