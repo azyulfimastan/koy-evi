@@ -11,6 +11,8 @@ const V3_ALL: V3 = { floors: "all", roof: true, items: true, sec: "none" };
 
 type Row<K extends keyof QuickOpts> = { k: K; title: string; hint?: string; opts: [QuickOpts[K], string, string?][] };
 const ROWS: Row<keyof QuickOpts>[] = [
+  { k: "plan", title: "Ev düzeni", opts: [["tekev", "🏡 Tek ev", "alt kat yaşam, üst kat yatak odaları"], ["daire", "🏢 2 ayrı daire", "her kat tam bir daire"]] },
+  { k: "beds", title: "Yatak odası (üst kat)", opts: [[2, "2"], [3, "3"], [4, "4"], [5, "5"]] },
   { k: "shape", title: "Ev şekli", opts: [["rect", "▭ Dikdörtgen", "14 × 10,5 m"], ["square", "◻ Kare", "12 × 12 m"], ["L", "⌐ L şekilli", "yan kanatlı"]] },
   { k: "struct", title: "Yan yapı", opts: [["sundurma", "☂ Sundurma"], ["kisbahcesi", "🪟 Kış bahçesi"], ["caybahcesi", "🍵 Çay bahçesi"], ["garaj", "🚗 Ev içinde garaj"], ["ayrigaraj", "🚗 Ayrı garaj"]] },
   { k: "stairs", title: "Üst kata merdiven", opts: [["in", "🏠 İçeride"], ["out", "🌳 Dışarıda", "her kat ayrı daire gibi"]] },
@@ -57,7 +59,7 @@ export default function QuickHouse({ onClose, onCreated }: { onClose: () => void
       <div className="wzbody">
         <div className="wzprev">
           <div className="wztabs">
-            <span className="qhinfo">2 katlı · odalar: zemin ~{Math.round(area(0))} m² · üst ~{Math.round(area(1))} m² net · odalar adlı ve eşyalı · çelik giriş kapısı</span>
+            <span className="qhinfo">{o.plan === "tekev" ? `${o.beds} yatak odalı tek ev` : "2 ayrı daire"} · odalar: zemin ~{Math.round(area(0))} m² · üst ~{Math.round(area(1))} m² net · odalar adlı ve eşyalı · çelik giriş kapısı</span>
           </div>
           <div className="wzview">
             <View3D full={full} fi={0} v3={V3_ALL} name="Hızlı ev" walk={null} pan={false} sel={null} onPick={() => {}} onExit={() => {}} />
@@ -69,7 +71,7 @@ export default function QuickHouse({ onClose, onCreated }: { onClose: () => void
             <button className="go" onClick={create} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve 3D aç"}</button>
           </div>
           {err && <div className="err">{err}</div>}
-          {ROWS.map((row) => (
+          {ROWS.filter((row) => !(o.plan === "daire" && row.k === "beds") && !(o.plan === "tekev" && row.k === "stairs")).map((row) => (
             <div key={row.k} className="qhrow">
               <h4>{row.title}</h4>
               <div className="wzchips">

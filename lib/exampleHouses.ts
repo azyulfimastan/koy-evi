@@ -11,7 +11,7 @@ import { PLOT_R_FULL, PLOT_R_MAIN } from "./ourPlot";
 
 export type Struct = "sundurma" | "garaj" | "kisbahcesi" | "caybahcesi";
 export type Shape = "rect" | "square" | "L";
-export type Ex = { shape: Shape; stairs: "in" | "out"; struct: Struct; detached?: boolean; wingSide?: "S" | "E" | "W" };
+export type Ex = { shape: Shape; stairs: "in" | "out"; struct: Struct; detached?: boolean; wingSide?: "S" | "E" | "W"; /** daire: her kat ayrı daire (varsayılan) · tekev: alt kat yaşam, üst kat yatak odaları */ plan?: "daire" | "tekev"; /** tekev: yatak odası sayısı (2–5) */ beds?: number };
 
 const SN: Record<Struct, string> = { sundurma: "Sundurmalı", garaj: "Garajlı", kisbahcesi: "Kış bahçeli", caybahcesi: "Çay bahçeli" };
 const SHN: Record<Shape, string> = { rect: "Dikdörtgen", square: "Kare", L: "L şekilli" };
@@ -42,8 +42,16 @@ function build(ex: Ex, rv = false): ReturnType<typeof generate> {
     const side = ex.wingSide ?? "S";
     wings.push({ id: newId(), to: 0, side, align: 0, w: side === "S" ? sw : sd, d: side === "S" ? sd : sw });
   }
-  const f0: WRoom[] = scaled(FLAT0, 111, 0);
-  const f1: WRoom[] = scaled(FLAT1, 131, 0);
+  const tek = ex.plan === "tekev";
+  const nb = Math.max(2, Math.min(5, ex.beds ?? 3));
+  // tek ev: alt kat salon/mutfak/misafir, üst kat yatak odaları; yatak sayısı arttıkça ev büyür
+  const G: RDef[] = [["salon", 7, 4.5], ["mutfak", 4.5, 3.8], ["calisma", 3.4, 3.2], ["banyo", 2.6, 2], ["wc", 1.6, 2], ["depo", 2.5, 2]];
+  const nbU = ex.shape === "L" ? nb - 1 : nb; // L'de kanadın üstü de yatak odası
+  const U: RDef[] = [["yatak", 4.4, 4], ...Array.from({ length: nbU - 1 }, (_, i): RDef => [i === 0 ? "yatak" : "cocuk", 3.8, 3.4]), ["banyo", 3, 2.4], ["wc", 1.6, 2], ["calisma", 3.2, 3]];
+  const scale = tek ? 0.82 + nb * 0.06 : 1;
+  if (tek) { W = Math.round(W * Math.sqrt(scale) * 2) / 2; D = Math.round(D * Math.sqrt(scale) * 2) / 2; }
+  const f0: WRoom[] = tek ? scaled(G, 111 * scale, 0) : scaled(FLAT0, 111, 0);
+  const f1: WRoom[] = tek ? scaled(U, 131 * scale, 0) : scaled(FLAT1, 131, 0);
   if (ex.shape === "L") {
     f0.push(room(ex.struct, wings[0].w, wings[0].d, 1));
     f1.push(room("yatak", wings[0].w, wings[0].d, 1));

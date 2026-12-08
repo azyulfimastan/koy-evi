@@ -28,11 +28,15 @@ function layout(kind: string, c: Box): Spec[] {
   const o: Spec[] = [];
   if (kind === "salon" || kind === "salonmutfak") {
     const sx = kind === "salonmutfak" ? c.x0 + Math.min(cw * 0.32, 2.4) : cx;
-    o.push(S("sofa3", "Üçlü kanepe", "sofa", sx, c.y1 - 0.6, 180, 2.2, 0.95, 0.85, "#8c9aa6"));
-    o.push(S("rug", "Halı", "rug", sx, c.y1 - 2.0, 0, 2.0, 1.4, 0.01, "#b8a58a"));
-    o.push(S("coffee", "Orta sehpa", "rect", sx, c.y1 - 1.9, 0, 1.0, 0.55, 0.42, "#8a6a4a"));
-    o.push(S("tvunit", "TV ünitesi", "rect", sx, c.y1 - 3.4, 0, 1.8, 0.45, 0.5, "#5b4636"));
-    o.push(S("arm", "Berjer", "sofa", sx - 1.6, c.y1 - 1.9, 90, 0.85, 0.85, 0.85, "#a8b89a"));
+    const sd = Math.min(cd - 0.6, 3.6); // kanepe ile TV arası
+    const sy = c.y1 - 0.55, ty = Math.max(c.y0 + 0.3, sy - sd);
+    o.push(S("sofa3", "Üçlü kanepe", "sofa", sx, sy, 180, 2.2, 0.95, 0.85, "#8c9aa6"));
+    o.push(S("tvunit", "TV ünitesi", "rect", sx, ty, 0, 1.8, 0.45, 0.5, "#5b4636"));
+    o.push(S("coffee", "Orta sehpa", "rect", sx, (sy + ty) / 2 + 0.15, 0, 1.0, 0.55, 0.42, "#8a6a4a"));
+    o.push(S("rug", "Halı", "rug", sx, (sy + ty) / 2 + 0.1, 0, 2.2, 1.5, 0.01, "#b8a58a"));
+    o.push(S("arm", "Berjer", "sofa", sx - 1.75, (sy + ty) / 2 + 0.1, 90, 0.85, 0.85, 0.85, "#a8b89a"));
+    o.push(S("arm", "Berjer", "sofa", sx + 1.75, (sy + ty) / 2 + 0.1, 270, 0.85, 0.85, 0.85, "#a8b89a"));
+    o.push(S("plant", "Saksı bitkisi", "round", c.x0 + 0.35, c.y1 - 0.35, 0, 0.45, 0.45, 1.2, "#5f8f4e"));
     if (kind === "salonmutfak") {
       const kx = c.x1 - 0.3;
       o.push(S("counter120", "Mutfak tezgâhı", "rect", kx - 0.6, c.y0 + 0.3, 0, 1.2, 0.6, 0.9, COUNTER));
@@ -166,6 +170,7 @@ function maxRect(reg: Region): Box {
   return { x0: reg.x0 + bb.i0 * reg.cell, x1: reg.x0 + bb.i1 * reg.cell, y0: reg.y0 + bb.j0 * reg.cell, y1: reg.y0 + bb.j1 * reg.cell };
 }
 
+const IMPORTANT = new Set(["sofa3", "bed2", "bed1", "counter120", "cooker", "sinkK", "fridge", "wc", "shower", "vanity", "table6", "table4", "kdesk"]);
 function place(fl: Floor, reg: Region, kind: string, uid: () => string): Item[] {
   // bölgenin içindeki en büyük dikdörtgen (L odalarda ana kısım)
   const c = maxRect(reg);
@@ -196,11 +201,24 @@ function place(fl: Floor, reg: Region, kind: string, uid: () => string): Item[] 
     }
     return true;
   };
+  // bir eşya sığmazsa duvar boyunca / içeri doğru kaydırarak dene; bağlı eşyalar (sehpa, halı) kanepeyle birlikte kayar
+  const NUDGE: [number, number][] = [[0, 0], [0.4, 0], [-0.4, 0], [0.8, 0], [-0.8, 0], [1.3, 0], [-1.3, 0], [1.9, 0], [-1.9, 0], [2.6, 0], [-2.6, 0], [3.3, 0], [-3.3, 0], [0, 0.3], [0, -0.3], [0.6, 0.3], [-0.6, 0.3]];
+  const along = (s: Spec, dx: number, dy: number): Spec => {
+    // kayma yönü eşyanın kendi eksenine göre (dx: duvar boyunca, dy: duvardan içeri)
+    const a = (s.rot * Math.PI) / 180;
+    return { ...s, x: s.x + dx * Math.cos(a) - dy * Math.sin(a), y: s.y + dx * Math.sin(a) + dy * Math.cos(a) };
+  };
+  const score = (pl: Spec[]) => pl.reduce((a, s) => a + (IMPORTANT.has(s.key) ? 3 : 1), 0);
   let best: Spec[] = [];
   for (let t = 0; t < 4; t++) {
     const placed: Spec[] = [];
-    for (const s of turned(layout(kind, c), c, t)) if (ok(s, placed)) placed.push(s);
-    if (placed.length > best.length) best = placed;
+    for (const s of turned(layout(kind, c), c, t)) {
+      for (const [dx, dy] of NUDGE) {
+        const q = along(s, dx, dy);
+        if (ok(q, placed)) { placed.push(q); break; }
+      }
+    }
+    if (score(placed) > score(best)) best = placed;
   }
   return best.map((s) => ({ ...s, id: uid(), elev: s.elev ?? 0 }));
 }

@@ -271,6 +271,7 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
   const steelGeoms: THREE.BufferGeometry[] = [];
   const shDark: THREE.BufferGeometry[] = [];
   const shWood: THREE.BufferGeometry[] = [];
+  const shGray: THREE.BufferGeometry[] = [];
   const steelLineGeoms: THREE.BufferGeometry[] = [];
   const capGeoms: THREE.BufferGeometry[] = [];
   const frameGeoms: THREE.BufferGeometry[] = [];
@@ -394,12 +395,13 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
           const modern = ws === "modern";
           const transom = !modern && ht > 1.15 ? q.top - Math.min(0.42, ht * 0.3) : 0;
           if (zOut && ws === "roller") {
-            // kepenk kutusu + yan raylar + yarı inik lamel
-            const zf = zOut * (T2 + 0.02), zb = zOut * (T2 - 0.02);
-            shDark.push(lbox(M, q.a - 0.03, q.b + 0.03, q.top, q.top + 0.2, zb, zOut * (T2 + 0.12)));
-            for (const xx of [q.a, q.b]) shDark.push(lbox(M, xx - 0.025, xx + 0.025, q.bottom, q.top, zb, zf + zOut * 0.03));
-            const down = Math.min(ht * 0.25, 0.4);
-            for (let yy = q.top - 0.04; yy > q.top - down; yy -= 0.045) shDark.push(lbox(M, q.a + 0.02, q.b - 0.02, yy - 0.02, yy + 0.018, zf, zf + zOut * 0.015));
+            // monoblok kepenk: kutu pencere boşluğunun üst kısmında, yan raylar, yarıya yakın inik gri lameller
+            const zf = zOut * (T2 + 0.015), zb = zOut * (T2 - 0.03);
+            const bh = 0.2;
+            shDark.push(lbox(M, q.a, q.b, q.top - bh, q.top, zb, zOut * (T2 + 0.07)));
+            for (const xx of [q.a + 0.02, q.b - 0.02]) shDark.push(lbox(M, xx - 0.025, xx + 0.025, q.bottom, q.top - bh, zb, zf + zOut * 0.035));
+            const down = Math.min(ht * 0.4, 0.6);
+            for (let yy = q.top - bh - 0.03; yy > q.top - bh - down; yy -= 0.05) shGray.push(lbox(M, q.a + 0.04, q.b - 0.04, yy - 0.022, yy + 0.02, zf, zf + zOut * 0.02));
           }
           if (zOut && ws === "panjur") {
             // iki yanda açık ahşap panjur kanatları (yatay lameller)
@@ -577,6 +579,7 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
     add(steelGeoms, m.steel, !cut);
     add(shDark, balMats().dark, !cut);
     add(shWood, balMats().wood, !cut);
+    add(shGray, balMats().roller, !cut);
     add(steelLineGeoms, m.steelLine, false);
   }
   add(capGeoms, m.cap, false);
@@ -838,7 +841,7 @@ function buildRoomFloors(fl: Floor, below: Floor | null, base: number, clip: THR
 /* ---------------- merdiven ---------------- */
 let _balM: Record<string, THREE.Material> | null = null;
 function balMats() {
-  if (_balM) return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood", THREE.Material>;
+  if (_balM) return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood" | "roller", THREE.Material>;
   const wood = new THREE.MeshStandardMaterial({ color: "#8a5a36", roughness: 0.7, map: getTex("wood") ?? null });
   _balM = {
     fascia: new THREE.MeshStandardMaterial({ color: "#f2f0ea", roughness: 0.8 }),
@@ -848,10 +851,11 @@ function balMats() {
     dark: new THREE.MeshStandardMaterial({ color: "#33363b", roughness: 0.45, metalness: 0.5 }),
     steel: new THREE.MeshStandardMaterial({ color: "#b9bec4", roughness: 0.3, metalness: 0.85 }),
     wood,
+    roller: new THREE.MeshStandardMaterial({ color: "#8d9196", roughness: 0.55, metalness: 0.3 }),
     glass: new THREE.MeshPhysicalMaterial({ color: "#cfe3ea", transparent: true, opacity: 0.28, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }),
   };
   for (const k in _balM) _balM[k].userData.shared = true;
-  return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood", THREE.Material>;
+  return _balM as Record<"fascia" | "tile" | "plaster" | "cap" | "dark" | "steel" | "wood" | "roller", THREE.Material>;
 }
 function buildBalconies(fl: Floor, base: number, m: Mats, g: THREE.Group) {
   for (const b of fl.balconies ?? []) {
