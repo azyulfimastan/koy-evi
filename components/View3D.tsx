@@ -792,6 +792,13 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
     a.scene.add(root);
     a.root = root;
     (a as unknown as { house?: THREE.Object3D }).house = house;
+    // ev boşsa kamera arsanın tamamına baksın (yollar, komşular dahil)
+    if (!f.floors.some((fl) => fl.walls.length > 0) && f.plot.points.length) {
+      const pb = new THREE.Box3();
+      f.plot.points.forEach((p) => pb.expandByPoint(new THREE.Vector3(p.x, 0, p.y)));
+      pb.expandByVector(new THREE.Vector3(14, 0, 14));
+      house.userData.plotBox = pb;
+    }
     // kadraj ve gölge alanı: ev + çevre + arsa
     const box = new THREE.Box3().setFromObject(house);
     a.houseBox = box.clone();
@@ -1053,7 +1060,7 @@ function applySun(a: Api, f: FullData, inside = false) {
 }
 
 function frame(a: { camera: THREE.PerspectiveCamera; controls: OrbitControls }, house: THREE.Object3D, p: Preset) {
-  const box = new THREE.Box3().setFromObject(house);
+  const box = house.userData.plotBox ? (house.userData.plotBox as THREE.Box3).clone() : new THREE.Box3().setFromObject(house);
   if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(0, 1, 0), new THREE.Vector3(10, 2, 10));
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
