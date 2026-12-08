@@ -4,7 +4,7 @@ import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
 
 /* Sihirbaz: girilen rakamlardan (oda, kat, balkon, çatı) otomatik ev üretir. */
-export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj" | "hol";
+export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj" | "hol" | "ebeveyn";
 export type WRoom = { id: string; type: RoomType; w: number; d: number; band?: "S" | "N"; block?: number; turn?: 0 | 1 | 2 | 3 /* eşya yönü: 0 normal, 1 yatay ayna, 2 dikey ayna, 3 ikisi (180°) */ };
 export type WBalcony = { id: string; floor: number; side: "N" | "E" | "S" | "W"; w: number; d: number };
 export type Side = "N" | "E" | "S" | "W";
@@ -60,6 +60,7 @@ export const RT: Record<RoomType, { name: string; color: string; floor: string; 
   cocuk: { name: "Çocuk odası", color: "#f6d6c8", floor: "laminate", front: 3, w: 3, d: 3 },
   banyo: { name: "Banyo", color: "#cde6f2", floor: "fayans", front: 4, w: 2.2, d: 2.5 },
   wc: { name: "WC", color: "#cde6f2", floor: "fayans", front: 4, w: 1.2, d: 1.8 },
+  ebeveyn: { name: "Ebeveyn banyosu", color: "#cde6f2", floor: "fayans", front: 3, w: 2.2, d: 2.6 },
   hol: { name: "Hol", color: "#ece6d6", floor: "laminate", front: 2, w: 3, d: 2 },
   depo: { name: "Depo", color: "#e4ddcf", floor: "plain", front: 5, w: 2, d: 2 },
   sundurma: { name: "Sundurma", color: "#e6dcc6", floor: "concrete", front: 0, w: 6, d: 3.5 },
@@ -89,8 +90,8 @@ export function wizardSpec(): WSpec {
   return {
     ...d, autoSize: false, houseW: 16, houseD: 12, corridor: true, apartments: true, floors: 2, innerStair: true,
     rooms: [
-      [r("salon", 6, 5), r("mutfak", 4, 5), r("yatak", 4, 4.5), r("calisma", 3.5, 4), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
-      [r("yatak", 4.5, 4.5), r("yatak", 4, 4.5), r("cocuk", 3.5, 4.5), r("cocuk", 3.5, 4), r("banyo", 3, 3)],
+      [r("salon", 6, 5), r("mutfak", 4, 5), { ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, r("calisma", 3.5, 4), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
+      [{ ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, r("yatak", 4, 4.5), r("cocuk", 3.5, 4.5), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
     ],
   };
 }
@@ -240,7 +241,10 @@ export function generate(s: WSpec): WResult {
 
   for (let fi = 0; fi < s.floors; fi++) {
     const counts: Record<string, number> = {};
+    const fl0 = s.rooms[fi] ?? [];
+    const masterId = fl0.find((r, i) => r.type === "yatak" && fl0.slice(i + 1).some((q) => q.type === "ebeveyn"))?.id;
     const named = (r: WRoom) => {
+      if (r.id === masterId) return "Ebeveyn yatak odası";
       const base = RT[r.type].name;
       const k = (counts[base] = (counts[base] ?? 0) + 1);
       return k === 1 ? base : `${base} ${k}`;
@@ -410,6 +414,8 @@ export function generate(s: WSpec): WResult {
       for (const b of cells) {
         if (seen.has(b)) continue;
         if (aptHall && corCell && a === aptHall && b !== corCell) continue; // merdiven holünden yalnız daire kapısı
+        if (b.type === "ebeveyn" && a.type !== "yatak") continue; // ebeveyn banyosuna yalnız yatak odasından
+        if (a.type === "ebeveyn") continue; // ebeveyn banyosundan başka yere kapı yok
         const sh = shared(a, b);
         if (!sh) continue;
         seen.add(b);
@@ -502,7 +508,7 @@ export function generate(s: WSpec): WResult {
     }
     // pencereler
     for (const c of cells) {
-      const wet = c.type === "banyo" || c.type === "wc" || c.type === "depo";
+      const wet = c.type === "banyo" || c.type === "ebeveyn" || c.type === "wc" || c.type === "depo";
       if (c.type === "hol" && fi === 0) continue;
       if (c.type === "sundurma") continue; // alçak duvar, pencere yok
       if (c.type === "garaj") {
@@ -568,7 +574,7 @@ export function generate(s: WSpec): WResult {
           if (cw >= 2.2 && cd >= 2.4) I("bed1", "Tek kişilik yatak", "bed", c.x0 + 0.7, c.y0 + 1.25, 0, 0.9, 2, 0.5, "#9fc3d9");
         } else if (c.type === "calisma") {
           if (cw >= 2 && cd >= 2) I("kdesk", "Çalışma masası", "rect", cx, c.y0 + 0.45, 0, 1.4, 0.65, 0.74, "#d8b48a");
-        } else if (c.type === "banyo") {
+        } else if (c.type === "banyo" || c.type === "ebeveyn") {
           if (cw >= 1.8 && cd >= 2) {
             I("shower", "Duş teknesi", "shower", c.x0 + 0.55, c.y0 + 0.55, 0, 0.9, 0.9, 0.1, "#f4f6f7");
             I("wc", "Klozet", "toilet", c.x1 - 0.4, c.y1 - 0.5, 180, 0.4, 0.7, 0.8, "#f4f6f7");

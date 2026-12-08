@@ -9,7 +9,7 @@ import type { V3 } from "@/lib/scene3d";
 import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
-const WKEY = "kte_wiz_v4";
+const WKEY = "kte_wiz_v5";
 type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null };
 const loadW = (): Saved | null => { try { const v = localStorage.getItem(WKEY); return v ? (JSON.parse(v) as Saved) : null; } catch { return null; } };
 import RoomEdit from "./editor/RoomEdit";
