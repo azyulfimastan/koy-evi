@@ -1,3 +1,4 @@
+import { STEEL_DOORS, WOOD_DOORS } from "./openingStyles";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { EnvObj, FullData, Finish, Floor, Item, Opening, Stair } from "./types";
@@ -392,7 +393,7 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
           const wd = q.b - q.a;
           const ht = q.top - q.bottom;
           const ws = q.o.style;
-          const modern = ws === "modern";
+          const modern = ws === "modern" || ws === "cross" || ws === "grid";
           const transom = !modern && ht > 1.15 ? q.top - Math.min(0.42, ht * 0.3) : 0;
           if (zOut && ws === "roller") {
             // monoblok kepenk: kutu pencere boşluğunun üst kısmında, yan raylar, yarıya yakın inik gri lameller
@@ -412,6 +413,13 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
               for (let yy = q.bottom + 0.1; yy < q.top - 0.08; yy += 0.07) shWood.push(lbox(M, x0 + 0.05, x1 - 0.05, yy - 0.018, yy + 0.018, zOut * (T2 + 0.02), zOut * (T2 + 0.04)));
             }
           }
+          if (ws === "cross" || ws === "grid") {
+            // bölme kayıtları (cam önünde ince çıtalar)
+            const xsM = ws === "cross" ? [(q.a + q.b) / 2] : [q.a + wd / 3, q.a + (2 * wd) / 3];
+            for (const xm of xsM) frameGeoms.push(lbox(M, xm - 0.018, xm + 0.018, q.bottom + fw, q.top - fw, rz - 0.03, rz + 0.03));
+            const ym = (q.bottom + q.top) / 2;
+            frameGeoms.push(lbox(M, q.a + fw, q.b - fw, ym - 0.018, ym + 0.018, rz - 0.03, rz + 0.03));
+          }
           if (wd > 0.7 && !modern) frameGeoms.push(lbox(M, (q.a + q.b) / 2 - fw * 0.45, (q.a + q.b) / 2 + fw * 0.45, q.bottom + fw, transom || q.top - fw, rz - 0.035, rz + 0.035));
           if (transom) frameGeoms.push(lbox(M, q.a + fw, q.b - fw, transom - fw * 0.45, transom + fw * 0.45, rz - 0.035, rz + 0.035));
           // kanat çerçeveleri (ince iç kasa)
@@ -428,25 +436,37 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
             if (q.bottom > 0.3) sillGeoms.push(lbox(M, q.a - 0.04, q.b + 0.04, q.bottom - 0.03, q.bottom + 0.004, rz, -zOut * (T2 + 0.035)));
           }
         }
-      } else if (q.o.style && q.o.style !== "wood") {
+      } else if (q.o.style && !WOOD_DOORS.includes(q.o.style)) {
         // çelik / cam / sürgülü cam kapı
         const st = q.o.style;
         const zs = zOut || 1; // dış yön
         const wd = q.b - q.a, top = q.top, bot = q.bottom;
         const kasa = 0.06;
         // kasa (her türde, antrasit çelik ya da doğrama rengi)
-        const kb = st === "steel" ? steelGeoms : frameGeoms;
+        const isSteel = STEEL_DOORS.includes(st);
+        const kb = isSteel ? steelGeoms : frameGeoms;
         kb.push(lbox(M, q.a, q.a + kasa, bot, top, -T2 * 0.6, T2 * 0.6));
         kb.push(lbox(M, q.b - kasa, q.b, bot, top, -T2 * 0.6, T2 * 0.6));
         kb.push(lbox(M, q.a, q.b, top - kasa, top, -T2 * 0.6, T2 * 0.6));
         const zc = zs * (T2 - 0.08);
-        if (st === "steel") {
-          steelGeoms.push(lbox(M, q.a + kasa, q.b - kasa, bot + 0.01, top - kasa, zc - 0.035, zc + 0.035));
-          // yatay oluklar (dış yüz) + dikey uzun kol
-          const n = 5;
-          for (let i = 1; i < n; i++) {
-            const y = bot + ((top - kasa - bot) * i) / n;
-            steelLineGeoms.push(lbox(M, q.a + kasa + 0.08, q.b - kasa - 0.08, y - 0.008, y + 0.008, zc + zs * 0.035, zc + zs * 0.042));
+        if (isSteel) {
+          (st === "steelwood" ? doorGeoms : steelGeoms).push(lbox(M, q.a + kasa, q.b - kasa, bot + 0.01, top - kasa, zc - 0.035, zc + 0.035));
+          if (st === "steel2") {
+            // klasik daire kapısı: iki kabartma panel (çerçeveli) + kapı dürbünü
+            const x0 = q.a + kasa + 0.12, x1 = q.b - kasa - 0.12, h = top - kasa - bot;
+            for (const [y0, y1] of [[bot + 0.15, bot + h * 0.45], [bot + h * 0.52, top - kasa - 0.15]]) {
+              for (const [a0, a1, b0, b1] of [[x0, x1, y0, y0 + 0.04], [x0, x1, y1 - 0.04, y1], [x0, x0 + 0.04, y0, y1], [x1 - 0.04, x1, y0, y1]]) for (const sz of [1, -1]) steelLineGeoms.push(lbox(M, a0, a1, b0, b1, zc + sz * 0.035, zc + sz * 0.05));
+              for (const sz of [1, -1]) steelGeoms.push(lbox(M, x0 + 0.08, x1 - 0.08, y0 + 0.08, y1 - 0.08, zc + sz * 0.035, zc + sz * 0.045));
+            }
+            const cx = (q.a + q.b) / 2;
+            metalGeoms.push(lbox(M, cx - 0.015, cx + 0.015, bot + 1.5, bot + 1.53, zc + zs * 0.035, zc + zs * 0.05));
+          } else {
+            // yatay oluklar (dış yüz)
+            const n = st === "steelwood" ? 9 : 5;
+            for (let i = 1; i < n; i++) {
+              const y = bot + ((top - kasa - bot) * i) / n;
+              (st === "steelwood" ? panelGeoms : steelLineGeoms).push(lbox(M, q.a + kasa + 0.08, q.b - kasa - 0.08, y - 0.006, y + 0.006, zc + zs * 0.035, zc + zs * 0.042));
+            }
           }
           const hx = q.o.hinge ? q.a + kasa + 0.12 : q.b - kasa - 0.12;
           metalGeoms.push(lbox(M, hx - 0.018, hx + 0.018, bot + 0.6, bot + 1.6, zc + zs * 0.07, zc + zs * 0.095));
@@ -481,9 +501,30 @@ function buildWalls(fl: Floor, base: number, m: Mats, cut: boolean, g: THREE.Gro
           const px0 = q.a + 0.13;
           const px1 = q.b - 0.13;
           const hgt = q.top - q.bottom;
-          const panels = q.b - q.a > 1.15 ? [[q.bottom + 0.15, q.bottom + hgt * 0.42], [q.bottom + hgt * 0.5, q.top - 0.15]] : [[q.bottom + 0.15, q.bottom + hgt * 0.42], [q.bottom + hgt * 0.5, q.top - 0.15]];
-          for (const [y0, y1] of panels)
-            for (const sz of [1, -1]) panelGeoms.push(lbox(M, px0, px1, y0, y1, zc + sz * 0.0225, zc + sz * 0.034));
+          const st = q.o.style ?? "wood";
+          if (st === "wood") {
+            for (const [y0, y1] of [[q.bottom + 0.15, q.bottom + hgt * 0.42], [q.bottom + hgt * 0.5, q.top - 0.15]])
+              for (const sz of [1, -1]) panelGeoms.push(lbox(M, px0, px1, y0, y1, zc + sz * 0.0225, zc + sz * 0.034));
+          } else if (st === "amerikan") {
+            // Amerikan kapı: 3 sıra × 2 kabartma panel
+            const xm = (px0 + px1) / 2, ys = [[q.bottom + 0.15, q.bottom + hgt * 0.36], [q.bottom + hgt * 0.41, q.bottom + hgt * 0.62], [q.bottom + hgt * 0.67, q.top - 0.15]];
+            for (const [y0, y1] of ys)
+              for (const [x0, x1] of [[px0, xm - 0.05], [xm + 0.05, px1]])
+                for (const sz of [1, -1]) panelGeoms.push(lbox(M, x0, x1, y0, y1, zc + sz * 0.0225, zc + sz * 0.034));
+          } else if (st === "glass1" || st === "glass2") {
+            // camlı iç kapı: dikey şerit ya da üst yarı 4 cam
+            const boxes = st === "glass1" ? [[(px0 + px1) / 2 - 0.08, (px0 + px1) / 2 + 0.08, q.bottom + 0.3, q.top - 0.3]] : [[px0, (px0 + px1) / 2 - 0.03, q.bottom + hgt * 0.52, q.bottom + hgt * 0.72], [(px0 + px1) / 2 + 0.03, px1, q.bottom + hgt * 0.52, q.bottom + hgt * 0.72], [px0, (px0 + px1) / 2 - 0.03, q.bottom + hgt * 0.76, q.top - 0.15], [(px0 + px1) / 2 + 0.03, px1, q.bottom + hgt * 0.76, q.top - 0.15]];
+            for (const [x0, x1, y0, y1] of boxes)
+              for (const sz of [1, -1]) {
+                const gg = new THREE.PlaneGeometry(x1 - x0, y1 - y0);
+                if (sz < 0) gg.rotateY(Math.PI);
+                gg.translate((x0 + x1) / 2, (y0 + y1) / 2, zc + sz * 0.024);
+                gg.applyMatrix4(M);
+                glassGeoms.push(gg);
+                for (const [a0, a1, b0, b1] of [[x0 - 0.02, x1 + 0.02, y0 - 0.02, y0], [x0 - 0.02, x1 + 0.02, y1, y1 + 0.02], [x0 - 0.02, x0, y0, y1], [x1, x1 + 0.02, y0, y1]]) panelGeoms.push(lbox(M, a0, a1, b0, b1, zc + sz * 0.0225, zc + sz * 0.032));
+              }
+            if (st === "glass2") for (const sz of [1, -1]) panelGeoms.push(lbox(M, px0, px1, q.bottom + 0.15, q.bottom + hgt * 0.45, zc + sz * 0.0225, zc + sz * 0.034));
+          }
           const hx = q.o.hinge ? q.a + 0.09 : q.b - 0.09;
           const dir = q.o.hinge ? 1 : -1;
           for (const sz of [1, -1]) {
@@ -1004,6 +1045,40 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
         tb.position.set(cx, H + 0.225, s * (zz + 0.85));
         tb.castShadow = true;
         grp.add(tb);
+      }
+    }
+    // dekoratif oturma: kapının bir yanında koltuk + renkli yastıklar + sehpa + puflar, öbür yanında masa + sandalyeler
+    if (p.deco && p.d >= 1.6) {
+      const wood = bm.wood;
+      const cm = (c: string) => (bm["cush" + c] ??= Object.assign(new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }), { userData: { shared: true } }));
+      const cyl = (r: number, h: number, x: number, y: number, z: number, mat: THREE.Material) => { const me = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 18), mat); me.position.set(x, y, s * z); me.castShadow = true; grp.add(me); };
+      const half = p.w / 2, gap = 1.3;
+      const zW = z0 + 0.45, zM = z0 + Math.min(p.d - 0.5, 1.35);
+      // sol: koltuk
+      const L0 = -half + 0.3, L1 = -gap;
+      if (L1 - L0 >= 1.6) {
+        const sw2 = Math.min(2.2, L1 - L0 - 0.2), cx = (L0 + L1) / 2;
+        add(sw2, 0.4, 0.75, cx, H + 0.2, zW, wood);
+        add(sw2 - 0.1, 0.14, 0.65, cx, H + 0.47, zW + 0.03, cushion);
+        add(sw2, 0.42, 0.12, cx, H + 0.66, zW - 0.33, wood);
+        const cc = ["#c96b4a", "#5b7c99", "#e2c07a", "#7d9a6a"];
+        const nc = Math.max(2, Math.floor(sw2 / 0.55));
+        for (let k = 0; k < nc; k++) { const me = add(0.4, 0.38, 0.12, cx - sw2 / 2 + 0.3 + (k * (sw2 - 0.6)) / Math.max(1, nc - 1), H + 0.73, zW - 0.2, cm(cc[k % cc.length])); me.rotation.x = s * -0.25; }
+        if (p.d >= 2) cyl(0.32, 0.42, cx, H + 0.21, zM + 0.1, wood);
+        for (const dx of [-0.75, 0.75]) if (p.d >= 2) cyl(0.24, 0.4, cx + dx, H + 0.2, zM + 0.25, cm(dx < 0 ? "#e2c07a" : "#5b7c99"));
+      }
+      // sağ: masa + 4 sandalye
+      const R0 = gap, R1 = half - 0.3;
+      if (R1 - R0 >= 1.8) {
+        const cx = (R0 + R1) / 2, zc2 = z0 + p.d / 2;
+        add(1.2, 0.05, 0.8, cx, H + 0.75, zc2, wood);
+        for (const [dx, dz] of [[-0.5, -0.3], [0.5, -0.3], [-0.5, 0.3], [0.5, 0.3]]) add(0.05, 0.72, 0.05, cx + dx, H + 0.36, zc2 + dz, wood);
+        for (const [dx, dz, bz] of [[-0.3, -0.6, -0.2], [0.3, -0.6, -0.2], [-0.3, 0.6, 0.2], [0.3, 0.6, 0.2]]) {
+          add(0.44, 0.05, 0.42, cx + dx, H + 0.45, zc2 + dz, wood);
+          add(0.44, 0.42, 0.05, cx + dx, H + 0.68, zc2 + dz + bz, wood);
+          add(0.4, 0.06, 0.38, cx + dx, H + 0.5, zc2 + dz, cm("#c96b4a"));
+          for (const [lx, lz] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]]) add(0.04, 0.45, 0.04, cx + dx + lx, H + 0.225, zc2 + dz + lz, wood);
+        }
       }
     }
     g.add(grp);

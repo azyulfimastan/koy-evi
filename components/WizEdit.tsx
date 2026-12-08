@@ -7,7 +7,7 @@ import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
 import { autoRooms, cutWalls } from "@/lib/wallCut";
 import { stairBox, stairRise } from "@/lib/stairs";
-import type { Stair } from "@/lib/types";
+import type { Opening, Stair } from "@/lib/types";
 
 export type WTool = "sel" | "line" | "rect" | "poly" | "circle" | "trim" | "place";
 export const ROOM_PRESETS: [string, number, number][] = [["Yatak odası", 3.6, 4], ["Çocuk odası", 3.2, 3.5], ["Salon", 5, 4.5], ["Mutfak", 3.5, 3.5], ["Banyo", 2.2, 2.6], ["WC", 1.3, 1.7], ["Hol", 3, 2], ["Koridor", 4, 1.2], ["Antre", 3, 1.6], ["Çalışma odası", 3, 3.2], ["Kiler / depo", 2, 2], ["Boş oda", 4, 3.5]];
@@ -153,7 +153,7 @@ export function useWizEdit(onDone?: () => void) {
     }, kind === "door" ? "Kapı eklendi." : "Pencere eklendi."),
     thick: (fi: number, id: string, t: number) => patch(fi, (fl) => ({ ...fl, walls: fl.walls.map((q) => (q.id === id ? { ...q, t } : q)) }), `Duvar kalınlığı ${Math.round(t * 100)} cm.`),
     delOps: (fi: number, id: string) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.filter((o) => o.wall !== id) }), "Kapı/pencereler kaldırıldı."),
-    opSet: (fi: number, id: string, p: Partial<{ w: number; h: number; flip: boolean; hinge: boolean }>) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.map((o) => (o.id === id ? { ...o, ...p } : o)) }), "Güncellendi."),
+    opSet: (fi: number, id: string, p: Partial<Pick<Opening, "w" | "h" | "flip" | "hinge" | "style">>) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.map((o) => (o.id === id ? { ...o, ...p } : o)) }), "Güncellendi."),
     opDel: (fi: number, id: string) => patch(fi, (fl) => ({ ...fl, openings: fl.openings.filter((o) => o.id !== id) }), "Silindi."),
     delRoom: (fi: number, id: string) => { patch(fi, (fl) => ({ ...fl, rooms: fl.rooms.filter((r) => r.id !== id) }), "Oda adı silindi (duvarlar duruyor)."); setSel(null); },
   };

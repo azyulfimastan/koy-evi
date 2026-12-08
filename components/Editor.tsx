@@ -23,6 +23,7 @@ import { dressRooms, furnishFloor, furnishRoom, roomKind } from "@/lib/furnish";
 import { cutWalls, autoRooms } from "@/lib/wallCut";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
 import RoomEdit from "./editor/RoomEdit";
+import { DOOR_STYLES, STEEL_DOORS, WIN_STYLES, type DoorStyle } from "@/lib/openingStyles";
 import PlanCompare from "./PlanCompare";
 import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
@@ -2523,11 +2524,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       return { ...x, openings: n ? x.openings.map((q) => (q.id === id ? n : q)) : x.openings.filter((q) => q.id !== id) };
     });
   /** kapı türü; sürgülü cam en az 2 m genişliğe açılır (sığarsa) */
-  const setDoorStyle = (floor: number, id: string, st: "wood" | "steel" | "glass" | "slide") =>
+  const setDoorStyle = (floor: number, id: string, st: DoorStyle) =>
     patchOp3(floor, id, (q) => {
       const n = { ...q, style: st === "wood" ? undefined : st };
       if (st === "slide" && q.w < 2) n.w = 2.4;
-      if (st === "steel" && q.w < 0.9) n.w = 1;
+      if (STEEL_DOORS.includes(st) && q.w < 0.9) n.w = 1;
       if ((st === "slide" || st === "glass") && q.h < 2.1) n.h = 2.2;
       return n;
     });
@@ -2779,12 +2780,12 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {B("⬌ Genişlet (+10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.min(4, q.w + 0.1)) })))}
         {B("⬍ Daralt (−10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.max(0.4, q.w - 0.1)) })))}
         {o.kind === "door" && (<div className="m3styles">
-          {([["wood", "🪵 Ahşap"], ["steel", "🛡 Çelik"], ["glass", "🪟 Cam"], ["slide", "↔ Sürgülü cam"]] as const).map(([k, l]) => (
+          {DOOR_STYLES.map(({ k, l }) => (
             <button key={k} className={(o.style ?? "wood") === k ? "on" : ""} onClick={() => { setDoorStyle(p.floor, p.id, k); setMenu3(null); }}>{l}</button>
           ))}
         </div>)}
         {o.kind === "window" && (<div className="m3styles">
-          {([[undefined, "▦ Klasik"], ["modern", "▢ Modern tek cam"], ["roller", "▤ Kepenkli"], ["panjur", "🪵 Ahşap panjur"]] as const).map(([k, l]) => (
+          {WIN_STYLES.map(({ k, l }) => (
             <button key={l} className={o.style === k ? "on" : ""} onClick={() => { patchOp3(p.floor, p.id, (q) => ({ ...q, style: k })); setMenu3(null); }}>{l}</button>
           ))}
         </div>)}
@@ -3496,21 +3497,15 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                         <label className="edge">
                           <span>Pencere türü</span>
                           <select value={o.style ?? ""} onChange={(e) => patchOp3(pf, pid, (q) => ({ ...q, style: (e.target.value || undefined) as Opening["style"] }))}>
-                            <option value="">Klasik (bölmeli)</option>
-                            <option value="modern">Modern tek cam</option>
-                            <option value="roller">Kepenkli (panjur kutusu)</option>
-                            <option value="panjur">Ahşap panjur kanatlı</option>
+                            {WIN_STYLES.map(({ k, l }) => <option key={l} value={k ?? ""}>{l}</option>)}
                           </select>
                         </label>
                       )}
                       {o.kind === "door" && (
                         <label className="edge">
                           <span>Kapı türü</span>
-                          <select value={o.style ?? "wood"} onChange={(e) => setDoorStyle(pf, pid, e.target.value as "wood" | "steel" | "glass" | "slide")}>
-                            <option value="wood">Ahşap (iç kapı)</option>
-                            <option value="steel">Çelik kapı (ev / daire girişi)</option>
-                            <option value="glass">Cam kapı (balkon / bahçe)</option>
-                            <option value="slide">Sürgülü cam kapı</option>
+                          <select value={o.style ?? "wood"} onChange={(e) => setDoorStyle(pf, pid, e.target.value as DoorStyle)}>
+                            {DOOR_STYLES.map(({ k, l, g }) => <option key={k} value={k}>{g}: {l}</option>)}
                           </select>
                         </label>
                       )}

@@ -13,7 +13,7 @@ export type Opening = {
   flip: boolean; // kapı açılış tarafı
   hinge: boolean; // menteşe tarafı
   /** kapı türü: ahşap | çelik | cam | sürgülü cam — pencere türü: modern (tek cam) | roller (kepenkli) | panjur (ahşap kanat panjur) */
-  style?: "wood" | "steel" | "glass" | "slide" | "modern" | "roller" | "panjur";
+  style?: "wood" | "plain" | "amerikan" | "glass1" | "glass2" | "steel" | "steel2" | "steelwood" | "glass" | "slide" | "modern" | "roller" | "panjur" | "cross" | "grid";
 };
 export type Room = { id: string; name: string; seed: Pt; color: string; floor?: string; floorColor?: string };
 export type Stair = {
@@ -102,6 +102,8 @@ export type Porch = {
   roof?: "flat" | "shed";
   /** basamak/döşeme beton (varsayılan: kaide taşı) */
   concrete?: boolean;
+  /** dekoratif oturma: koltuk + yastıklar + sehpa + puflar + masa ve sandalyeler */
+  deco?: boolean;
 };
 export type Roof = {
   kind: "none" | "gable" | "hip" | "pyramid" | "halfhip" | "mansard" | "shed" | "flat"; // none = çatı yok (varsayılan)

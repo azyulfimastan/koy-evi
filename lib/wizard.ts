@@ -438,6 +438,7 @@ export function generate(s: WSpec): WResult {
         seen.add(b);
         q.push(b);
         if (!doorAt(sh)) warnings.push(`${floorName(fi)}: ${a.name} ile ${b.name} arasına kapı konamadı.`);
+        else if (aptHall && a === aptHall) { const od = openings[openings.length - 1]; od.style = "steel2"; od.w = 1.0; } // daire kapısı: çelik panelli
       }
     }
     for (const c of cells) if (!seen.has(c)) warnings.push(`${floorName(fi)}: ${c.name} hiçbir odaya bitişik değil, kapısı yok.`);
@@ -518,6 +519,7 @@ export function generate(s: WSpec): WResult {
         }
       }
       if (!entrance) warnings.push("Zemin katta dışarıya açılan giriş kapısı konamadı.");
+      else { const eo = openings.find((o) => o.wall === entrance!.wall.id && Math.abs(o.pos - entrance!.pos) < 0.01); if (eo && !eo.style) eo.style = "steel"; }
     }
     // balkonlar
     const balsHere = s.balconies.filter((b) => b.floor === fi);
