@@ -207,18 +207,20 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
         {ed ? (() => {
           const efl = ed.floors[fi];
           const sr = efl?.rooms.find((r) => r.id === we.sel);
-          const T: [WTool, string][] = [["sel", "👆 Seç / taşı"], ["rect", "▭ Dikdörtgen çiz"], ["poly", "⬠ Şekil çiz"]];
+          const T: [WTool, string][] = [["sel", "👆 Seç / taşı"], ["line", "／ Çizgi"], ["rect", "▭ Dikdörtgen"], ["poly", "⬠ Şekil"]];
           return (
             <div className="wzform wedpanel">
               <h3>✏️ Serbest düzenleme</h3>
               <div className="wedtools">
-                {T.map(([k, l]) => <button key={k} className={we.tool === k ? "on" : ""} onClick={() => { we.setTool(k); we.setSel(null); we.setNote(k === "rect" ? "Basılı tutup sürükle: dikdörtgen çizilir. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : k === "poly" ? "Köşelere sırayla tıkla (L, T, çokgen, ne istersen). İlk noktaya tıkla, çift tıkla ya da Enter: şekil kapanır. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : "Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); }}>{l}</button>)}
+                {T.map(([k, l]) => <button key={k} className={we.tool === k ? "on" : ""} onClick={() => { we.setTool(k); we.setSel(null); we.setNote(k === "line" ? "Çizgi: başlangıca tıkla, sonra köşelere tıkla (zincir). Rakam yazıp Enter: o uzunlukta çizer. Çift tık ya da Esc: bitir. Yatay/dikey ve duvar uçlarına kendiliğinden yapışır." : k === "rect" ? "Basılı tutup sürükle: dikdörtgen çizilir. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : k === "poly" ? "Köşelere sırayla tıkla (L, T, çokgen, ne istersen). İlk noktaya tıkla, çift tıkla ya da Enter: şekil kapanır. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : "Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); }}>{l}</button>)}
                 {we.tool === "poly" && <button className="primary" onClick={() => we.api.current.finishPoly()}>✓ Şekli kapat</button>}
                 <button onClick={() => we.cut(fi)}>✂️ Duvarları kes</button>
-                <button onClick={we.undo} disabled={!we.hist.length}>↶ Geri al</button>
+                <button onClick={we.undo} disabled={!we.hist.length} title="Ctrl+Z">↶ Geri al</button>
+                <button onClick={we.redo} disabled={!we.fut.length} title="Ctrl+Y">↷ İleri al</button>
+                <button className={we.dims ? "on" : ""} onClick={() => we.setDims(!we.dims)} title="Tüm duvar ölçülerini göster">📏 Ölçüler</button>
                 <button onClick={() => we.api.current.fit()}>Sığdır</button>
               </div>
-              {(we.tool === "rect" || we.tool === "poly") && (
+              {(we.tool === "rect" || we.tool === "poly" || we.tool === "line") && (
                 <div className="wedext">
                   <button className={!we.ext ? "on" : ""} onClick={() => we.setExt(false)}>🏠 Evin içine (oda böl)</button>
                   <button className={we.ext ? "on" : ""} onClick={() => we.setExt(true)}>↔ Evi dışa büyüt / yeni şekil</button>
@@ -258,7 +260,8 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                 const w = efl.walls.find((q) => q.id === we.selW)!;
                 return (
                   <div className="wedroom">
-                    <b>🧱 Duvar · {f2(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y))} m</b>
+                    <b>🧱 Duvar</b>
+                    <label className="wedlen">Uzunluk <input key={"wl" + w.id + f2(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y))} defaultValue={f2(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y))} inputMode="decimal" onBlur={(e) => we.setWallLen(fi, w.id, n2(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /> m</label>
                     <span className="muted small">Fazla duvarı silersen iki alan birleşir (ör. eve eklediğin kanatla ev arasındaki duvar).</span>
                     <button className="danger" onClick={() => we.delWall(fi, w.id)}>🗑 Duvarı sil</button>
                   </div>

@@ -7,7 +7,7 @@ import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
 import { autoRooms, cutWalls } from "@/lib/wallCut";
 
-export type WTool = "sel" | "rect" | "poly";
+export type WTool = "sel" | "line" | "rect" | "poly";
 const COLORS = ["#f2d9a6", "#bfe0c4", "#c9d9f0", "#f0c9c9", "#e4d0f0", "#f0e6a8"];
 const W = 520, H = 380;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -19,6 +19,9 @@ const sn = (p: Pt): Pt => ({ x: r3(Math.round(p.x / G) * G), y: r3(Math.round(p.
 export function useWizEdit(onDone?: () => void) {
   const [ed, setEd] = useState<FullData | null>(null);
   const [hist, setHist] = useState<FullData[]>([]);
+  const [fut, setFut] = useState<FullData[]>([]);
+  /** tüm duvar ölçülerini göster */
+  const [dims, setDims] = useState(true);
   const [tool, setTool] = useState<WTool>("sel");
   const [sel, setSel] = useState<string | null>(null);
   /** seçili duvar */
@@ -27,22 +30,38 @@ export function useWizEdit(onDone?: () => void) {
   const [ext, setExt] = useState(false);
   const [note, setNote] = useState("");
   const rectNew = useRef(new Set<string>());
-  const start = (f: FullData) => { setEd(JSON.parse(JSON.stringify(f))); setHist([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); };
+  const start = (f: FullData) => { setEd(JSON.parse(JSON.stringify(f))); setHist([]); setFut([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); };
   const stop = () => { setEd(null); setHist([]); setSel(null); onDone?.(); };
   /** fi katına değişiklik uygula (geri alınabilir) */
   const patch = (fi: number, fn: (fl: Floor) => Floor, nt?: string) => {
     setEd((cur) => {
       if (!cur) return cur;
       setHist((h) => [...h.slice(-40), cur]);
+      setFut([]);
       return { ...cur, floors: cur.floors.map((q, i) => (i === fi ? fn(q) : q)) };
     });
     if (nt) setNote(nt);
   };
   const patchAll = (fn: (f: FullData) => FullData, nt?: string) => {
-    setEd((cur) => { if (!cur) return cur; setHist((h) => [...h.slice(-40), cur]); return fn(cur); });
+    setEd((cur) => { if (!cur) return cur; setHist((h) => [...h.slice(-40), cur]); setFut([]); return fn(cur); });
     if (nt) setNote(nt);
   };
-  const undo = () => setHist((h) => { if (!h.length) return h; setEd(h[h.length - 1]); return h.slice(0, -1); });
+  const edRef = useRef(ed);
+  edRef.current = ed;
+  const undo = () => setHist((h) => { if (!h.length) return h; const cur = edRef.current; if (cur) setFut((f) => [...f, cur]); setEd(h[h.length - 1]); return h.slice(0, -1); });
+  const redo = () => setFut((f) => { if (!f.length) return f; const cur = edRef.current; if (cur) setHist((h) => [...h, cur]); setEd(f[f.length - 1]); return f.slice(0, -1); });
+  /** akıllı ölçü: duvarın b ucunu yeni uzunluğa taşı; o uca bağlı duvarlar da gelir */
+  const setWallLen = (fi: number, id: string, L: number) => {
+    if (!(L >= 0.2 && L <= 100)) return;
+    patch(fi, (fl) => {
+      const w = fl.walls.find((q) => q.id === id);
+      if (!w) return fl;
+      const L0 = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+      const nb = { x: r3(w.a.x + ((w.b.x - w.a.x) / L0) * L), y: r3(w.a.y + ((w.b.y - w.a.y) / L0) * L) };
+      const ob = w.b, near = (p: Pt) => Math.hypot(p.x - ob.x, p.y - ob.y) < 0.01;
+      return { ...fl, walls: fl.walls.map((q) => (q.id === id ? { ...q, b: nb } : { ...q, a: near(q.a) ? nb : q.a, b: near(q.b) ? nb : q.b })) };
+    }, `Duvar ${fm(L)} m yapıldı. Bağlı duvarlar da uzadı/kısaldı.`);
+  };
   const cut = (fi: number) => {
     if (!ed) return;
     const cur = ed.floors[fi];
@@ -72,7 +91,7 @@ export function useWizEdit(onDone?: () => void) {
     }, "Duvar silindi. Beğenmezsen Geri al.");
     setSelW(null);
   };
-  return { ed, hist, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  return { ed, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
@@ -116,7 +135,12 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   const [hov, setHov] = useState<Pt | null>(null);
   const drag = useRef<null | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean }>(null);
   const lastTap = useRef<{ t: number; p: Pt } | null>(null);
-  useEffect(() => { setPoly(null); setGhost(null); }, [tool, fi]);
+  useEffect(() => { setPoly(null); setGhost(null); setLineA(null); setTyped(""); }, [tool, fi]); // eslint-disable-line react-hooks/exhaustive-deps
+  const addLine = (a: Pt, b: Pt) => {
+    const id = uid();
+    if (!st.ext) rectNew.current.add(id);
+    patch(fi, (f) => ({ ...f, walls: [...f.walls, { id, a, b, t: ed!.defT, color: "#7a7266" }] }), `Çizgi ${fm(Math.hypot(b.x - a.x, b.y - a.y))} m. Devam et ya da Esc / çift tık ile bitir. Rakam yazıp Enter: o uzunlukta çizer.`);
+  };
 
   const toPlan = (e: { clientX: number; clientY: number }): Pt => {
     const m = svgRef.current?.getScreenCTM();
@@ -132,8 +156,12 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const P = (x: number, y: number) => ({ x: r3(a.x + x * co - y * si), y: r3(a.y + x * si + y * co) });
     return { pts: [P(0, 0), P(lx, 0), P(lx, ly), P(0, ly)], w: Math.abs(lx), d: Math.abs(ly) };
   };
+  const [lineA, setLineAS] = useState<Pt | null>(null);
+  const lineR = useRef<Pt | null>(null);
+  const setLineA = (v: Pt | null) => { lineR.current = v; setLineAS(v); };
+  const [typed, setTyped] = useState("");
   const polySnap = (raw: Pt): Pt => {
-    const poly = polyR.current;
+    const poly = tool === "line" ? (lineR.current ? [lineR.current] : null) : polyR.current;
     let q = sn(raw);
     const L = poly?.[poly.length - 1];
     if (L) {
@@ -163,6 +191,17 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     if (e.button !== 0) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     const p = toPlan(e);
+    if (tool === "line") {
+      const q = polySnap(p);
+      const A = lineR.current;
+      const now = performance.now(), lt = lastTap.current;
+      lastTap.current = { t: now, p };
+      if (A && lt && now - lt.t < 400 && Math.hypot(lt.p.x - p.x, lt.p.y - p.y) * s < 8) { setLineA(null); setTyped(""); return; }
+      if (A && Math.hypot(A.x - q.x, A.y - q.y) >= 0.05) addLine(A, q);
+      setLineA(q);
+      setTyped("");
+      return;
+    }
     if (tool === "rect") { drag.current = { k: "rect", a: sn(p), moved: false }; return; }
     if (tool === "poly") {
       const poly = polyR.current;
@@ -197,7 +236,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   function move(e: React.PointerEvent) {
     const p = toPlan(e);
     const d = drag.current;
-    if (!d) { if (tool === "poly") setHov(polySnap(p)); return; }
+    if (!d) { if (tool === "poly" || tool === "line") setHov(polySnap(p)); return; }
     if (d.k === "rect") {
       const q = rectPts(d.a, sn(p));
       if (!d.moved && Math.hypot(p.x - d.a.x, p.y - d.a.y) * s < 5) return;
@@ -239,8 +278,24 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === "INPUT") return;
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); st.redo(); return; }
+      if (tool === "line" && lineR.current) {
+        if (/^[0-9.,]$/.test(e.key)) { setTyped((t) => t + e.key); return; }
+        if (e.key === "Backspace") { setTyped((t) => t.slice(0, -1)); return; }
+        if (e.key === "Enter" && typed) {
+          const L = parseFloat(typed.replace(",", "."));
+          const A = lineR.current, h = hov ?? { x: A.x + 1, y: A.y };
+          const dl = Math.hypot(h.x - A.x, h.y - A.y) || 1;
+          if (L > 0.05) { const B = { x: r3(A.x + ((h.x - A.x) / dl) * L), y: r3(A.y + ((h.y - A.y) / dl) * L) }; addLine(A, B); setLineA(B); }
+          setTyped("");
+          return;
+        }
+      }
       if (tool === "poly" && e.key === "Enter") finishPoly();
-      else if (e.key === "Escape") { setPoly(null); setSel(null); }
+      else if (e.key === "Escape") { setPoly(null); setSel(null); setLineA(null); setTyped(""); st.setSelW(null); }
+      else if (e.key === "Delete" && st.selW) st.delWall(fi, st.selW);
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -280,7 +335,26 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
           {(poly ?? []).map((q, i) => <circle key={"c" + i} cx={X(q.x)} cy={Y(q.y)} r={i === 0 ? 7 : 4.5} fill={i === 0 ? "#c2410c" : "#fff"} stroke="#d9822b" strokeWidth={2} />)}
         </g>
       )}
-      {tool === "poly" && hov && !poly && <circle pointerEvents="none" cx={X(hov.x)} cy={Y(hov.y)} r={4.5} fill="#d9822b" />}
+      {tool === "line" && lineA && hov && (() => {
+        const L = Math.hypot(hov.x - lineA.x, hov.y - lineA.y);
+        return (
+          <g pointerEvents="none">
+            <line x1={X(lineA.x)} y1={Y(lineA.y)} x2={X(hov.x)} y2={Y(hov.y)} stroke="#d9822b" strokeWidth={3} strokeDasharray="6 4" />
+            <circle cx={X(lineA.x)} cy={Y(lineA.y)} r={5} fill="#fff" stroke="#d9822b" strokeWidth={2} />
+            <text className="wedlbl" x={(X(lineA.x) + X(hov.x)) / 2} y={(Y(lineA.y) + Y(hov.y)) / 2 - 10} fontSize={13} fontWeight={600} textAnchor="middle" fill="#8a4b0b">{typed ? `${typed} m ↵` : `${fm(L)} m`}</text>
+          </g>
+        );
+      })()}
+      {st.dims && fl.walls.map((w) => {
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+        if (L * s < 38) return null;
+        const nx = -(w.b.y - w.a.y) / L, ny = (w.b.x - w.a.x) / L, off = (w.t * s) / 2 + 9;
+        const mx = (X(w.a.x) + X(w.b.x)) / 2, my = (Y(w.a.y) + Y(w.b.y)) / 2;
+        const ang = (Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI;
+        const a2 = ang > 90 || ang < -90 ? ang + 180 : ang;
+        return <text key={"d" + w.id} className="wedlbl wdim" x={mx + nx * off} y={my + ny * off + 3} fontSize={9.5} textAnchor="middle" fill={st.selW === w.id ? "#c2410c" : "#6a6454"} transform={`rotate(${a2} ${mx + nx * off} ${my + ny * off + 3})`}>{fm(L)}</text>;
+      })}
+      {(tool === "poly" || tool === "line") && hov && !poly && !lineA && <circle pointerEvents="none" cx={X(hov.x)} cy={Y(hov.y)} r={4.5} fill="#d9822b" />}
     </svg>
   );
 }
