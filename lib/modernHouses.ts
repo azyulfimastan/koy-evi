@@ -1,7 +1,7 @@
 import type { FullData, Wall } from "./types";
 import { REVIZE } from "./exampleHouses";
 import { FACADES, applyFacade } from "./facade";
-import { furnishFloor } from "./furnish";
+import { dressRooms, furnishFloor } from "./furnish";
 import { GATE_PREFIX, gateName, isGate, isPerimeterFence, perimeterFence } from "./land";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -58,7 +58,7 @@ export function modernize(full0: FullData, opt: { cantilever: number }): FullDat
     if (south) pushWallOut(fl, south.id, opt.cantilever);
   }
   // boş odalar hazır eşyalı gelsin
-  full.floors = full.floors.map((fl) => { const r = furnishFloor(fl, uid); return r.items.length ? { ...fl, items: [...fl.items, ...r.items] } : fl; });
+  full.floors = full.floors.map((fl) => { const r = furnishFloor(fl, uid); return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; });
   // modern lama çit + elektrikli sürgülü giriş kapısı
   const objs = full.env.objs;
   const gate = objs.find(isGate);

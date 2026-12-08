@@ -39,6 +39,9 @@ function layout(kind: string, c: Box): Spec[] {
       o.push(S("cooker", "Ocak / fırın", "cooker", kx - 1.5, c.y0 + 0.3, 0, 0.6, 0.6, 0.9, COUNTER));
       o.push(S("sinkK", "Evye", "sink", kx - 2.4, c.y0 + 0.3, 0, 1.2, 0.6, 0.9, COUNTER));
       o.push(S("fridge", "Buzdolabı", "rect", kx - 3.3, c.y0 + 0.33, 0, 0.7, 0.66, 1.85, "#dfe3e6"));
+      o.push(S("upper", "Üst dolap", "rect", kx - 0.6, c.y0 + 0.18, 0, 1.2, 0.35, 0.7, "#ece6da", 1.45));
+      o.push(S("hood", "Davlumbaz", "rect", kx - 1.5, c.y0 + 0.2, 0, 0.6, 0.4, 0.45, "#c4c8cc", 1.6));
+      o.push(S("upper", "Üst dolap", "rect", kx - 2.4, c.y0 + 0.18, 0, 1.2, 0.35, 0.7, "#ece6da", 1.45));
       o.push(S("table6", "Yemek masası (6 kişilik)", "rect", c.x1 - 1.6, c.y0 + 2.2, 0, 1.8, 0.9, 0.75, WOOD));
     }
   } else if (kind === "mutfak") {
@@ -46,6 +49,10 @@ function layout(kind: string, c: Box): Spec[] {
     o.push(S("cooker", "Ocak / fırın", "cooker", c.x0 + 1.8, c.y0 + 0.3, 0, 0.6, 0.6, 0.9, COUNTER));
     o.push(S("sinkK", "Evye", "sink", c.x0 + 2.7, c.y0 + 0.3, 0, 1.2, 0.6, 0.9, COUNTER));
     o.push(S("fridge", "Buzdolabı", "rect", c.x0 + 0.33, c.y0 + 1.2, 90, 0.7, 0.66, 1.85, "#dfe3e6"));
+    o.push(S("upper", "Üst dolap", "rect", c.x0 + 0.9, c.y0 + 0.18, 0, 1.2, 0.35, 0.7, "#ece6da", 1.45));
+    o.push(S("hood", "Davlumbaz", "rect", c.x0 + 1.8, c.y0 + 0.2, 0, 0.6, 0.4, 0.45, "#c4c8cc", 1.6));
+    o.push(S("upper", "Üst dolap", "rect", c.x0 + 2.7, c.y0 + 0.18, 0, 1.2, 0.35, 0.7, "#ece6da", 1.45));
+    o.push(S("counter60", "Alt dolap", "rect", c.x0 + 3.6, c.y0 + 0.3, 0, 0.6, 0.6, 0.9, COUNTER));
     o.push(S("table4", "Yemek masası (4 kişilik)", "rect", cx, c.y1 - 1.0, 0, 1.4, 0.8, 0.75, WOOD));
   } else if (kind === "yemek") {
     o.push(S("table6", "Yemek masası (6 kişilik)", "rect", cx, cy, 0, 1.8, 0.9, 0.75, WOOD));
@@ -180,8 +187,10 @@ function place(fl: Floor, reg: Region, kind: string, uid: () => string): Item[] 
     }
     if (s.shape === "rug") return true;
     const mine = samples(s, -0.1);
+    const high = (x: { elev?: number }) => (x.elev ?? 0) > 1;
     for (const q of [...placed, ...existing]) {
       if ((q as Spec).shape === "rug") continue;
+      if (high(s) !== high(q)) continue; // duvar dolabı ile yer eşyası üst üste olabilir
       const a = (-q.rot * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
       if (mine.some((p) => { const dx = p.x - q.x, dy = p.y - q.y; const lx = dx * cs - dy * sn, ly = dx * sn + dy * cs; return Math.abs(lx) < q.w / 2 && Math.abs(ly) < q.d / 2; })) return false;
     }
@@ -213,4 +222,32 @@ export function furnishFloor(fl0: Floor, uid: () => string): { items: Item[]; ro
     if (its.length) { out.push(...its); rooms++; }
   }
   return { items: unalign(out, a), rooms };
+}
+
+/** oda türüne göre zemin kaplaması ve renk (çeşitlilik için sıra no ile) */
+const LOOK: Record<string, [string, string[]][]> = {
+  salon: [["parquet", ["#c89a64", "#a87a4c", "#d8b58a"]]],
+  salonmutfak: [["parquet", ["#c89a64", "#b8865a"]]],
+  yemek: [["parquet", ["#b8865a", "#c89a64"]]],
+  yatak: [["parquet", ["#a87a4c", "#c89a64", "#8a6440"]], ["laminate", ["#b98a5c", "#d2b48c"]]],
+  cocuk: [["laminate", ["#d2b48c", "#c7a77c"]], ["carpet", ["#cdbfa8", "#b8c6d6"]]],
+  calisma: [["parquet", ["#8a6440", "#a87a4c"]]],
+  mutfak: [["fayans", ["#e6e1d8", "#d9d4ca", "#cfd6d8"]]],
+  banyo: [["fayans", ["#e6eef0", "#d6dfe3", "#e9e3da"]]],
+  wc: [["fayans", ["#e6eef0", "#e9e3da"]]],
+  kiler: [["concrete", ["#b9b6b0"]]],
+};
+export function roomLook(kind: string, i: number): { floor: string; floorColor: string } | null {
+  const opts = LOOK[kind];
+  if (!opts) return null;
+  const [floor, cols] = opts[i % opts.length];
+  return { floor, floorColor: cols[i % cols.length] };
+}
+/** kattaki odalara (kaplaması seçilmemişse) uygun zemin kaplaması ver */
+export function dressRooms<T extends { name: string; floor?: string; floorColor?: string }>(rooms: T[], force = false): T[] {
+  return rooms.map((r, i) => {
+    const k = roomKind(r.name);
+    const lk = k && roomLook(k, i);
+    return lk && (force || !r.floor || r.floor === "none") ? { ...r, ...lk } : r;
+  });
 }

@@ -44,7 +44,7 @@ type Api = {
   userMoved: boolean;
 };
 
-export type View3DCmd = { preset: Preset; n: number };
+export type View3DCmd = { preset: Preset; n: number; /** plan noktasına yakından bak (odaya gir) */ focus?: { x: number; y: number; h: number; r: number } };
 
 export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** kamera yeniden kadrajı bu anahtar değişince olur (çizim modu değişince olmaz) */ camKey?: string; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
   const host = useRef<HTMLDivElement>(null);
@@ -828,7 +828,18 @@ export default function View3D({ camKey, dims, drawOn, drawPrev, onDraw, onMenu,
   useEffect(() => {
     const a = api.current;
     if (!a || !cmd || !a.root || walkRef.current) return;
-    frame(a, a.root.children[1], cmd.preset);
+    const hs = (a as unknown as { house?: THREE.Object3D }).house;
+    if (cmd.focus && hs) {
+      const t = hs.localToWorld(new THREE.Vector3(cmd.focus.x, cmd.focus.h, cmd.focus.y));
+      const fov = (a.camera.fov * Math.PI) / 180;
+      const dist = (Math.max(2.5, cmd.focus.r) / Math.sin(fov / 2)) * (a.camera.aspect < 1 ? 1.3 : 0.9);
+      const dir = new THREE.Vector3(0.35, 1.0, 0.75).normalize();
+      a.controls.target.copy(t);
+      a.camera.position.copy(t).addScaledVector(dir, dist);
+      a.camera.near = 0.05;
+      a.camera.updateProjectionMatrix();
+      a.controls.update();
+    } else frame(a, a.root.children[1], cmd.preset);
     a.userMoved = true;
     a.render();
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -19,7 +19,7 @@ import type { Finish, EnvKind, EnvObj } from "@/lib/types";
 import { GATE_KINDS, gateKeyOf, gateName, gateOpen, isGate, FENCES, TREE_ROWS, ZONES, fenceKeyOf, fenceTrees, isFenceTree, isGround, isLamp, isPerimeterFence, lampObj, outdoorLights, perimeterFence, treeKeyOf, zoneObj, type FenceKey, type GateKey, type TreeKey, type ZoneKey } from "@/lib/land";
 import { entranceDoor } from "@/lib/solar";
 import { alongWall, fitOpening, opAt } from "@/lib/opHit";
-import { furnishFloor, furnishRoom, roomKind } from "@/lib/furnish";
+import { dressRooms, furnishFloor, furnishRoom, roomKind } from "@/lib/furnish";
 import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
@@ -2389,13 +2389,30 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     if (!fl) return;
     const r = furnishFloor(fl, uid);
     if (!r.items.length) { setNote("Eşyalanacak boş oda bulamadım (odalara Salon, Mutfak, Yatak odası, Banyo gibi ad ver)."); return; }
-    patchFloor3(fi, (x) => ({ ...x, items: [...x.items, ...r.items] }));
+    patchFloor3(fi, (x) => ({ ...x, rooms: dressRooms(x.rooms), items: [...x.items, ...r.items] }));
     setNote(`${r.rooms} oda eşyalandı (${r.items.length} eşya). Beğenmediğini sağ tıkla sil ya da sürükle.`);
+  };
+  /** odaya gir: o katı tepeden kesitle aç, kamerayı odaya yaklaştır */
+  const enterRoom3 = (floor: number, roomId: string) => {
+    const fl = fullRef.current.floors[floor];
+    const room = fl?.rooms.find((q) => q.id === roomId);
+    if (!fl || !room) return;
+    const reg = regionAt(rasterize(fl.walls), room.seed);
+    let i0 = 1e9, i1 = -1, j0 = 1e9, j1 = -1;
+    if (reg) for (let j = 0; j < reg.h; j++) for (let i = 0; i < reg.w; i++) if (reg.mask[j * reg.w + i]) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+    const c = reg && i1 >= 0 ? { x: reg.x0 + ((i0 + i1 + 1) / 2) * reg.cell, y: reg.y0 + ((j0 + j1 + 1) / 2) * reg.cell } : room.seed;
+    const r = reg && i1 >= 0 ? (Math.hypot(i1 - i0, j1 - j0) * reg.cell) / 2 : 3;
+    const base = floorBases(fullRef.current)[floor] ?? 0;
+    setFi(floor);
+    setSecPos(+(base + 1.3).toFixed(2));
+    setV3((v) => ({ ...v, sec: "h", floors: "upto", roof: false }));
+    setCmd3({ preset: "top", n: Date.now(), focus: { x: c.x, y: c.y, h: base, r } });
+    setNote(`${room.name}: yakından bakıyorsun. Bütün eve dönmek için sağdaki "Kata tepeden bak → Bütün ev".`);
   };
   /** bütün katlardaki boş odaları doldur */
   const furnishAll3 = () => {
     let rooms = 0, n = 0;
-    edit3d((f) => ({ ...f, floors: f.floors.map((fl) => { const r = furnishFloor(fl, uid); rooms += r.rooms; n += r.items.length; return r.items.length ? { ...fl, items: [...fl.items, ...r.items] } : fl; }) }));
+    edit3d((f) => ({ ...f, floors: f.floors.map((fl) => { const r = furnishFloor(fl, uid); rooms += r.rooms; n += r.items.length; return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; }) }));
     setTimeout(() => setNote(n ? `Tüm ev: ${rooms} oda eşyalandı (${n} eşya).` : "Eşyalanacak boş oda bulamadım. Önce odalara ad ver (zemine sağ tıkla)."), 0);
   };
   /** tek odayı (varsa eşyalarını silip) yeniden eşyala */
@@ -2408,7 +2425,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const rest = fl.items.filter((it) => !inRegion(reg, it));
     const its = furnishRoom({ ...fl, items: rest }, roomId, uid);
     if (!its.length) { setNote("Bu odaya hazır eşyalar sığmadı (oda küçük ya da kapılar engelliyor)."); return; }
-    patchFloor3(floor, (x) => ({ ...x, items: [...rest, ...its] }));
+    patchFloor3(floor, (x) => ({ ...x, rooms: dressRooms(x.rooms.map((q) => (q.id === roomId ? { ...q, floor: undefined } : q))), items: [...rest, ...its] }));
     setNote(`${room.name}: ${its.length} eşya yerleştirildi.`);
   };
   const rot3 = (p: Pick3) => {
@@ -2494,6 +2511,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       title = f.floors[p.floor]?.rooms.find((q) => q.id === p.id)?.name ?? "Oda";
       const rn = f.floors[p.floor]?.rooms.find((q) => q.id === p.id)?.name ?? "";
       body = (<>
+        {B("🔍 Odaya gir (yakından bak)", () => enterRoom3(p.floor, p.id))}
         {B("🛋 Bu odayı eşyala", () => furnishRoom3(p.floor, p.id))}
         <div className="m3names">{ROOM_QUICK.map((n) => (<button key={n} className={rn === n ? "on" : ""} onClick={() => nameRoom3(p.floor, n, p.id)}>{n}</button>))}</div>
         <button onClick={() => askName(p.floor, p.id, undefined, rn)}>✏️ Başka ad yaz…</button>
