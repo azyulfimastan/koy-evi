@@ -26,7 +26,7 @@ import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone
 import RoomEdit from "./editor/RoomEdit";
 import { DOOR_STYLES, STEEL_DOORS, WIN_STYLES, type DoorStyle } from "@/lib/openingStyles";
 import PlanCompare from "./PlanCompare";
-import { GARAGE_LABEL, GARAGE_NAME, GARAGE_ROOFS, HOBI, carsInGarage, customGarageName, customGarageObj, customGarageOpen, customGarageRoof, garageKindOf, garageObjs, garageSize, hobiObj, isCustomGarage, isGarage, isHobi, type GarageKind, type GarageRoof } from "@/lib/outb";
+import { GARAGE_LABEL, GARAGE_NAME, GARAGE_ROOFS, HOBI, carsInGarage, customGarageName, customGarageObj, customGarageOpen, customGarageRoof, garageKindOf, garageObjs, garageSize, hobiObj, isCustomGarage, isGarage, isHobi, roofOfName, withRoofWord, type GarageKind, type GarageRoof } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
 import type { Pick3, View3DCmd, Walk } from "./View3D";
@@ -3799,6 +3799,13 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
                         <NumField key={eo.id + ":h:" + eo.h} label="Duvar yüksekliği (m)" value={eo.h} onCommit={(v) => editEnv3(eo.id, (q) => ({ ...q, h: round3(Math.min(5, Math.max(2.3, v))) }))} />
                         <button className="remote" onClick={() => editEnv3(eo.id, (q) => ({ ...q, name: customGarageName(customGarageRoof(q.name), !customGarageOpen(q.name)) }))}>⬆ Çelik kepenk: {customGarageOpen(eo.name) ? "kapat" : "yukarı aç"}</button>
                         <button onClick={() => rot3(pick3)}>↻ 90° döndür (kapı yönü)</button>
+                      </>)}
+                      {(isGarage(eo) || isHobi(eo)) && (<>
+                        <h5>Çatı</h5>
+                        <div className="chips seg">
+                          {GARAGE_ROOFS.map((r) => (<button key={r.key} className={(roofOfName(eo.name) ?? (isHobi(eo) ? "besik" : "duz")) === r.key ? "on" : ""} onClick={() => editEnv3(eo.id, (q) => ({ ...q, name: withRoofWord(q.name, r.key) }))}>{r.label}</button>))}
+                        </div>
+                        <button onClick={() => rot3(pick3)}>↻ 90° döndür</button>
                       </>)}
                       {isGate(eo) && gateKeyOf(eo.name) !== "normal" && <button className="remote" onClick={() => toggleGateId(eo.id)}>📡 Kumanda: {gateOpen(eo.name) ? "Kapıyı kapat" : "Kapıyı aç"}</button>}
                       <button className="danger" onClick={() => { edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.filter((q) => q.id !== eo.id) } })); setPick3(null); }}>Sil</button>

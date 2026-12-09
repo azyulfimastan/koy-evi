@@ -8,7 +8,7 @@ import { inRegion, rasterize, regionAt, wallGeom, outsideMask } from "./rooms";
 export { outsideMask };
 import { roofInfo, roofParts, type RoofInfo } from "./roof";
 import { balconyRect } from "./balcony";
-import { GAR, carSlots, customGarageOpen, customGarageRoof, garageKindOf, isCustomGarage } from "./outb";
+import { GAR, carSlots, customGarageOpen, customGarageRoof, garageKindOf, isCustomGarage, isHobi, roofOfName, type GarageRoof } from "./outb";
 import { fenceKeyOf, gateKeyOf, gateOpen, isGate, zoneKeyOf } from "./land";
 import { terrainFn } from "./terrain";
 import type { Balcony } from "./types";
@@ -2050,6 +2050,29 @@ function buildGround(f: FullData, g: THREE.Group) {
 }
 
 /* ---------------- çevre nesneleri ---------------- */
+/** garaj / hobi yeri çatısı: düz · tek eğimli · beşik · kırma (gövdenin üstüne, yerel eksende) */
+function addOutRoof(add: (geo: THREE.BufferGeometry, mat: THREE.Material, x?: number, y?: number, z?: number) => THREE.Mesh, roof: GarageRoof, w: number, d: number, h: number, rm: THREE.Material) {
+  const ov = 0.3;
+  if (roof === "duz") {
+    add(new THREE.BoxGeometry(w + 2 * ov, 0.16, d + 2 * ov), rm, 0, h + 0.08, 0);
+  } else if (roof === "kirma") {
+    const rh = Math.min(1.5, Math.min(w, d) * 0.3);
+    const cg = new THREE.CylinderGeometry(0, Math.SQRT1_2, 1, 4, 1);
+    cg.rotateY(Math.PI / 4);
+    const cm = add(cg, rm, 0, h + rh / 2, 0);
+    cm.scale.set(w + 2 * ov, rh, d + 2 * ov);
+  } else {
+    const dd = d / 2 + ov, rh = roof === "besik" ? Math.min(1.7, d * 0.28) : Math.min(1.2, d * 0.18);
+    const sh = new THREE.Shape();
+    if (roof === "besik") { sh.moveTo(-dd, 0); sh.lineTo(dd, 0); sh.lineTo(0, rh); sh.lineTo(-dd, 0); }
+    else { sh.moveTo(-dd, 0); sh.lineTo(dd, rh); sh.lineTo(dd, rh + 0.14); sh.lineTo(-dd, 0.14); sh.lineTo(-dd, 0); }
+    const rg = new THREE.ExtrudeGeometry(sh, { depth: w + 2 * ov, bevelEnabled: false });
+    rg.translate(0, 0, -(w + 2 * ov) / 2);
+    const rmesh = add(rg, rm, 0, h, 0);
+    rmesh.rotation.y = Math.PI / 2;
+  }
+}
+
 function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) => number) | null = null) {
   const std = (color: string, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
   const leafMat = (color: string) => {
@@ -2278,7 +2301,7 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
       }
       for (const c of slots) add(new THREE.BoxGeometry(GAR.door, h - dh, T), wallM, c.x, dh + (h - dh) / 2, d / 2 - T / 2);
       if (gk === "g2w") add(new THREE.BoxGeometry(T, h, d - 2 * T), wallM, (slots[0].x + slots[1].x) / 2, h / 2, 0);
-      add(new THREE.BoxGeometry(w + 0.5, 0.16, d + 0.5), std("#6e6a64"), 0, h + 0.08, 0); // düz çatı
+      addOutRoof(add, roofOfName(o.name) ?? "duz", w, d, h, std(roofOfName(o.name) && roofOfName(o.name) !== "duz" ? "#8a4a3a" : "#6e6a64")); // çatı (seçilen tip; yoksa düz)
       // alet panosu (sol duvar) ve aletler
       add(new THREE.BoxGeometry(0.04, 1.2, d - 1.6), std("#b9894f"), -w / 2 + T + 0.03, 1.5, 0);
       const toolCols = ["#c0392b", "#2c7fb8", "#e0a030", "#555", "#3a8f4a"];
@@ -2291,6 +2314,12 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
     } else if (o.kind === "building") {
       const rh = Math.min(h * 0.5, Math.min(w, d) * 0.35);
       add(new THREE.BoxGeometry(w, h, d), std(o.color), 0, h / 2, 0);
+      const hobiRoof = isHobi(o) ? roofOfName(o.name) : null;
+      if (hobiRoof) {
+        // seçilen çatı tipi (düz / tek eğimli / beşik / kırma) + ön yüzde kapı
+        addOutRoof(add, hobiRoof, w, d, h, std(hobiRoof === "duz" ? "#6e6a64" : "#8a4a3a"));
+        add(new THREE.BoxGeometry(1.0, 2.1, 0.08), std("#6b4a2f"), 0, 1.05, d / 2 + 0.03);
+      }
       // beşik çatı: kısa kenara dik, uzun kenar boyunca mahya
       const alongX = w >= d;
       const span = alongX ? d : w;
@@ -2302,8 +2331,10 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
       sh.lineTo(-span / 2 - 0.3, 0);
       const rg = new THREE.ExtrudeGeometry(sh, { depth: len + 0.6, bevelEnabled: false });
       rg.translate(0, 0, -(len + 0.6) / 2);
-      const rm = add(rg, std("#8a4a3a"), 0, h, 0);
-      if (alongX) rm.rotation.y = Math.PI / 2;
+      if (!hobiRoof) {
+        const rm = add(rg, std("#8a4a3a"), 0, h, 0);
+        if (alongX) rm.rotation.y = Math.PI / 2;
+      }
       // pencereler
       const win = new THREE.MeshStandardMaterial({ color: "#5f7d92", roughness: 0.1, metalness: 0.3 });
       const frm = std("#f3f1ec");

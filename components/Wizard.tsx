@@ -26,6 +26,9 @@ import { addPorch } from "@/lib/quickHouse";
 import { addAwning } from "@/lib/awning";
 import { buildPreset, type PresetDef } from "@/lib/presets";
 import { getWho } from "@/lib/who";
+import { SITE0, SITE_COLORS, applySite, type SiteSpec } from "@/lib/siteComplete";
+import { FENCES, GATE_KINDS } from "@/lib/land";
+import { GARAGE_LABEL, GARAGE_ROOFS, isCustomGarage, isGarage, isHobi, type GarageKind, type GarageRoof } from "@/lib/outb";
 
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
 const n2 = (v: string) => parseFloat(v.replace(",", "."));
@@ -33,10 +36,12 @@ const n2 = (v: string) => parseFloat(v.replace(",", "."));
 const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <div className="wz3load">3D hazırlanıyor…</div> });
 const V3_ALL: V3 = { floors: "all", roof: true, items: true, sec: "none" };
 const SIDES = { S: "Ön (yol tarafı)", N: "Arka", E: "Sağ", W: "Sol" } as const;
-const STEPS = ["Arsa ve kat", "Ev şekli", "Odalar", "Balkonlar", "Çatı ve görünüm"];
+const STEPS = ["Arsa ve kat", "Ev şekli", "Odalar", "Balkonlar", "Çatı ve görünüm", "Çit, garaj, hobi"];
+/** serbest düzenlemeden gelen kilitli planda seçilebilen ilk adım (Çatı ve görünüm) */
+const LOCK_FROM = 4;
 /** Görünüm seçenekleri (eski "Hızlı ev"den) */
-type Sty = { on: boolean; look: string; windows: StyleOpts["windows"]; rail: StyleOpts["rail"]; fence: StyleOpts["fence"]; gate: StyleOpts["gate"]; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean; prail: "none" | "bars" | "x"; cafe: boolean; cafeOpen: boolean; cantilever: number };
-const STY0: Sty = { on: true, look: "ustahsap", windows: "modern", rail: "glass", fence: "lama", gate: "surgulu", porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true, prail: "bars", cafe: false, cafeOpen: true, cantilever: 0 };
+type Sty = { on: boolean; look: string; windows: StyleOpts["windows"]; rail: StyleOpts["rail"]; fence: StyleOpts["fence"]; gate: StyleOpts["gate"]; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean; prail: "none" | "bars" | "x"; cafe: boolean; cafeOpen: boolean; cantilever: number; site: SiteSpec };
+const STY0: Sty = { on: true, look: "ustahsap", windows: "modern", rail: "glass", fence: "lama", gate: "surgulu", porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true, prail: "bars", cafe: false, cafeOpen: true, cantilever: 0, site: SITE0 };
 const STY_ROWS: { k: keyof Sty; t: string; o: [unknown, string][] }[] = [
   { k: "look", t: "Dış görünüm", o: [["ustahsap", "Modern: krem + üst kat ahşap"], ["modern", "Modern: krem + ahşap vurgu"], ["koyu", "Koyu ahşap + gri"], ["tas", "Taş kaide + açık sıva"], ["koy", "Klasik köy (kiremit)"]] },
   { k: "windows", t: "Pencereler", o: [["modern", "Modern tek cam"], ["roller", "Kepenkli"], ["panjur", "Ahşap panjurlu"], ["classic", "Klasik bölmeli"]] },
@@ -53,6 +58,53 @@ const STY_ROWS: { k: keyof Sty; t: string; o: [unknown, string][] }[] = [
 ];
 const SIDE_LABEL = { S: "Ön (yol tarafı)", N: "Arka", E: "Sağ", W: "Sol" } as const;
 const SHAPES: [WSpec["shape"], string][] = [["rect", "▭ Dikdörtgen"], ["L", "L"], ["T", "T"], ["U", "U"], ["custom", "✏️ Kendi şeklim"]];
+
+/** Arsa haritası: çit, ev, garaj ve hobi yeri; garaj/hobi yerini tutup sürükle, üstüne tıklayınca seçilir */
+function SiteMap({ full, onMove, sel, onSel }: { full: FullData; onMove: (k: "garage" | "hobi", x: number, y: number) => void; sel: "garage" | "hobi" | null; onSel: (k: "garage" | "hobi" | null) => void }) {
+  const svg = useRef<SVGSVGElement>(null);
+  const pl = full.plot.points;
+  if (!pl.length) return null;
+  const hp = full.floors[0]?.walls ?? [];
+  const xs = pl.map((p) => p.x), ys = pl.map((p) => p.y);
+  const x0 = Math.min(...xs) - 2, x1 = Math.max(...xs) + 2, y0 = Math.min(...ys) - 2, y1 = Math.max(...ys) + 2;
+  const objs = full.env.objs;
+  const gar = objs.find((o) => isGarage(o) || isCustomGarage(o));
+  const hob = objs.find(isHobi);
+  const gates = objs.filter((o) => o.kind === "fence" && o.name.startsWith("Arsa giriş kapısı"));
+  const toPlan = (e: { clientX: number; clientY: number }) => {
+    const el = svg.current; const m = el?.getScreenCTM();
+    if (!el || !m) return null;
+    const pt = el.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const q = pt.matrixTransform(m.inverse());
+    return { x: q.x, y: q.y };
+  };
+  const drag = (k: "garage" | "hobi", o: { x: number; y: number }) => (e: React.PointerEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    onSel(k);
+    const start = toPlan(e); if (!start) return;
+    const ox = o.x, oy = o.y;
+    const el = e.currentTarget as SVGElement;
+    el.setPointerCapture(e.pointerId);
+    const mv = (ev: PointerEvent) => { const p = toPlan(ev); if (!p) return; onMove(k, Math.round((ox + p.x - start.x) * 10) / 10, Math.round((oy + p.y - start.y) * 10) / 10); };
+    const up = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
+    el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  };
+  const box = (o: { x: number; y: number; w: number; d: number; rot: number }, k: "garage" | "hobi", fill: string, label: string) => (
+    <g key={k} transform={`translate(${o.x} ${o.y}) rotate(${o.rot})`} style={{ cursor: "grab", touchAction: "none" }} onPointerDown={drag(k, o)}>
+      <rect x={-o.w / 2} y={-o.d / 2} width={o.w} height={o.d} fill={fill} stroke={sel === k ? "#1f7a4d" : "#555"} strokeWidth={sel === k ? 0.35 : 0.15} />
+      <text x={0} y={0.5} textAnchor="middle" fontSize={Math.min(1.6, o.w / 3)} fill="#222" style={{ pointerEvents: "none" }}>{label}</text>
+    </g>
+  );
+  return (
+    <svg ref={svg} className="sitemap" viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} onPointerDown={() => onSel(null)} role="img" aria-label="Arsa yerleşim haritası">
+      <polygon points={pl.map((p) => `${p.x},${p.y}`).join(" ")} fill="#e6f0d8" stroke="#6b8f4a" strokeWidth={0.25} strokeDasharray="1 0.6" />
+      {hp.map((w) => <line key={w.id} x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke="#333" strokeWidth={0.3} />)}
+      {gates.map((g) => <rect key={g.id} x={g.x - 0.6} y={g.y - 0.6} width={1.2} height={1.2} fill="#6b4a2b" />)}
+      {gar && box(gar, "garage", gar.color, "Garaj")}
+      {hob && box(hob, "hobi", hob.color, "Hobi")}
+    </svg>
+  );
+}
 
 /** Ondalık virgül/nokta kabul eden küçük sayı kutusu */
 function Num({ v, on, min = 0, max = 99, step = 0.1, label }: { v: number; on: (n: number) => void; min?: number; max?: number; step?: number; label: string }) {
@@ -98,9 +150,10 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   });
   const sRef = useRef(s);
   sRef.current = s;
-  const [step, setStep] = useState(() => (pre0.current || embed?.resume ? STEPS.length - 1 : saved0.current?.step ?? 0));
+  const [step, setStep] = useState(() => (pre0.current || embed?.resume ? LOCK_FROM : saved0.current?.step ?? 0));
   const [name, setName] = useState(initName ?? "");
   const [fl, setFl] = useState(0);
+  const [siteSel, setSiteSel] = useState<"garage" | "hobi" | null>(null);
   const [mode, setMode] = useState<"2d" | "3d">("2d");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -118,9 +171,9 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   };
   /** serbest düzenleme bitti: plan kilitli, son adımda çatı ve görünüm bunun üstüne uygulanır */
   const [locked, setLocked] = useState<FullData | null>(() => pre0.current?.full ?? (saved0.current as { locked?: FullData } | null)?.locked ?? null);
-  const [sty, setSty] = useState<Sty>(() => { const v = { ...STY0, ...((pre0.current && embed?.preset ? embed.preset.sty : saved0.current?.sty) as Partial<Sty> ?? {}) }; if (typeof v.porch !== "string") v.porch = "arch"; return v; });
+  const [sty, setSty] = useState<Sty>(() => { const v = { ...STY0, ...((pre0.current && embed?.preset ? embed.preset.sty : saved0.current?.sty) as Partial<Sty> ?? {}) }; if (typeof v.porch !== "string") v.porch = "arch"; v.site = { ...SITE0, ...(v.site ?? {}), garage: { ...SITE0.garage, ...(v.site?.garage ?? {}) }, hobi: { ...SITE0.hobi, ...(v.site?.hobi ?? {}) } }; return v; });
   /** sihirbaz evi + görünüm seçimleri */
-  const fullV = useMemo(() => {
+  const fullV0 = useMemo(() => {
     const base0 = locked ? { ...locked, roof: { ...locked.roof, kind: s.roof, pitch: s.pitch } } : res.full;
     if (!sty.on) return base0;
     try {
@@ -154,6 +207,11 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
       return f;
     } catch { return base0; }
   }, [res.full, sty, locked, s.roof, s.pitch]);
+  /** çit, garaj, hobi yeri (6. adım): dokunulduysa evin arsasına uygulanır */
+  const fullV = useMemo(() => {
+    if (!sty.site.touched) return fullV0;
+    try { const f = JSON.parse(JSON.stringify(fullV0)) as FullData; applySite(f, sty.site, newId, !!s.rupca); return f; } catch { return fullV0; }
+  }, [fullV0, sty.site, s.rupca]);
   const fi = Math.min(fl, res.full.floors.length - 1);
   /** serbest düzenleme: o anki plan dondurulur, aynı ekranda elle değiştirilir */
   const we = useWizEdit();
@@ -591,7 +649,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               })() : we.tool === "sel" && <p className="muted small">Soldaki planda bir odaya ya da duvara tıkla.</p>}
               <div className="wnav">
                 <button onClick={() => { if (ed) setDraft({ ed, key: specKey }); we.stop(); }} title="Düzenlemen saklanır: sihirbazda bir şey değiştirmezsen Serbest düzenle kaldığın yerden açar">◀ Sihirbaza dön</button>
-                <button className="go" onClick={() => { if (!ed) return; setLocked(ed); setDraft({ ed, key: specKey }); we.stop(); setStep(STEPS.length - 1); }}>İleri ▶</button>
+                <button className="go" onClick={() => { if (!ed) return; setLocked(ed); setDraft({ ed, key: specKey }); we.stop(); setStep(LOCK_FROM); }}>İleri ▶</button>
               </div>
               {err && <div className="err">{err}</div>}
             </div>
@@ -600,7 +658,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
         <div className="wzform">
           <div className="wzsteps">
             {STEPS.map((t, i) => (
-              <button key={t} disabled={!!locked && i < STEPS.length - 1} className={step === i ? "on" : i < step ? "done" : ""} onClick={() => setStep(i)}><i>{i + 1}</i> {t}</button>
+              <button key={t} disabled={!!locked && i < LOCK_FROM} className={step === i ? "on" : i < step ? "done" : ""} onClick={() => setStep(i)}><i>{i + 1}</i> {t}</button>
             ))}
           </div>
           {locked && (
@@ -813,13 +871,81 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                 </div>
               )}
               {sty.on && res.full.floors.length > 1 && <label className="wchk"><input type="checkbox" checked={sty.cantilever > 0} onChange={(e) => setSty({ ...sty, cantilever: e.target.checked ? 0.6 : 0 })} /> Üst kat 60 cm çıkmalı</label>}
-              {!embed && (<>
-              <h3>Evin adı</h3>
-              <input className="wname" placeholder="örn. Alternatif A" value={name} onChange={(e) => setName(e.target.value)} />
-              </>)}
-              {bad.length > 0 && <p className="wznote">ℹ️ {bad.length} odanın ölçüsü istenenden belirgin farklı çıktı (2. adımda turuncu). Ev ölçüsünü büyütebilir ya da odaları küçültebilirsin.</p>}
             </section>
           )}
+
+          {step === 5 && (() => {
+            const st = sty.site;
+            const set = (p: Partial<SiteSpec>) => { setSty({ ...sty, site: { ...st, ...p, touched: true } }); setMode("3d"); };
+            const setG = (p: Partial<SiteSpec["garage"]>) => set({ garage: { ...st.garage, ...p } });
+            const setH = (p: Partial<SiteSpec["hobi"]>) => set({ hobi: { ...st.hobi, ...p } });
+            const roofChips = (cur: GarageRoof, on: (r: GarageRoof) => void) => (
+              <div className="wzchips">{GARAGE_ROOFS.map((r) => <button key={r.key} className={cur === r.key ? "on" : ""} onClick={() => on(r.key)}>{r.label}</button>)}</div>
+            );
+            const colorChips = (cur: string, on: (c: string) => void) => (
+              <div className="wzchips">{SITE_COLORS.map(([c, l]) => <button key={c} className={cur === c ? "on" : ""} onClick={() => on(c)}>{c !== "same" && <i className="swatch" style={{ background: c }} />}{l}</button>)}</div>
+            );
+            return (
+              <section>
+                <p className="muted small">Burada seçtiklerin evin arsasına konur. Garaj ve hobi yeri evin sıvasıyla aynı gelir, istersen rengini değiştir. Haritada tutup sürükleyerek yerlerini değiştir; sonra 3D'de de taşınabilir.</p>
+                <SiteMap full={fullV} onMove={(k, x, y) => (k === "garage" ? setG({ x, y }) : setH({ x, y }))} sel={siteSel} onSel={setSiteSel} />
+                <h3>Arsa çiti</h3>
+                <div className="wzchips">
+                  <button className={st.fence === "yok" ? "on" : ""} onClick={() => set({ fence: "yok" })}>Çit yok</button>
+                  {FENCES.map((f) => <button key={f.key} className={st.fence === f.key ? "on" : ""} onClick={() => set({ fence: f.key })}>{f.name}</button>)}
+                </div>
+                {st.fence !== "yok" && (<>
+                  <h4>Araç kapısı</h4>
+                  <div className="wzchips">
+                    <button className={st.gate === "yok" ? "on" : ""} onClick={() => set({ gate: "yok" })}>Yok</button>
+                    {GATE_KINDS.map((g) => <button key={g.key} className={st.gate === g.key ? "on" : ""} onClick={() => set({ gate: g.key })}>{g.name}</button>)}
+                  </div>
+                </>)}
+                <h3 className={siteSel === "garage" ? "siteon" : ""} onClick={() => setSiteSel("garage")}>🚗 Garaj</h3>
+                <div className="wzchips">
+                  <button className={!st.garage.on ? "on" : ""} onClick={() => setG({ on: false })}>Yok</button>
+                  {(["g1", "g2", "g2w"] as GarageKind[]).map((k) => <button key={k} className={st.garage.on && st.garage.kind === k ? "on" : ""} onClick={() => { setG({ on: true, kind: k, x: undefined, y: undefined }); setSiteSel("garage"); }}>{GARAGE_LABEL[k]}</button>)}
+                  <button className={st.garage.on && st.garage.kind === "ozel" ? "on" : ""} onClick={() => { setG({ on: true, kind: "ozel", x: undefined, y: undefined }); setSiteSel("garage"); }}>Özel ölçü (çelik kepenkli)</button>
+                </div>
+                {st.garage.on && (<>
+                  <h4>Garaj çatısı</h4>
+                  {roofChips(st.garage.roof, (r) => setG({ roof: r }))}
+                  <h4>Garaj rengi</h4>
+                  {colorChips(st.garage.color, (c) => setG({ color: c }))}
+                  {st.garage.kind === "ozel" ? (
+                    <div className="wzgrid">
+                      <Num label="Genişlik (m)" v={st.garage.w} on={(n) => setG({ w: n })} min={3} max={12} step={0.1} />
+                      <Num label="Derinlik (m)" v={st.garage.d} on={(n) => setG({ d: n })} min={4} max={14} step={0.1} />
+                      <Num label="Yükseklik (m)" v={st.garage.h} on={(n) => setG({ h: n })} min={2.2} max={4.5} step={0.1} />
+                    </div>
+                  ) : (
+                    <label className="wchk"><input type="checkbox" checked={st.garage.cars} onChange={(e) => setG({ cars: e.target.checked })} /> İçine örnek araba koy</label>
+                  )}
+                </>)}
+                <h3 className={siteSel === "hobi" ? "siteon" : ""} onClick={() => setSiteSel("hobi")}>🛠 Hobi yeri</h3>
+                <div className="wzchips">
+                  <button className={!st.hobi.on ? "on" : ""} onClick={() => setH({ on: false })}>Yok</button>
+                  <button className={st.hobi.on ? "on" : ""} onClick={() => { setH({ on: true, x: undefined, y: undefined }); setSiteSel("hobi"); }}>Var</button>
+                </div>
+                {st.hobi.on && (<>
+                  <h4>Hobi yeri çatısı</h4>
+                  {roofChips(st.hobi.roof, (r) => setH({ roof: r }))}
+                  <h4>Hobi yeri rengi</h4>
+                  {colorChips(st.hobi.color, (c) => setH({ color: c }))}
+                  <div className="wzgrid">
+                    <Num label="Genişlik (m)" v={st.hobi.w} on={(n) => setH({ w: n })} min={3} max={14} step={0.5} />
+                    <Num label="Derinlik (m)" v={st.hobi.d} on={(n) => setH({ d: n })} min={3} max={16} step={0.5} />
+                  </div>
+                </>)}
+                {st.touched && <button className="wsmall" onClick={() => { if (window.confirm("Çit, garaj ve hobi yeri seçimleri sıfırlansın mı?")) setSty({ ...sty, site: SITE0 }); }}>↩ Seçimleri sıfırla</button>}
+                {!embed && (<>
+                <h3>Evin adı</h3>
+                <input className="wname" placeholder="örn. Alternatif A" value={name} onChange={(e) => setName(e.target.value)} />
+                </>)}
+                {bad.length > 0 && <p className="wznote">ℹ️ {bad.length} odanın ölçüsü istenenden belirgin farklı çıktı (2. adımda turuncu). Ev ölçüsünü büyütebilir ya da odaları küçültebilirsin.</p>}
+              </section>
+            );
+          })()}
 
           {res.warnings.length > 0 && <div className="wwarn">{res.warnings.map((w, i) => <div key={i}>⚠️ {w}</div>)}</div>}
           {err && <div className="err">{err}</div>}

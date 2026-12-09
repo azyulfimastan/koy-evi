@@ -133,7 +133,7 @@ export function outdoorLights(full: FullData, newId: () => string, door?: { x: n
       for (let i = 0; i < n; i++) { const t = -L / 2 + (i + 0.5) * (L / n); out.push(lampObj(o.x + ux * t - uy * 0.9, o.y + uy * t + ux * 0.9, newId())); }
     }
     if (o.kind === "building" && /^Garaj/.test(o.name)) out.push(lampObj(o.x - o.w / 2 - 0.4, o.y + o.d / 2 + 0.6, newId()), lampObj(o.x + o.w / 2 + 0.4, o.y + o.d / 2 + 0.6, newId()));
-    if (o.kind === "building" && o.name === "Hobi yeri") out.push(lampObj(o.x, o.y + o.d / 2 + 0.7, newId()));
+    if (o.kind === "building" && o.name.startsWith("Hobi yeri")) out.push(lampObj(o.x, o.y + o.d / 2 + 0.7, newId()));
   }
   if (door) {
     out.push(lampObj(door.x + door.nx * 0.25 + door.ny * 0.9, door.y + door.ny * 0.25 - door.nx * 0.9, newId(), true));

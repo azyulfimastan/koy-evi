@@ -808,3 +808,6 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .tourbar .pp { background: #1f7a4d; color: #fff; border-color: #1f7a4d; min-width: 44px; }
 .tourbar input[type=range] { flex: 1; min-width: 0; height: 28px; accent-color: #43c98b; }
 @media (max-width: 700px) { .tourbar { bottom: 56px; right: 10px; } }
+.sitemap { width: 100%; max-height: 280px; background: #f4f7ee; border: 1px solid #cbd6bb; border-radius: 10px; touch-action: none; }
+.wzform h3.siteon { color: #1f7a4d; }
+.wzchips .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #888; margin-right: 5px; vertical-align: -1px; }
