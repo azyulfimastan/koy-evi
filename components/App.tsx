@@ -5,11 +5,16 @@ import ProjectList from "./ProjectList";
 import Editor from "./Editor";
 import Wizard, { loadWizResume, type WizResume } from "./Wizard";
 import { rupcaFinish } from "./NewHouse";
+import { installLocalFallback } from "@/lib/localApi";
 
-export const VERSION = "v4.13";
+installLocalFallback(); // alt bileşenlerin ilk isteğinden önce kurulur
+
+export const VERSION = "v4.14";
 
 export default function App() {
   const [auth, setAuth] = useState<null | boolean>(null);
+  const [yerel, setYerel] = useState(false);
+  useEffect(() => { const f = () => setYerel(true); window.addEventListener("yerel-mod", f); return () => window.removeEventListener("yerel-mod", f); }, []);
   const [openId, setOpenId] = useState<string | null>(null);
   /** editörden "Sihirbaza dön": kayıtlı sihirbaz durumu */
   const [wiz, setWiz] = useState<WizResume | null>(null);
@@ -61,13 +66,16 @@ export default function App() {
     );
   if (openId) return <Editor id={openId} onBack={() => open(null)} onWizard={loadWizResume(openId) ? () => setWiz(loadWizResume(openId)) : undefined} />;
   return (
-    <ProjectList
-      onOpen={open}
-      onLogout={async () => {
-        await fetch("/api/logout", { method: "POST" });
-        open(null);
-        setAuth(false);
-      }}
-    />
+    <>
+      <ProjectList
+        onOpen={open}
+        onLogout={async () => {
+          await fetch("/api/logout", { method: "POST" });
+          open(null);
+          setAuth(false);
+        }}
+      />
+      {yerel && <div className="yerelbar" role="status">📱 Sunucudaki kayıt deposu şu an kullanılamıyor (kota doldu). Yeni evlerin bu cihazda saklanıyor; başka cihazda görünmez. Depo açılınca eski evler de geri gelir.</div>}
+    </>
   );
 }
