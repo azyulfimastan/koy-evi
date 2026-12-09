@@ -47,7 +47,7 @@ export default function QuickHouse({ onClose, onCreated, tri, initName, onBack }
     setErr("");
     const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() || quickName(o), data: quickHouse(o), by: getWho() || undefined }) });
     setBusy(false);
-    if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
+    if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: string }; return setErr(j.error === "depo-askida" ? "Ev oluşturulamadı: kayıt deposu (Vercel Blob) askıya alınmış. Vercel hesabındaki depoyu yeniden etkinleştirmek gerekiyor." : "Ev oluşturulamadı, tekrar dene."); }
     const p = await r.json();
     onCreated(p.id);
   }

@@ -338,7 +338,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     }
     const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data }) });
     setBusy(false);
-    if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
+    if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: string }; return setErr(j.error === "depo-askida" ? "Ev oluşturulamadı: kayıt deposu (Vercel Blob) askıya alınmış. Vercel hesabındaki depoyu yeniden etkinleştirmek gerekiyor." : "Ev oluşturulamadı, tekrar dene."); }
     const p = await r.json();
     try { localStorage.removeItem(WKEY); } catch { /* yok say */ }
     if (embed) { try { localStorage.setItem(WIZ_PROJ(p.id), JSON.stringify({ saved: { s, step: STEPS.length - 1, sty, ed, draft, locked }, plot: embed.plot, name: embed.name || "Sihirbaz evi" })); } catch { /* yer yoksa yok say */ } }

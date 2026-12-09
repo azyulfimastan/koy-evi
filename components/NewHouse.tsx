@@ -33,7 +33,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
     setErr("");
     const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() || nm, data, by: getWho() || undefined }) });
     setBusy(false);
-    if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
+    if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: string }; return setErr(j.error === "depo-askida" ? "Ev oluşturulamadı: kayıt deposu (Vercel Blob) askıya alınmış. Vercel hesabındaki depoyu yeniden etkinleştirmek gerekiyor." : "Ev oluşturulamadı, tekrar dene."); }
     onCreated((await r.json()).id);
   }
   function emptyPlot(): FullData | null {
@@ -61,7 +61,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
     );
 
   const cards: [Start, string, string][] = [
-    ["presets", "🏠 Hazır tasarımlar (123)", "2 kat, her katta salon + 3 oda (1-100: 14 × 10 m, 101-121: 120 m² kat; 121 bitmiş: çit, kapı, garaj, hobi yeri; 122: ortada hol, 14 × 10 m; 123: 122 + giriş üstü uzun balkon), sundurma, bahçe ve ekler. Birini seç, sonra değiştir."],
+    ["presets", "🏠 Hazır tasarımlar (10)", "2 kat, her katta salon + 3 yatak odası, sundurma, bahçe ve ekler. 10 seçilmiş tasarım; birini seç, sonra değiştir."],
     ["rooms", "📐 Oda oda ben söyleyeyim", "Kat, oda, m², şekil, balkon, çatı ve dış görünüm: hepsi tek yerde. Sonra serbest düzenle."],
     ["empty", "✏️ Boş arsa", "Arsa, yollar ve komşular hazır; evi kendin çiz."],
   ];

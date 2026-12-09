@@ -125,7 +125,9 @@ const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
   27: { kind: "rect", ext: 1 }, 33: { kind: "oval", ext: 7 }, 39: { kind: "rect", ext: 6 }, 45: { kind: "oval", ext: 0 }, 51: { kind: "rect", ext: 2 }, 57: { kind: "oval", ext: 7 },
   63: { kind: "oval", ext: 3 }, 69: { kind: "rect", ext: 8 }, 75: { kind: "oval", ext: 4 }, 81: { kind: "rect", ext: 9 }, 87: { kind: "oval", ext: 5 }, 93: { kind: "rect", ext: 3 }, 99: { kind: "oval", ext: 1 },
 };
-export const PRESET_COUNT = 123;
+/** Seçilen 10 dış tasarım (eski numaralar, sıfırdan): 123, 88, 38, 25, 69, 5, 112, 119, 24, 31 */
+const KEEP = [122, 87, 37, 24, 68, 4, 111, 118, 23, 30];
+export const PRESET_COUNT = KEEP.length;
 
 function makePreset(i: number): PresetDef {
   if (i === 121) return make122();
@@ -378,7 +380,7 @@ function make123(): PresetDef {
     ...p,
     id: 123,
     name: "Tasarım 123",
-    desc: "122'nin planı · girişin üstünde dışarı uzanan balkon (ahşap korkuluk, 2 direk) girişe sundurma olur",
+    desc: "Ortadaki hol planı · girişin üstünde dışarı uzanan balkon (ahşap korkuluk, 2 direk) girişe sundurma olur",
     ext: `Giriş üstünde 2,6 × 3,6 m uzun balkon, altı sundurma · Kırma çatı`,
     spec: {
       ...p.spec,
@@ -390,7 +392,7 @@ function make123(): PresetDef {
   };
 }
 
-export const PRESETS: PresetDef[] = Array.from({ length: PRESET_COUNT }, (_, i) => makePreset(i));
+export const PRESETS: PresetDef[] = KEEP.map((old, n) => ({ ...makePreset(old), id: n + 1, name: `Tasarım ${n + 1}` }));
 
 /** bahçe: evin etrafına ağaç, çalı ve lamba */
 function addGarden(full: FullData, kind: GardenKind) {

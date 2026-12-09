@@ -16,6 +16,11 @@ export async function POST(req: Request) {
   // data: yedekten yükleme veya hazır şablon
   const p = newProject(name || "", data && typeof data === "object" ? data : undefined);
   if (typeof by === "string" && by.trim()) p.by = by.trim().slice(0, 30);
-  await saveProject(p);
+  try {
+    await saveProject(p);
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    return NextResponse.json({ error: /suspended/i.test(m) ? "depo-askida" : "kayit-hatasi" }, { status: 503 });
+  }
   return NextResponse.json(p);
 }

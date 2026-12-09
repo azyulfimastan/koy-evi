@@ -65,9 +65,11 @@ test("garaj ve hobi yeri döndürülebilir ve taşınabilir; yerleştirilen konu
 
 test("ev taşınınca/dönünce giriş yolu yeni ev kapısına uzanır", async () => {
   const { buildPreset, PRESETS } = await import("../../lib/presets");
-  const { moveHouse, rewalkPath } = await import("../../lib/siteComplete");
+  const { SITE0, applySite, moveHouse, rewalkPath } = await import("../../lib/siteComplete");
   const { entranceDoor } = await import("../../lib/solar");
-  const { full } = buildPreset(PRESETS[120], { rupca: false, w: 30, d: 40 });
+  const base = buildPreset(PRESETS[0], { rupca: false, w: 30, d: 40 }).full;
+  const full = JSON.parse(JSON.stringify(base)) as typeof base;
+  let m = 0; applySite(full, { ...SITE0, touched: true, fence: "tas", gate: "cift" }, () => "w" + m++, false);
   const walk = (f: typeof full) => f.env.objs.filter((o) => o.name === "Kaldırım taşı · Yürüme yolu");
   assert.ok(walk(full).length > 0, "başlangıçta yol var");
   for (const [hx, hy, hr] of [[0, 0, 0], [4, -3, 0], [0, 0, 30], [-3, 2, 90]] as const) {

@@ -24,7 +24,7 @@ test("hazır tasarımlarda tüm evi eşyala: gerekli temel eşyalar bulunur, ça
   const uid = () => "u" + n++;
   const miss: Record<string, number> = {};
   let rooms = 0, tot = 0;
-  for (const idx of [0, 7, 30, 60, 105, 121, 122]) {
+  for (const idx of [0, 1, 3, 5, 7, 9]) {
     const { full } = buildPreset(PRESETS[idx], { rupca: false, w: 30, d: 40 });
     for (const fl0 of full.floors) {
       const fl = { ...fl0, items: [] as typeof fl0.items };

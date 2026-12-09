@@ -20,7 +20,7 @@ test("katalog: her ürünün fotoğrafı, bağlantısı ve fiyatı var", () => {
 });
 
 test("eşya listesi: oda oda ürün, toplam satırların toplamı", () => {
-  for (const i of [0, 30, 60, 105]) {
+  for (const i of [0, 2, 5, 8]) {
     const sh = shoppingList(mk(i));
     assert.ok(sh.rooms.length > 0);
     const sum = sh.rooms.reduce((a, r) => a + r.total, 0) + Math.round(sh.shared.reduce((a, l) => a + l.total, 0));
@@ -31,7 +31,7 @@ test("eşya listesi: oda oda ürün, toplam satırların toplamı", () => {
 });
 
 test("her yatak odasında yatak var (ebeveyn odası kapıları karşılıklı olsa da)", () => {
-  const sh = shoppingList(mk(0));
+  const sh = shoppingList(mk(1));
   const beds = sh.rooms.filter((r) => /yatak odası/i.test(r.room));
   assert.ok(beds.length >= 3);
   for (const r of beds) assert.ok(r.lines.some((l) => l.model === "Truva" && l.unit > 0), r.room + " yatağı yok");

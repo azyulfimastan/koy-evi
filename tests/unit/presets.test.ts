@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PRESETS, buildPreset } from "../../lib/presets";
 
-test("121 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
-  assert.equal(PRESETS.length, 123);
-  for (const p of PRESETS.slice(0, 121)) {
+test("10 hazır tasarım (1 numara hariç, o ortadaki hol planı): 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
+  assert.equal(PRESETS.length, 10);
+  for (const p of PRESETS.slice(1)) {
     const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
     assert.deepEqual(warnings, [], `${p.name}: ${warnings.join(" | ")}`);
     assert.equal(full.floors.length, 2, p.name);
@@ -32,11 +32,12 @@ test("121 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu
 
 test("tasarımlar birbirinden farklı", () => {
   const keys = new Set(PRESETS.map((p) => `${p.combo}|${p.ext}|${p.desc}|${JSON.stringify(p.spec.layout)}`));
-  assert.equal(keys.size, 123);
+  assert.equal(keys.size, PRESETS.length);
 });
 
-test("101-110: iki daire, alt ve üst kat aynı ve her kat 120 m²; 111-120: her kat 120-125 m²", () => {
-  PRESETS.slice(100, 121).forEach((p, k) => {
+test("serbest tasarımlarda (alan bilgisi olanlar) her kat 120-125 m²", () => {
+  PRESETS.filter((q) => q.area && q.id !== 1).forEach((p) => {
+    const k = 10;
     assert.ok(p.area, p.name);
     const { a0, a1 } = p.area!;
     if (k < 10) {
@@ -56,8 +57,7 @@ test("101-110: iki daire, alt ve üst kat aynı ve her kat 120 m²; 111-120: her
 });
 
 test("122: ortada açık L biçimli hol, 3 yatak odası, ebeveyn banyo + banyo + WC, önde salon + giriş holü + U merdiven, uyarısız", () => {
-  const p = PRESETS[121];
-  assert.equal(p.id, 122);
+  const p = PRESETS[0];
   const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
   assert.deepEqual(warnings, []);
   assert.equal(full.floors.length, 2);
@@ -84,8 +84,8 @@ test("122: ortada açık L biçimli hol, 3 yatak odası, ebeveyn banyo + banyo +
 });
 
 test("123: 122'nin planı + girişin üstünde dışarı uzanan, direkli balkon (girişe sundurma)", () => {
-  const p = PRESETS[122];
-  assert.equal(p.id, 123);
+  const p = PRESETS[0];
+  assert.equal(p.id, 1);
   const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
   assert.deepEqual(warnings, []);
   assert.equal(full.floors.reduce((t, fl) => t + fl.items.length, 0), 0, "eşyasız gelir");

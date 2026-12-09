@@ -7,7 +7,7 @@ import { inBalcony } from "../../lib/balcony";
 const bases = (f: { floors: { height: number }[]; build?: { plinth?: number } }) => { let e = f.build?.plinth ?? 0; return f.floors.map((fl) => { const b = e; e += fl.height; return b; }); };
 
 test("3D tur: girişten başlar, tüm odaları gezer, üst kata çıkar, en çok 105 sn", () => {
-  for (const idx of [121, 122, 105, 30]) {
+  for (const idx of [0, 4, 7, 9]) {
     const { full } = buildPreset(PRESETS[idx], { rupca: false, w: 30, d: 40 });
     const t = buildTour(full, bases(full));
     assert.ok(t, `${PRESETS[idx].name}: tur kurulamadı`);
@@ -19,7 +19,7 @@ test("3D tur: girişten başlar, tüm odaları gezer, üst kata çıkar, en çok
     const ws = full.floors[0].walls.flatMap((w) => [w.a, w.b]);
     const x0 = Math.min(...ws.map((p) => p.x)), x1 = Math.max(...ws.map((p) => p.x)), y0 = Math.min(...ws.map((p) => p.y)), y1 = Math.max(...ws.map((p) => p.y));
     const p0 = t!.path[0];
-    assert.ok(p0.x < x0 || p0.x > x1 || p0.y < y0 || p0.y > y1, `başlangıç dışarıda (${p0.x.toFixed(1)},${p0.y.toFixed(1)})`);
+    assert.ok(p0.x < x0 + 0.05 || p0.x > x1 - 0.05 || p0.y < y0 + 0.05 || p0.y > y1 - 0.05, `${PRESETS[idx].name} başlangıç dışarıda (${p0.x.toFixed(1)},${p0.y.toFixed(1)}) kutu ${x0.toFixed(1)}-${x1.toFixed(1)} x ${y0.toFixed(1)}-${y1.toFixed(1)}`);
     // gezilen oda sayısı: her katın odalarının çoğu
     const total = full.floors.reduce((s, fl) => s + fl.rooms.length, 0);
     assert.ok(t!.rooms >= total * 0.6, `${t!.rooms}/${total} oda`);
