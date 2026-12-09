@@ -9,7 +9,7 @@ export type WRoom = { id: string; type: RoomType; w: number; d: number; band?: "
 export type WBalcony = { id: string; floor: number; side: "N" | "E" | "S" | "W"; w: number; d: number };
 export type Side = "N" | "E" | "S" | "W";
 /** Kanat: bir bloğun bir cephesine eklenen dikdörtgen. to: bağlandığı blok (0 = ana blok, 1 = 1. kanat...) */
-export type WWing = { id: string; to: number; side: Side; align: number; w: number; d: number };
+export type WWing = { id: string; to: number; side: Side; align: number; w: number; d: number; /** true: kanat yalnız üst katta (alt katta yok → üst kat çıkıntı/konsol yapar) */ upper?: boolean };
 export type WSpec = {
   plotW: number;
   plotD: number;
@@ -190,7 +190,8 @@ export function generate(s: WSpec): WResult {
   const blocksN = buildBlocks(W, D, s.wings, warnings);
   const blocks = blocksN.filter((b): b is Block => !!b);
   const bIdx = blocksN.map((b) => (b ? blocks.indexOf(b) : -1));
-  void bIdx;
+  const upperOnly = blocks.map(() => false);
+  s.wings.forEach((g, k) => { const bi = blocksN[k + 1] ? bIdx[k + 1] : -1; if (bi > 0 && g.upper) upperOnly[bi] = true; });
   const minX = Math.min(...blocks.map((b) => b.x)), maxX = Math.max(...blocks.map((b) => b.x + b.w));
   const minY = Math.min(...blocks.map((b) => b.y)), maxY = Math.max(...blocks.map((b) => b.y + b.d));
   const Wt = maxX - minX, Dt = maxY - minY;
@@ -264,6 +265,7 @@ export function generate(s: WSpec): WResult {
     // ---- yerleşim: her blok için hücreler (genel koordinat) ----
     const cells: Cell[] = [];
     blocks.forEach((blk, bi) => {
+      if (fi === 0 && upperOnly[bi]) return; // yalnız üst kat kanadı: zemin katta yok
       const rs = per[bi];
       const hol = multi && bi === 0;
       if (bi === 0 && s.layout?.[fi]) {
@@ -361,12 +363,13 @@ export function generate(s: WSpec): WResult {
       return Math.abs(c.x0 - blk.x) > 0.01 ? null : [blk.y + blk.d - c.y1, blk.y + blk.d - c.y0];
     };
     blocks.forEach((blk, bi) => {
+      if (fi === 0 && upperOnly[bi]) return;
       for (const side of SIDES) {
         const e = edgeOf(blk, side);
         const porch = cells.filter((c) => c.b === bi && c.type === "sundurma").map((c) => cellRange(c, side)).filter((r): r is [number, number] => !!r);
         const cuts: { a: number; b: number; own: boolean }[] = [];
         blocks.forEach((o, oi) => {
-          if (oi === bi) return;
+          if (oi === bi || (fi === 0 && upperOnly[oi])) return;
           const along = side === "N" || side === "S";
           const touching = side === "N" ? Math.abs(o.y + o.d - blk.y) < 0.02 : side === "S" ? Math.abs(o.y - (blk.y + blk.d)) < 0.02 : side === "E" ? Math.abs(o.x - (blk.x + blk.w)) < 0.02 : Math.abs(o.x + o.w - blk.x) < 0.02;
           if (!touching) return;

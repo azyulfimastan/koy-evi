@@ -8,6 +8,7 @@ import { BALCONY_RAILS, defaultBalcony, defaultPorch, inBalcony } from "@/lib/ba
 import { placeExtStair, stairCheck, stairBox, stairLocal, stairRise, stairSteps } from "@/lib/stairs";
 import { CATALOG, CATS, itemLocal } from "@/lib/furniture";
 import { area, bounds, dist, fmt, perimeter, round3, setEdgeLength, snapTo, segProject } from "@/lib/geo";
+import { filletCorner } from "@/lib/fillet";
 import { endJoins, inRegion, rasterize, regionAt, wallGeom } from "@/lib/rooms";
 import type { Region } from "@/lib/rooms";
 import { VERSION } from "./App";
@@ -87,7 +88,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   const multiRef = useRef<Multi | null>(null);
   multiRef.current = multi;
   const [cornerSel, setCornerSel] = useState<number>(-1);
-  const [cornerEdit, setCornerEdit] = useState<null | { c: Corner; first?: Pt; ang: string; l1: string; l2: string; hasAng: boolean; hasL2: boolean }>(null);
+  const [cornerEdit, setCornerEdit] = useState<null | { c: Corner; first?: Pt; ang: string; l1: string; l2: string; rad: string; hasAng: boolean; hasL2: boolean; canRad: boolean }>(null);
   const [lenEdit, setLenEdit] = useState<{ kind: "wall" | "draw"; id?: string; x: number; y: number; v: string } | null>(null);
   const drawRef = useRef<() => void>(() => {});
   const rafDraw = useRef(0);
@@ -658,7 +659,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       if (da > 180) da = 360 - da;
       ang = da.toFixed(1).replace(".", ",");
     }
-    setCornerEdit({ c, first, ang, l1: fmtN(dist(c.pt, nb[0])), l2: nb[1] ? fmtN(dist(c.pt, nb[1])) : "", hasAng: nb.length >= 2, hasL2: nb.length >= 2 });
+    setCornerEdit({ c, first, ang, l1: fmtN(dist(c.pt, nb[0])), l2: nb[1] ? fmtN(dist(c.pt, nb[1])) : "", rad: "0,5", hasAng: nb.length >= 2, hasL2: nb.length >= 2, canRad: c.src !== "plot" && nb.length >= 2 });
   }
   function applyCorner(ang90 = false) {
     const ce = cornerEdit;
@@ -699,6 +700,19 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       if (B && B2) walls = moveEndpoints({ ...d, walls }, B, B2);
       apply({ ...d, walls });
     }
+    setCornerEdit(null);
+    setCorners([]);
+    setCornerSel(-1);
+  }
+  /** köşeyi yuvarla (radius): iki duvarın ucu kısalır, aralarına yumuşak yay eklenir */
+  function applyRadius() {
+    const ce = cornerEdit;
+    if (!ce) return;
+    const r = parseFloat(ce.rad.replace(",", "."));
+    const d = dataRef.current;
+    const res = filletCorner(d.walls, d.openings, ce.c.pt, r);
+    if ("error" in res) { setNote(res.error); return; }
+    apply({ ...d, walls: res.walls, openings: res.openings });
     setCornerEdit(null);
     setCorners([]);
     setCornerSel(-1);
@@ -3568,7 +3582,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
               <button onClick={() => { setMulti(null); setCorners([]); setCornerSel(-1); }}>✕</button>
             </div>
           )}
-          {cornerSel >= 0 && !cornerEdit && corners[cornerSel] && (() => { const sp = toScreen(corners[cornerSel].pt); return <button className="cedit" style={{ left: Math.min(sp.x + 14, (wrap.current?.clientWidth ?? 300) - 150), top: sp.y + 14 }} onPointerDown={(e) => e.stopPropagation()} onClick={() => openCorner(cornerSel)}>📐 Açı / ölçü</button>; })()}
+          {cornerSel >= 0 && !cornerEdit && corners[cornerSel] && (() => { const sp = toScreen(corners[cornerSel].pt); return <button className="cedit" style={{ left: Math.min(sp.x + 14, (wrap.current?.clientWidth ?? 300) - 150), top: sp.y + 14 }} onPointerDown={(e) => e.stopPropagation()} onClick={() => openCorner(cornerSel)}>📐 Açı / ölçü / radius</button>; })()}
           {cornerEdit && (() => {
             const sp = toScreen(cornerEdit.c.pt);
             const W = wrap.current?.clientWidth ?? 320;
@@ -3581,9 +3595,13 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                 {cornerEdit.hasAng && field("Açı", "ang", "°")}
                 {field("1. kenar", "l1", "m")}
                 {cornerEdit.hasL2 && field("2. kenar", "l2", "m")}
+                {cornerEdit.canRad && (
+                  <label className="cf"><span>Radius</span><input inputMode="decimal" value={cornerEdit.rad} onChange={(e) => setCornerEdit({ ...cornerEdit, rad: e.target.value })} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => { if (e.key === "Enter") applyRadius(); else if (e.key === "Escape") setCornerEdit(null); e.stopPropagation(); }} /><em>m</em></label>
+                )}
                 <div className="crow">
                   <button className="primary" onClick={() => applyCorner()}>Uygula</button>
                   {cornerEdit.hasAng && <button onClick={() => applyCorner(true)}>90° yap</button>}
+                  {cornerEdit.canRad && <button onClick={applyRadius}>Yuvarla</button>}
                   <button onClick={() => setCornerEdit(null)}>İptal</button>
                 </div>
               </div>

@@ -1,4 +1,5 @@
 import { generate, newId, wizardSpec, type LayoutCell, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "./wizard";
+import { filletCorner } from "./fillet";
 import type { EnvObj, FullData, Opening, Wall } from "./types";
 
 /* Hazır tasarımlar: 14 × 10 m, 2 kat, alt ve üst kat aynı sistem.
@@ -42,7 +43,25 @@ const EXTS: Ext[] = [
   { name: "Sade giriş (sundurmasız)", sty: { porch: "none", pfull: false, proof: "flat", pcols: 0, pdeco: false }, garden: "agac" },
   { name: "Yan garajlı, direkli sundurma", sty: { porch: "col", pfull: false, proof: "flat", pcols: 2, pdeco: true }, wing: "garaj", garden: "klasik" },
   { name: "Kış bahçeli, kemerli geniş sundurma", sty: { porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true }, wing: "kis", garden: "cay" },
+  // 11-12: girişi küçük, yan çıkıntılı/öne çıkıntılı evlerle uyumlu (tüm cepheyi kaplamayan) sundurmalar
+  { name: "Kemerli küçük giriş sundurması", sty: { porch: "arch", pfull: false, proof: "flat", pcols: 0, pdeco: true }, garden: "agac" },
+  { name: "2 direkli giriş sundurması", sty: { porch: "col", pfull: false, proof: "shed", pcols: 2, pdeco: false }, garden: "cay" },
 ];
+/** geometrik şekiller: ön ya da yan çıkıntılar (L, T, U, Z). side E = giriş holü tarafı (mirror'da W) */
+type GeoWing = { side: "S" | "E" | "W"; align: number; w: number; d: number; r: [RoomType, RoomType]; /** yalnız üst katta: alt kat girintili, üst kat çıkıntı (konsol) */ up?: boolean };
+const GEOS: { name: string; wings: GeoWing[] }[] = [
+  { name: "T şekli, ortada ön çıkıntı", wings: [{ side: "S", align: 0.29, w: 4.5, d: 2.6, r: ["kisbahcesi", "calisma"] }] },
+  { name: "L şekli, köşede ön çıkıntı", wings: [{ side: "S", align: 0, w: 4.5, d: 3, r: ["caybahcesi", "calisma"] }] },
+  { name: "U şekli, iki ön çıkıntı", wings: [{ side: "S", align: 0, w: 3.4, d: 2.4, r: ["calisma", "calisma"] }, { side: "S", align: 0.6226, w: 3.4, d: 2.4, r: ["kisbahcesi", "calisma"] }] },
+  { name: "Yan çıkıntı (yatak odası tarafı)", wings: [{ side: "E", align: 0.375, w: 3.4, d: 3.6, r: ["calisma", "calisma"] }] },
+  { name: "Z şekli, ön ve yan çıkıntı", wings: [{ side: "S", align: 0, w: 4, d: 2.8, r: ["kisbahcesi", "calisma"] }, { side: "E", align: 0.375, w: 3.4, d: 3.6, r: ["calisma", "calisma"] }] },
+  { name: "Üst kat önde çıkıntılı (konsol)", wings: [{ side: "S", align: 0.1, w: 7, d: 2.2, r: ["calisma", "calisma"], up: true }] },
+  { name: "Üst kat yanda çıkıntılı (konsol)", wings: [{ side: "E", align: 0.375, w: 2.4, d: 3.6, r: ["calisma", "calisma"], up: true }] },
+  { name: "Üst kat iki yana çıkıntılı (konsol)", wings: [{ side: "E", align: 0.375, w: 2.4, d: 3.6, r: ["calisma", "calisma"], up: true }, { side: "W", align: 0.375, w: 2.4, d: 3.6, r: ["calisma", "calisma"], up: true }] },
+  { name: "Üst kat öne ve yana çıkıntılı (konsol)", wings: [{ side: "S", align: 0.05, w: 5.5, d: 2, r: ["calisma", "calisma"], up: true }, { side: "E", align: 0.375, w: 2.4, d: 3.6, r: ["calisma", "calisma"], up: true }] },
+  { name: "Geniş ön çıkıntı", wings: [{ side: "S", align: 0.1, w: 8, d: 2, r: ["kisbahcesi", "calisma"] }] },
+];
+const GEO_EXT = [1, 7, 10, 11];
 /** 23-100. tasarımlar için çatı ve dış görünüm çeşitleri */
 const ROOFS: { k: WSpec["roof"]; pitch: number; name: string }[] = [
   { k: "hip", pitch: 25, name: "Kırma çatı" }, { k: "gable", pitch: 30, name: "Beşik çatı" }, { k: "halfhip", pitch: 28, name: "Yarım kırma çatı" },
@@ -100,7 +119,8 @@ function makePreset(i: number): PresetDef {
   const gen = more ? Math.floor(j / 30) : 0;
   const combo = more ? COMBOS[(j * 3 + 1) % 10] : COMBOS[i % 10];
   const bayDef = BAYS[i];
-  const ext = EXTS[bayDef ? bayDef.ext : more ? (j + gen * 3) % 10 : i % 6];
+  const geo = more && !bayDef && i % 3 === 1 ? GEOS[Math.floor(i / 3) % GEOS.length] : null;
+  const ext = EXTS[geo ? GEO_EXT[(Math.floor(i / 3) + Math.floor(i / 60)) % 4] : bayDef ? bayDef.ext : more ? (j + gen * 3) % 10 : i % 6];
   const mirror = bayDef ? false : i % 2 === 1;
   const roofDef = more ? ROOFS[j % 6] : ROOFS[0];
   const look = more ? LOOKS[(j + gen * 2) % 5] : undefined;
@@ -127,7 +147,7 @@ function makePreset(i: number): PresetDef {
   const entryX = mirror ? 2.9 : 11.1;
 
   const base = wizardSpec();
-  const wRoom = (type: RoomType, w: number, d: number): WRoom => ({ id: newId(), type, w, d, block: 1 });
+  const wRoom = (type: RoomType, w: number, d: number, block = 1): WRoom => ({ id: newId(), type, w, d, block });
   let wings: WWing[] = [];
   let rooms: WRoom[][] = [[], []];
   const BAY_OUT = 1.8, BAY_D = 3.6;
@@ -135,6 +155,13 @@ function makePreset(i: number): PresetDef {
     // doğu (sağ) duvarda arka oda sırasının ortasında çıkma
     wings = [{ id: newId(), to: 0, side: "E", align: 1.2 / (D - BAY_D), w: BAY_OUT, d: BAY_D }];
     rooms = [[wRoom("cocuk", BAY_OUT, BAY_D)], [wRoom("cocuk", BAY_OUT, BAY_D)]];
+  } else if (geo) {
+    geo.wings.forEach((g, k) => {
+      const flip = (side: "E" | "W") => (mirror ? (side === "E" ? "W" : "E") : side);
+      wings.push({ id: newId(), to: 0, side: g.side === "S" ? "S" : flip(g.side), align: g.side !== "S" || !mirror ? g.align : r1(1 - g.align), w: g.w, d: g.d, upper: g.up });
+      if (!g.up) rooms[0].push(wRoom(g.r[0], g.w, g.d, k + 1));
+      rooms[1].push(wRoom(g.r[1], g.w, g.d, k + 1));
+    });
   } else if (ext.wing === "kis") {
     wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.4 : 0.6, w: 4, d: 3.2 }];
     rooms = [[wRoom("kisbahcesi", 4, 3.2)], [wRoom("calisma", 4, 3.2)]];
@@ -164,7 +191,7 @@ function makePreset(i: number): PresetDef {
     combo: keys.map(lab).join(" + "),
     desc: `Salon 10x4 · ${info.map((r) => `${nice(r.w)}x${nice(r.d)}`).join(" · ")}`,
     rooms: info,
-    ext: (bayDef ? `${bayDef.kind === "oval" ? "Oval" : "Dikdörtgen"} çıkmalı oda, ${ext.name.toLowerCase()}` : ext.name) + (more ? " · " + roofDef.name : ""),
+    ext: (bayDef ? `${bayDef.kind === "oval" ? "Oval" : "Dikdörtgen"} çıkmalı oda, ${ext.name.toLowerCase()}` : ext.name) + (geo ? " · " + geo.name : "") + (more ? " · " + roofDef.name : ""),
     bay: bayDef ? { kind: bayDef.kind, out: BAY_OUT } : undefined,
     spec,
     sty: look ? { ...ext.sty, look } : ext.sty,
@@ -220,6 +247,11 @@ function applyBay(full: FullData, bay: { kind: "rect" | "oval"; out: number }) {
           const op: Opening = { id: newId(), wall: id, pos: len / 2, w: Math.min(0.8, len - 0.2), h: 1.4, sill: 0.9, kind: "window", shape: "rect", flip: false, hinge: false };
           fl.openings.push(op);
         }
+      }
+      // evin duvarıyla çıkmanın yayı yumuşak birleşsin: iki sert köşeye radius
+      for (const y of [yA, yB]) {
+        const r = filletCorner(fl.walls, fl.openings, { x: xMain, y }, 0.5);
+        if (!("error" in r)) { fl.walls = r.walls; fl.openings = r.openings; }
       }
     }
   }

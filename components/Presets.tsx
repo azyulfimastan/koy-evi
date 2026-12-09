@@ -17,7 +17,7 @@ export default function Presets({ onBack, onClose, onPick }: { onBack: () => voi
           <h2>🏠 Hazır tasarımlar</h2>
           <button onClick={onClose} aria-label="Kapat">✕</button>
         </div>
-        <p className="muted small">14 × 10 m, 2 kat, içten merdiven. Her katta 10 × 4 salon-mutfak, 3 oda, ayrı banyo ve WC, ebeveyn banyosu. İki dairenin girişi ayrı: merdiven girişin yanında, daire kapıları çelik. Üst katta 2 balkon. Çatı, dış görünüm, sundurma ve balkon boyu tasarımdan tasarıma değişir. Birini seç, sonra istediğin gibi değiştir.</p>
+        <p className="muted small">14 × 10 m, 2 kat, içten merdiven. Her katta 10 × 4 salon-mutfak, 3 oda, ayrı banyo ve WC, ebeveyn banyosu. İki dairenin girişi ayrı: merdiven girişin yanında, daire kapıları çelik. Üst katta 2 balkon. Çatı, dış görünüm, sundurma ve balkon boyu değişir; bazılarında L, T, U, Z şeklinde çıkıntılar ve üst katı alt kattan çıkıntılı (konsol) evler var. Birini seç, sonra istediğin gibi değiştir.</p>
         <div className="phbar">
           <button onClick={onBack}>◀ Geri</button>
           <span className="phseg">

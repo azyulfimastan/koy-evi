@@ -573,6 +573,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                         <select value={g.align} onChange={(e) => patchWing(g.id, { align: +e.target.value as WWing["align"] })}>
                           <option value={0}>Başta</option><option value={0.5}>Ortada</option><option value={1}>Sonda</option>
                         </select></label>
+                      <label className="wchk"><input type="checkbox" checked={!!g.upper} onChange={(e) => patchWing(g.id, { upper: e.target.checked })} /> Sadece üst katta (üst kat çıkıntı yapar, altı boş kalır)</label>
                       <span className="wzarea">Kanat {gi + 1}: {(g.w * g.d).toFixed(1).replace(".", ",")} m²</span>
                       <Num label="Genişlik (m)" v={g.w} on={(n) => patchWing(g.id, { w: n })} min={2.5} max={30} step={0.5} />
                       <Num label="Derinlik (m)" v={g.d} on={(n) => patchWing(g.id, { d: n })} min={2.5} max={30} step={0.5} />
