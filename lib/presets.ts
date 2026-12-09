@@ -43,7 +43,7 @@ const EXTS: Ext[] = [
   { name: "Yan garajlı, direkli sundurma", sty: { porch: "col", pfull: false, proof: "flat", pcols: 2, pdeco: true }, wing: "garaj", garden: "klasik" },
   { name: "Kış bahçeli, kemerli geniş sundurma", sty: { porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true }, wing: "kis", garden: "cay" },
 ];
-/** 23-60. tasarımlar için çatı ve dış görünüm çeşitleri */
+/** 23-100. tasarımlar için çatı ve dış görünüm çeşitleri */
 const ROOFS: { k: WSpec["roof"]; pitch: number; name: string }[] = [
   { k: "hip", pitch: 25, name: "Kırma çatı" }, { k: "gable", pitch: 30, name: "Beşik çatı" }, { k: "halfhip", pitch: 28, name: "Yarım kırma çatı" },
   { k: "mansard", pitch: 30, name: "Mansart çatı" }, { k: "shed", pitch: 12, name: "Tek eğimli çatı" }, { k: "flat", pitch: 0, name: "Düz çatı" },
@@ -90,8 +90,9 @@ function floorCells(fi: number, o: { w: number[]; mirror: boolean }): LayoutCell
 const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
   20: { kind: "rect", ext: 0 }, 21: { kind: "oval", ext: 2 },
   27: { kind: "rect", ext: 1 }, 33: { kind: "oval", ext: 7 }, 39: { kind: "rect", ext: 6 }, 45: { kind: "oval", ext: 0 }, 51: { kind: "rect", ext: 2 }, 57: { kind: "oval", ext: 7 },
+  63: { kind: "oval", ext: 3 }, 69: { kind: "rect", ext: 8 }, 75: { kind: "oval", ext: 4 }, 81: { kind: "rect", ext: 9 }, 87: { kind: "oval", ext: 5 }, 93: { kind: "rect", ext: 3 }, 99: { kind: "oval", ext: 1 },
 };
-export const PRESET_COUNT = 60;
+export const PRESET_COUNT = 100;
 
 function makePreset(i: number): PresetDef {
   const j = i - 22; // 22'den sonrakiler: çatı, görünüm, balkon ve sundurma çeşitleri

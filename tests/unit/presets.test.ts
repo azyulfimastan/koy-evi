@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PRESETS, buildPreset } from "../../lib/presets";
 
-test("60 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
-  assert.equal(PRESETS.length, 60);
+test("100 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
+  assert.equal(PRESETS.length, 100);
   for (const p of PRESETS) {
     const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
     assert.deepEqual(warnings, [], `${p.name}: ${warnings.join(" | ")}`);
@@ -32,5 +32,5 @@ test("60 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu,
 
 test("tasarımlar birbirinden farklı", () => {
   const keys = new Set(PRESETS.map((p) => `${p.combo}|${p.ext}|${p.desc}|${JSON.stringify(p.spec.layout)}`));
-  assert.equal(keys.size, 60);
+  assert.equal(keys.size, 100);
 });

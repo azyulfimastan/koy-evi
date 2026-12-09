@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { PRESETS, buildPreset, type PresetDef } from "@/lib/presets";
 import { planSvg } from "@/lib/planSvg";
 
-/** 60 hazır tasarım: kart seç → sihirbazda aç, serbest düzenle */
+/** 100 hazır tasarım: kart seç → sihirbazda aç, serbest düzenle */
 export default function Presets({ onBack, onClose, onPick }: { onBack: () => void; onClose: () => void; onPick: (p: PresetDef) => void }) {
   const [fl, setFl] = useState(0);
   const thumbs = useMemo(
