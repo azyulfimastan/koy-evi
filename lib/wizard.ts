@@ -51,6 +51,8 @@ export type WSpec = {
   layout?: LayoutCell[][];
   /** hazır tasarım: iç merdivenin yeri (ana blok koordinatı) */
   layoutStair?: { x: number; y: number; rot: number; mirror?: boolean };
+  /** hazır tasarım: ayrı daire girişlerinde dış kapının x yeri (ana blok koordinatı) */
+  layoutEntryX?: number;
 };
 /** elle verilen hücre (ana blok koordinatı, m) */
 export type LayoutCell = { x0: number; y0: number; x1: number; y1: number; type: RoomType | "hol"; name?: string; hub?: boolean; turn?: 0 | 1 | 2 | 3 };
@@ -339,7 +341,7 @@ export function generate(s: WSpec): WResult {
 
     { // koridor + merdiven holü birlikteyse adları ayrılsın
       const hs = cells.filter((c) => c.type === "hol");
-      if (hs.length > 1) hs.filter((c) => !(c.x1 - c.x0 > c.y1 - c.y0 + 1)).forEach((c) => { c.name = s.apartments ? (fi === 0 ? "Giriş ve merdiven holü" : "Merdiven sahanlığı") : "Merdiven holü"; });
+      if (hs.length > 1 && !s.layout) hs.filter((c) => !(c.x1 - c.x0 > c.y1 - c.y0 + 1)).forEach((c) => { c.name = s.apartments ? (fi === 0 ? "Giriş ve merdiven holü" : "Merdiven sahanlığı") : "Merdiven holü"; });
     }
     // ---- duvarlar ----
     const walls: Wall[] = [];
@@ -446,6 +448,8 @@ export function generate(s: WSpec): WResult {
       for (const b of cells) {
         if (seen.has(b)) continue;
         if (aptHall && corCell && a === aptHall && b !== corCell) continue; // merdiven holünden yalnız daire kapısı
+        if (s.layout && aptHall && a === aptHall && b.type !== "salon" && b.type !== "salonmutfak") continue; // ortak merdiven holünden yalnız daire kapısı (salona)
+        if (s.layout && (b.type === "banyo" || b.type === "wc") && a.type !== "hol") continue; // banyo ve WC yalnız holden açılır
         if ((b.type === "ebeveyn" || b.type === "giyinme") && a.type !== "yatak") continue; // ebeveyn banyosuna ve giyinmeye yalnız yatak odasından
         if (a.type === "ebeveyn" || a.type === "giyinme" || a.type === "banyo" || a.type === "wc") continue; // ıslak hacimlerden başka yere kapı yok
         let sh = shared(a, b);
@@ -504,7 +508,7 @@ export function generate(s: WSpec): WResult {
         const blk = blocks[aptHall.b];
         const hit = cellExt(aptHall).find((e) => e.side === "S");
         if (hit) {
-          const eX = blk.x + blk.w - (aptHall.x0 + APT_PATH / 2);
+          const eX = blk.x + blk.w - (s.layoutEntryX ?? aptHall.x0 + APT_PATH / 2);
           const pos = O(hit.pc.wall, posIn(hit.pc, Math.min(hit.hi - 0.6, Math.max(hit.lo + 0.6, eX))), 1.0, 2.2, 0, "door");
           reserved.push({ wall: hit.pc.wall.id, pos, half: 0.6 });
           entrance = { side: "S", wall: hit.pc.wall, pos, cell: aptHall };

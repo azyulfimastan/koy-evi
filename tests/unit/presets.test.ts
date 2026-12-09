@@ -21,6 +21,12 @@ test("22 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu,
     assert.ok(full.floors[0].stairs.length >= 1, `${p.name}: iç merdiven`);
     assert.equal(full.floors[1].balconies?.length, 2, `${p.name}: 2 balkon`);
     assert.ok(full.floors[0].openings.some((o) => o.kind === "door" && o.style === "steel"), `${p.name}: giriş kapısı`);
+    // ayrı daire girişleri: her katta çelik panelli daire kapısı, merdiven ortak holde (girişin yanında)
+    full.floors.forEach((fl, i) => assert.equal(fl.openings.filter((o) => o.kind === "door" && o.style === "steel2").length, 1, `${p.name}: kat ${i} daire kapısı`));
+    const lobby = full.floors[0].rooms.find((r) => r.name === "Giriş ve merdiven holü");
+    const st = full.floors[0].stairs.find((q) => !q.ext);
+    assert.ok(lobby && st && Math.hypot(st.x - lobby.seed.x, st.y - lobby.seed.y) < 2.5, `${p.name}: merdiven giriş holünde`);
+    assert.ok(Math.min(...p.rooms.map((r) => r.w)) >= 3.3, `${p.name}: oda genişliği`);
   }
 });
 

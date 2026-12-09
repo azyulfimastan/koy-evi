@@ -39,24 +39,29 @@ const EXTS: Ext[] = [
   { name: "Çay bahçeli, direkli sundurma", sty: { porch: "col", pfull: true, proof: "shed", pcols: 4, pdeco: true }, wing: "cay", garden: "cay" },
 ];
 
-/** bir katın hücreleri (sol-üst orijin, y aşağı = ön cephe) */
-function floorCells(fi: number, o: { w: number[]; master: number; swap: boolean; mirror: boolean }): LayoutCell[] {
-  const [w1, w2] = o.w;
-  const x = [0, w1, w1 + w2, W];
+/** bir katın hücreleri (sol-üst orijin, y aşağı = ön cephe).
+    Önde: 10x4 salon + 4x4 ortak giriş/merdiven holü (her daire kapısı buraya açılır).
+    Arkada: oda, oda, [hol + banyo + WC sütunu], oda. */
+function floorCells(fi: number, o: { w: number[]; mirror: boolean }): LayoutCell[] {
+  const [w1, w2, w3] = o.w;
+  const COL = 3.2, HOLD = 2.6, BAN = 2.0;
+  const xb = w1 + w2;
   const cells: LayoutCell[] = [];
   cells.push({ x0: 0, y0: BAND, x1: SW, y1: D, type: "salonmutfak", name: "Salon ve mutfak" });
-  cells.push({ x0: SW, y0: BAND, x1: SW + 2.2, y1: D, type: "hol", name: fi === 0 ? "Giriş holü" : "Sahanlık", hub: true });
-  const bY = o.swap ? BAND + 1.4 : BAND, wY = o.swap ? BAND : BAND + 2.6;
-  cells.push({ x0: SW + 2.2, y0: bY, x1: W, y1: bY + 2.6, type: "banyo", name: "Banyo" });
-  cells.push({ x0: SW + 2.2, y0: wY, x1: W, y1: wY + 1.4, type: "wc", name: "WC" });
+  cells.push({ x0: SW, y0: BAND, x1: W, y1: D, type: "hol", name: fi === 0 ? "Giriş ve merdiven holü" : "Merdiven sahanlığı", hub: true });
+  cells.push({ x0: xb, y0: BAND - HOLD, x1: xb + COL, y1: BAND, type: "hol", name: "Hol" });
+  cells.push({ x0: xb, y0: 0, x1: xb + BAN, y1: BAND - HOLD, type: "banyo", name: "Banyo" });
+  cells.push({ x0: xb + BAN, y0: 0, x1: xb + COL, y1: BAND - HOLD, type: "wc", name: "WC" });
+  const xs = [0, w1, xb, xb + COL, W];
+  const spans: [number, number][] = [[xs[0], xs[1]], [xs[1], xs[2]], [xs[3], xs[4]]];
+  const master = [w1, w2, w3].indexOf(Math.max(w1, w2, w3));
   let k = 2;
-  for (let i = 0; i < 3; i++) {
-    const x0 = x[i], x1 = x[i + 1];
-    if (i + 1 === o.master) {
+  spans.forEach(([x0, x1], i) => {
+    if (i === master) {
       const w = x1 - x0;
       let bw = w >= 4.8 ? 2.6 : 2.2;
-      if (w - bw < 1.6) bw = w; // dar artan yer giyinmeye yetmez: banyo tüm şeridi alır
-      const bathWest = o.master === 1; // R1 ise banyo dış duvar tarafında (batıda)
+      if (w - bw < 1.6) bw = w;
+      const bathWest = i === 0;
       const bx0 = bathWest ? x0 : x1 - bw, bx1 = bathWest ? x0 + bw : x1;
       cells.push({ x0, y0: 2.4, x1, y1: BAND, type: "yatak", name: "Ebeveyn yatak odası" });
       cells.push({ x0: bx0, y0: 0, x1: bx1, y1: 2.4, type: "ebeveyn", name: "Ebeveyn banyo" });
@@ -64,7 +69,7 @@ function floorCells(fi: number, o: { w: number[]; master: number; swap: boolean;
     } else {
       cells.push({ x0, y0: 0, x1, y1: BAND, type: "cocuk", name: `Yatak odası ${k++}` });
     }
-  }
+  });
   if (!o.mirror) return cells;
   return cells.map((c) => ({ ...c, x0: W - c.x1, x1: W - c.x0 }));
 }
@@ -77,20 +82,26 @@ function makePreset(i: number): PresetDef {
   const bayDef = BAYS[i];
   const ext = EXTS[bayDef ? bayDef.ext : i % 6];
   const mirror = bayDef ? false : i % 2 === 1;
-  const swap = Math.floor(i / 2) % 2 === 1;
-  // oda sırası: kombinasyonun harflerini döndür
+    // oda sırası: kombinasyonun harflerini döndür
   const rot = i % 3;
   const keys = [0, 1, 2].map((k) => combo[(k + rot) % 3]);
   const areas = keys.map((k) => SIZES[k][0] * SIZES[k][1]);
   const sum = areas[0] + areas[1] + areas[2];
-  const w3 = Math.min(5, Math.max(3.4, r1((W * areas[2]) / sum)));
-  const rest = W - w3;
-  const w1 = r1((rest * areas[0]) / (areas[0] + areas[1]));
-  const w2 = r1(rest - w1);
-  const ws = [w1, w2, r1(W - w1 - w2)];
-  const master = ws[0] >= ws[1] ? 1 : 2; // geniş olan oda ebeveyn odası
-  const cells = (fi: number) => floorCells(fi, { w: ws, master, swap, mirror });
-  const stair = { x: mirror ? W - 1.2 : 1.2, y: BAND + 1.75, rot: 0, mirror };
+  const avail = W - 3.2; // 3,2 m: hol + banyo + WC sütunu
+  // oda genişlikleri alanla orantılı, en az 3,4 m
+  let raw = areas.map((a) => (avail * a) / sum);
+  for (let it = 0; it < 3; it++) {
+    const low = raw.map((v) => v < 3.4);
+    const fixed = low.reduce((t, l) => t + (l ? 3.4 : 0), 0);
+    const freeSum = raw.reduce((t, v, k) => t + (low[k] ? 0 : v), 0) || 1;
+    raw = raw.map((v, k) => (low[k] ? 3.4 : (v * (avail - fixed)) / freeSum));
+  }
+  const w1 = r1(raw[0]), w2 = r1(raw[1]);
+  const ws = [w1, w2, r1(avail - w1 - w2)];
+  const cells = (fi: number) => floorCells(fi, { w: ws, mirror });
+  // ortak merdiven holü 4x4: giriş kapısı ve merdiven yan yana
+  const stair = { x: mirror ? 1.05 : W - 1.05, y: BAND + 2, rot: 0, mirror };
+  const entryX = mirror ? 2.9 : 11.1;
 
   const base = wizardSpec();
   const wRoom = (type: RoomType, w: number, d: number): WRoom => ({ id: newId(), type, w, d, block: 1 });
@@ -102,10 +113,10 @@ function makePreset(i: number): PresetDef {
     wings = [{ id: newId(), to: 0, side: "E", align: 1.2 / (D - BAY_D), w: BAY_OUT, d: BAY_D }];
     rooms = [[wRoom("cocuk", BAY_OUT, BAY_D)], [wRoom("cocuk", BAY_OUT, BAY_D)]];
   } else if (ext.wing === "kis") {
-    wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.6 : 0.4, w: 4, d: 3.2 }];
+    wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.4 : 0.6, w: 4, d: 3.2 }];
     rooms = [[wRoom("kisbahcesi", 4, 3.2)], [wRoom("calisma", 4, 3.2)]];
   } else if (ext.wing === "cay") {
-    wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.6 : 0.4, w: 4.5, d: 3.4 }];
+    wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.4 : 0.6, w: 4.5, d: 3.4 }];
     rooms = [[wRoom("caybahcesi", 4.5, 3.4)], [wRoom("calisma", 4.5, 3.4)]];
   } else if (ext.wing === "garaj") {
     wings = [{ id: newId(), to: 0, side: mirror ? "E" : "W", align: 1, w: 3.6, d: 6 }];
@@ -117,12 +128,12 @@ function makePreset(i: number): PresetDef {
   ];
   const spec: WSpec = {
     ...base,
-    plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, apartments: false, innerStair: true,
+    plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, innerStair: true,
     roof: "hip", pitch: 25, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
     shape: "rect", wings, rooms, balconies,
-    layout: [cells(0), cells(1)], layoutStair: stair,
+    layout: [cells(0), cells(1)], layoutStair: stair, layoutEntryX: entryX, apartments: true,
   };
-  const info = [0, 1, 2].map((k) => ({ name: k + 1 === master ? "Ebeveyn" : "Yatak odası", w: ws[k], d: BAND }));
+  const info = [0, 1, 2].map((k) => ({ name: k === ws.indexOf(Math.max(...ws)) ? "Ebeveyn" : "Yatak odası", w: ws[k], d: BAND }));
   const nice = (v: number) => String(r1(v)).replace(".", ",");
   return {
     id: i + 1,
