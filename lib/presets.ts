@@ -1,3 +1,4 @@
+import { addCornerWindow } from "./cornerwin";
 import { completeSite } from "./siteComplete";
 import { generate, newId, wizardSpec, type LayoutCell, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "./wizard";
 import { filletCorner } from "./fillet";
@@ -9,6 +10,8 @@ import type { EnvObj, FullData, Opening, Wall } from "./types";
 export type PresetSty = { look?: string; rail?: "glass" | "concglass" | "hbar" | "wood" | "solid"; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean };
 export type PresetDef = {
   id: number;
+  /** köşe cam: kat, köşe noktası, iki duvardaki uzunluk, denizlik, yükseklik */
+  cornerWin?: { floor: number; corner: "NE" | "SE" | "SW" | "NW"; size: [number, number]; sill: number; h: number }[];
   name: string;
   /** kart altı kısa açıklama */
   desc: string;
@@ -419,6 +422,7 @@ function make11(): PresetDef {
     spec,
     sty: { porch: "none", pfull: false, proof: "shed", pcols: 0, pdeco: false, look: LOOKS[1] },
     garden: "agac",
+    cornerWin: [{ floor: 0, corner: "SE", size: [2.6, 2.6], sill: 0.45, h: 1.95 }],
   };
 }
 
@@ -507,6 +511,14 @@ export function buildPreset(p: PresetDef, plot: { rupca: true; tri: boolean } | 
     : { ...p.spec, ourPlot: false, rupca: false, plotW: plot.w, plotD: plot.d };
   const r = generate(spec);
   if (p.bay) applyBay(r.full, p.bay);
+  if (p.cornerWin) {
+    for (const c of p.cornerWin) {
+      const fl = r.full.floors[c.floor];
+      const xs = fl.walls.flatMap((w) => [w.a.x, w.b.x]), ys = fl.walls.flatMap((w) => [w.a.y, w.b.y]);
+      const x = c.corner.includes("E") ? Math.max(...xs) : Math.min(...xs), y = c.corner.includes("S") ? Math.max(...ys) : Math.min(...ys);
+      addCornerWindow(fl, { x, y }, c.size, { sill: c.sill, h: c.h }, newId);
+    }
+  }
   addGarden(r.full, p.garden);
   const warnings = [...r.warnings];
   if (p.complete) warnings.push(...completeSite(r.full, newId, plot.rupca).warnings);

@@ -33,3 +33,21 @@ test("Duvarı kaydır: bağlı uçlar onunla gelir", () => {
   assert.equal(g("r").a.y, g("h").a.y);
   assert.equal(g("t").a.y, g("h").a.y);
 });
+
+import { cornerWindows } from "../../lib/cornerwin";
+test("köşe cam: köşeye yakın iki pencere birleşir, uzak olan birleşmez", () => {
+  const mk = (pos2: number): any => ({
+    walls: [{ id: "a", a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, t: 0.3 }, { id: "b", a: { x: 6, y: 0 }, b: { x: 6, y: 5 }, t: 0.3 }],
+    openings: [
+      { id: "w1", wall: "a", pos: 4.9, w: 2, h: 1.6, sill: 0.5, kind: "window", shape: "rect" },
+      { id: "w2", wall: "b", pos: pos2, w: 2, h: 1.6, sill: 0.5, kind: "window", shape: "rect" },
+    ],
+  });
+  const near = cornerWindows(mk(1.1));
+  assert.equal(near.get("w1")?.b, 0.3);
+  assert.equal(near.get("w2")?.a, 0.3);
+  assert.equal(cornerWindows(mk(3)).size, 0);
+  // boydan boya (duvar uzunluğunda) cam da köşe cam olur
+  const full = mk(2.5); full.openings[1].w = 5; full.openings[0].w = 6; full.openings[0].pos = 3;
+  assert.equal(cornerWindows(full).get("w1")?.b, 0.3);
+});

@@ -2974,7 +2974,9 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
       title = o.kind === "door" ? "Kapı" : "Pencere";
       body = (<>
         {o.kind === "window" && B("🏠 Bu kattaki tüm pencereler bu tür olsun", () => patchFloor3(p.floor, (x) => ({ ...x, openings: x.openings.map((q) => (q.kind === "window" ? { ...q, style: o.style } : q)) })))}
-        {B("⬌ Genişlet (+10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.min(4, q.w + 0.1)) })))}
+        {o.kind === "window" && B("↔ Boydan boya cam (duvarın tamamı)", () => patchFloor3(p.floor, (x) => { const wl = x.walls.find((w) => w.id === o.wall); if (!wl) return x; const L = Math.hypot(wl.b.x - wl.a.x, wl.b.y - wl.a.y); return { ...x, openings: x.openings.map((q) => (q.id === o.id ? { ...q, w: round3(L), pos: round3(L / 2) } : q)) }; }))}
+        {o.kind === "window" && B("↕ Yerden tavana cam", () => patchFloor3(p.floor, (x) => ({ ...x, openings: x.openings.map((q) => (q.id === o.id ? { ...q, sill: 0.05, h: round3(Math.max(1, (x.height ?? 2.6) - 0.3)) } : q)) })))}
+        {B("⬌ Genişlet (+10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.min(12, q.w + 0.1)) })))}
         {B("⬍ Daralt (−10 cm)", () => patchOp3(p.floor, p.id, (q) => ({ ...q, w: round3(Math.max(0.4, q.w - 0.1)) })))}
         {o.kind === "door" && (<div className="m3styles">
           {DOOR_STYLES.map(({ k, l }) => (
@@ -3769,7 +3771,7 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
                           </select>
                         </label>
                       )}
-                      <NumField key={pid + ":w:" + o.w} label="Genişlik (m)" value={o.w} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, w: round3(Math.max(0.4, Math.min(5, v))) }))} />
+                      <NumField key={pid + ":w:" + o.w} label="Genişlik (m)" value={o.w} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, w: round3(Math.max(0.4, Math.min(12, v))) }))} />
                       <NumField key={pid + ":h:" + o.h} label="Yükseklik (m)" value={o.h} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, h: round3(Math.max(0.3, Math.min(3, v))) }))} />
                       <NumField key={pid + ":s:" + o.sill} label="Yerden yükseklik (m)" value={o.sill || 0.0001} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, sill: round3(Math.max(0, Math.min(2.5, v))) }))} />
                       <NumField key={pid + ":p:" + o.pos} label="Duvar ucundan uzaklık (m)" value={o.pos} onCommit={(v) => patchOp3(pf, pid, (q) => ({ ...q, pos: round3(v) }))} />
@@ -4114,6 +4116,12 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
                     }}>{l as string}</button>
                   ))}
                 </div>
+                {selOp.kind === "window" && (
+                  <div className="chips seg">
+                    <button title="Cam duvarın bir ucundan diğer ucuna uzanır; bitişik duvarda da böyle bir cam varsa köşe cam olur" onClick={() => { const L = dist(selOpWall.a, selOpWall.b); patchOp(selOp.id, (o) => ({ ...o, w: round3(L), pos: round3(L / 2), shape: "rect" })); }}>↔ Boydan boya</button>
+                    <button onClick={() => patchOp(selOp.id, (o) => ({ ...o, sill: 0.05, h: 2.3, shape: "rect" }))}>↕ Yerden tavana</button>
+                  </div>
+                )}
                 <NumField key={selOp.id + ":w:" + selOp.w} label="Genişlik (cm)" value={selOp.w * 100} decimals={0}
                   onCommit={(v) => {
                     const L = dist(selOpWall.a, selOpWall.b);

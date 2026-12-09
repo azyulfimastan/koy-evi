@@ -422,6 +422,22 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const sid = iid ? null : stairAt(p);
     const wid = sid || iid ? null : wallAt(p, 10);
     const rid = wid || sid || iid ? null : roomAt(p);
+    if (tool === "sel" && !iid && !sid) {
+      // kapı / pencereye sağ tık: ayar paneli (boydan boya, yerden tavana, genişlik, sil)
+      let hit: Opening | null = null, bd = Math.max(8 / s, 0.14);
+      for (const o of fl.openings) {
+        const w = fl.walls.find((q) => q.id === o.wall);
+        if (!w) continue;
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+        const t = (p.x - w.a.x) * ux + (p.y - w.a.y) * uy, n = Math.abs(-(p.x - w.a.x) * uy + (p.y - w.a.y) * ux);
+        if (Math.abs(t - o.pos) <= o.w / 2 + 0.05 && n < bd) { bd = n; hit = o; }
+      }
+      if (hit) {
+        st.setSelW(null); setSel(null); setSelItem(null); setCtx(null); setCs([]);
+        setOpPanel({ id: hit.id, x: Math.max(4, Math.min(e.clientX - host.left + 8, host.width - 250)), y: Math.max(4, Math.min(e.clientY - host.top + 8, host.height - 200)) });
+        return;
+      }
+    }
     if (wid && tool === "sel") {
       // duvara sağ tık: 🔗 Bağ paneli (Yatay/Dikey/Sabit ölçü); Ctrl basılıyken ikinci duvara sağ tık: ikisi arası bağ (paralel, eşit, dik)
       st.setSelW(wid); setSel(null); st.setSelS(null); setSelItem(null); setCtx(null);
@@ -460,6 +476,13 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   const [trimSeg, setTrimSeg] = useState<{ a: Pt; b: Pt } | null>(null);
   const [wsl, setWsl] = useState<{ id: string; dist: number } | null>(null);
   const [conPos, setConPos] = useState<{ x: number; y: number } | null>(null);
+  const [opPanel, setOpPanel] = useState<{ id: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!opPanel) return;
+    const close = (e: Event) => { if (!(e.target as Element)?.closest?.(".wcon")) setOpPanel(null); };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [opPanel]);
   const drag = useRef<null | { k: "wall"; id: string; s0: Pt; nx: number; ny: number; moved: boolean; dist?: number } | { k: "grp"; grp: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "stair"; id: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean } | { k: "marq"; a: Pt; moved: boolean } | { k: "op"; id: string; wall: string; moved: boolean; off: number; pos?: number } | { k: "col"; id: string; i: number; xs: number[]; moved: boolean } | { k: "item"; id: string; ox: number; oy: number; moved: boolean; x?: number; y?: number }>(null);
   const [colLive, setColLive] = useState<{ id: string; xs: number[] } | null>(null);
   const [opLive, setOpLive] = useState<{ id: string; pos: number } | null>(null);
@@ -993,6 +1016,30 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
       </div>
     );
   };
+  /** kapı / pencere ayar paneli (sağ tık) */
+  const opPanelEl = () => {
+    if (!opPanel) return null;
+    const o = fl.openings.find((q) => q.id === opPanel.id);
+    const w = o ? fl.walls.find((q) => q.id === o.wall) : undefined;
+    if (!o || !w) return null;
+    const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    const set = (fn: (q: Opening) => Opening, note: string) => patch(fi, (f) => ({ ...f, openings: f.openings.map((q) => (q.id === o.id ? fn(q) : q)) }), note);
+    const clampPos = (q: Opening, ww: number) => Math.max(ww / 2, Math.min(L - ww / 2, q.pos));
+    return (
+      <div className="wctx wcon" style={{ left: opPanel.x, top: opPanel.y }} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+        <b>{o.kind === "window" ? "🪟 Pencere" : "🚪 Kapı"} · {fm(o.w)} m</b>
+        {o.kind === "window" && (<>
+          <button title="Cam duvarın bir ucundan diğer ucuna uzanır; köşede bitişik duvarda da böyle cam varsa köşe cam olur" onClick={() => set((q) => ({ ...q, w: r3(L), pos: r3(L / 2), shape: "rect" }), "Cam boydan boya yapıldı. Beğenmezsen Geri al.")}>↔ Boydan boya</button>
+          <button onClick={() => set((q) => ({ ...q, sill: 0.05, h: 2.3, shape: "rect" }), "Cam yerden tavana yapıldı.")}>↕ Yerden tavana</button>
+        </>)}
+        <div className="wctxrow">Genişlik:
+          <button onClick={() => set((q) => { const ww = r3(Math.max(0.4, q.w - 0.2)); return { ...q, w: ww, pos: r3(clampPos(q, ww)) }; }, "Daraltıldı.")}>−20 cm</button>
+          <button onClick={() => set((q) => { const ww = r3(Math.min(L, q.w + 0.2)); return { ...q, w: ww, pos: r3(clampPos(q, ww)) }; }, "Genişletildi.")}>+20 cm</button>
+        </div>
+        <div className="wctxrow"><button className="danger" onClick={() => { patch(fi, (f) => ({ ...f, openings: f.openings.filter((q) => q.id !== o.id) }), (o.kind === "window" ? "Pencere" : "Kapı") + " silindi."); setOpPanel(null); }}>🗑 Sil</button><button onClick={() => setOpPanel(null)}>Kapat</button></div>
+      </div>
+    );
+  };
   /** seçili duvarın ölçüsünü hemen yazma kutusu (kenara ya da ölçü yazısına tıkla) */
   const lenBar = () => {
     const w = st.selW && tool === "sel" && !ctx ? fl.walls.find((q) => q.id === st.selW) : undefined;
@@ -1010,6 +1057,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   return (<>
     {ctxMenu()}
     {conPanel()}
+    {opPanelEl()}
     {lenBar()}
     <svg ref={svgRef} onContextMenu={onCtx} onAuxClick={(e) => e.preventDefault()} onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} className={"wedsvg t-" + tool} onMouseLeave={() => { setHovW(null); if (tool === "place") setGhost(null); }} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
       {info.map(({ r, b }) => b?.rect ? <polygon key={"f" + r.id} points={boxCorners(b).map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill={sel === r.id ? "#f6dcb4" : "#faf6ec"} /> : null)}
