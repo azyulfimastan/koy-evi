@@ -64,6 +64,13 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
   const [tourWalk, setTourWalk] = useState<Walk>(null);
   const tourRef = useRef<Tour | null>(null);
   const tourTxt = useRef<HTMLSpanElement>(null);
+  const tourSeek = useRef<HTMLInputElement>(null);
+  const tourT = useRef(0);
+  const tourPlay = useRef(false);
+  const tourDirty = useRef(false);
+  const tourScrub = useRef(false);
+  const tourShow = useRef<((t: number) => void) | null>(null);
+  const [tourPlaying, setTourPlaying] = useState(false);
   const walk: Walk = walkIn ?? tourWalk;
   const touring = !walkIn && !!tourWalk;
   const v3 = useMemo<V3>(() => (touring ? { ...v3in, floors: "all", sec: "none", cut: false } : v3in), [v3in, touring]);
@@ -1157,44 +1164,66 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
     a.render();
   }, [walk]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* tur animasyonu: kamera yol boyunca süzülür, süre dolunca ev dışı görünüme döner */
+  /* tur animasyonu: kamera yol boyunca süzülür; alttaki çubukla durdur / ileri / geri alınır */
   useEffect(() => {
     const tour = tourRef.current;
     const a = api.current;
     if (!touring || !tour || !a) return;
     const bases = floorBases(fullRef.current);
     let id = 0;
-    let t0 = 0;
-    let done = 0;
+    let last = 0;
     motionRef.current?.start();
-    const step = (now: number) => {
-      if (!t0) t0 = now;
-      const t = (now - t0) / 1000;
-      const q = tour.sample(Math.min(t, tour.dur));
+    const show = (t: number) => {
+      const q = tour.sample(t);
       const w = ws.current;
       w.x = q.x; w.z = q.y; w.y = q.z; w.yaw = q.yaw; w.pitch = q.pitch; w.fov = 70;
       a.camera.position.set(q.x, q.z, q.y);
       a.camera.rotation.set(q.pitch, q.yaw, 0);
       const fl = fullRef.current.floors[q.floor];
       a.lamp.position.set(q.x, (bases[q.floor] ?? 0) + (fl?.height ?? 2.8) - 0.4, q.y);
-      adaptRef.current?.(now);
       a.render();
-      if (tourTxt.current) tourTxt.current.textContent = `${Math.min(tour.dur, Math.ceil(t))}/${Math.round(tour.dur)} sn · ${q.floor + 1}. kat`;
-      if (t >= tour.dur) {
-        if (!done) done = now;
-        if (now - done > 1200) { setTourWalk(null); return; }
+      if (tourTxt.current) tourTxt.current.textContent = `${Math.floor(t)}/${Math.round(tour.dur)} sn · ${q.floor + 1}. kat`;
+      if (tourSeek.current && !tourScrub.current) tourSeek.current.value = String(t);
+    };
+    tourShow.current = show;
+    const step = (now: number) => {
+      const dt = last ? Math.min(0.5, (now - last) / 1000) : 0;
+      last = now;
+      if (tourPlay.current && !tourScrub.current) {
+        tourT.current = Math.min(tour.dur, tourT.current + dt);
+        if (tourT.current >= tour.dur) { tourPlay.current = false; setTourPlaying(false); }
+        tourDirty.current = true;
       }
+      if (tourDirty.current) { tourDirty.current = false; adaptRef.current?.(now); show(tourT.current); }
       id = requestAnimationFrame(step);
     };
+    tourDirty.current = true;
     id = requestAnimationFrame(step);
-    return () => { cancelAnimationFrame(id); motionRef.current?.end(); };
+    return () => { cancelAnimationFrame(id); tourShow.current = null; motionRef.current?.end(); };
   }, [touring]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** çubuktan: saniyeye git */
+  function tourGo(t: number) {
+    const d = tourRef.current?.dur ?? 0;
+    tourT.current = Math.max(0, Math.min(d, t));
+    tourDirty.current = true;
+  }
+  function tourToggle() {
+    const d = tourRef.current?.dur ?? 0;
+    if (!tourPlay.current && tourT.current >= d - 0.05) tourT.current = 0; // bittiyse baştan
+    tourPlay.current = !tourPlay.current;
+    setTourPlaying(tourPlay.current);
+    tourDirty.current = true;
+  }
 
   function startTour() {
     const f = fullRef.current;
     const t = buildTour(f, floorBases(f));
     if (!t) { alert("Tur için önce oda ve kapı ekleyin."); return; }
     tourRef.current = t;
+    tourT.current = 0;
+    tourPlay.current = true;
+    setTourPlaying(true);
     const q = t.sample(0);
     setTourWalk({ x: q.x, y: q.y, floor: q.floor, yaw: q.yaw });
   }
@@ -1310,6 +1339,28 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
           window.addEventListener("pointercancel", up);
         }}
       >↕</div>
+      {touring && tourRef.current && (
+        <div className="tourbar">
+          <button onClick={() => tourGo(0)} aria-label="Başa sar">⏮</button>
+          <button onClick={() => tourGo(tourT.current - 5)} aria-label="5 sn geri">⏪</button>
+          <button className="pp" onClick={tourToggle} aria-label={tourPlaying ? "Durdur" : "Oynat"}>{tourPlaying ? "⏸" : "▶"}</button>
+          <button onClick={() => tourGo(tourT.current + 5)} aria-label="5 sn ileri">⏩</button>
+          <input
+            ref={tourSeek}
+            type="range"
+            min={0}
+            max={tourRef.current.dur}
+            step={0.1}
+            defaultValue={0}
+            aria-label="Tur ilerleme çubuğu"
+            onPointerDown={() => { tourScrub.current = true; }}
+            onPointerUp={() => { tourScrub.current = false; }}
+            onPointerCancel={() => { tourScrub.current = false; }}
+            onBlur={() => { tourScrub.current = false; }}
+            onInput={(e) => tourGo(parseFloat((e.target as HTMLInputElement).value))}
+          />
+        </div>
+      )}
       <div className="compass" aria-label="Kuzey yönü">
         <div ref={compass} className="needle">
           <span>K</span>

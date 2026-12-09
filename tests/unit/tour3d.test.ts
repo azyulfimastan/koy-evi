@@ -2,15 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PRESETS, buildPreset } from "../../lib/presets";
 import { buildTour } from "../../lib/tour3d";
+import { inBalcony } from "../../lib/balcony";
 
 const bases = (f: { floors: { height: number }[]; build?: { plinth?: number } }) => { let e = f.build?.plinth ?? 0; return f.floors.map((fl) => { const b = e; e += fl.height; return b; }); };
 
-test("3D tur: girişten başlar, tüm odaları gezer, üst kata çıkar, en çok 35 sn", () => {
+test("3D tur: girişten başlar, tüm odaları gezer, üst kata çıkar, en çok 105 sn", () => {
   for (const idx of [121, 122, 105, 30]) {
     const { full } = buildPreset(PRESETS[idx], { rupca: false, w: 30, d: 40 });
     const t = buildTour(full, bases(full));
     assert.ok(t, `${PRESETS[idx].name}: tur kurulamadı`);
-    assert.ok(t!.dur <= 35 && t!.dur >= 16, `süre ${t!.dur}`);
+    assert.ok(t!.dur <= 105 && t!.dur >= 45, `süre ${t!.dur}`);
     const z0 = bases(full)[0] + 1.6, z1 = bases(full)[1] + 1.6;
     assert.ok(t!.path.some((p) => p.floor === 0) && t!.path.some((p) => p.floor === 1), "iki kat da gezilir");
     assert.ok(t!.path.some((p) => Math.abs(p.z - z1) < 0.01), "üst kat göz hizası");
@@ -25,5 +26,10 @@ test("3D tur: girişten başlar, tüm odaları gezer, üst kata çıkar, en çok
     // örnekleme: baştan sona sonlu sayılar
     for (const k of [0, 0.25, 0.5, 0.75, 1]) { const q = t!.sample(t!.dur * k); assert.ok([q.x, q.y, q.z, q.yaw, q.pitch].every(Number.isFinite)); }
     void z0;
+    // balkonlu evlerde balkonun üstüne çıkılır
+    for (const [fi, fl] of full.floors.entries()) for (const b of fl.balconies ?? []) {
+      const w = fl.walls.find((q) => q.id === b.wall)!;
+      assert.ok(t!.path.some((p) => p.floor === fi && inBalcony(w, b, p)), `${PRESETS[idx].name}: balkona çıkılmadı`);
+    }
   }
 });

@@ -1,14 +1,15 @@
-/* 3D tur: girişten başlar, kapılardan geçerek tüm odaları gezer, merdivenle üst kata çıkar, en çok 35 sn sürer.
+/* 3D tur: girişten başlar, kapılardan geçerek tüm odaları gezer, merdivenle üst kata çıkar, en çok 105 sn sürer; balkonu olan odalarda balkona da çıkar.
    Saf hesap (three yok): yol noktaları + zamana göre kamera konumu/yönü. */
 import type { Floor, FullData, Pt } from "./types";
 import { inRegion, rasterize, regionAt, type Region } from "./rooms";
+import { balconyRect } from "./balcony";
 
 export type TourPose = { x: number; y: number; z: number; yaw: number; pitch: number; floor: number };
 export type TourPt = { x: number; y: number; z: number; floor: number };
-export type Tour = { path: TourPt[]; len: number; dur: number; rooms: number; sample: (t: number) => TourPose };
+export type Tour = { path: TourPt[]; len: number; dur: number; rooms: number; balconies: number; sample: (t: number) => TourPose };
 
 const EYE = 1.6;
-const MAX_SEC = 35;
+const MAX_SEC = 105;
 
 type Node = { id: string; name: string; c: Pt };
 type Edge = { a: number; b: number; p: Pt; n: Pt };
@@ -44,7 +45,7 @@ function floorGraph(fl: Floor) {
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** bir kattaki odaları, kapı grafiğinde başlangıç odasından gezen nokta dizisi (merdiven odası en sona) */
-function walkFloor(g: ReturnType<typeof floorGraph>, start: number, last: number | null, push: (p: Pt) => void) {
+function walkFloor(g: ReturnType<typeof floorGraph>, start: number, last: number | null, push: (p: Pt) => void, onRoom?: (i: number) => void) {
   const { nodes, edges } = g;
   const adj = (i: number) => edges.filter((e) => e.a === i || e.b === i).map((e) => ({ to: e.a === i ? e.b : e.a, e, dir: e.a === i ? 1 : -1 }));
   const seen = new Set<number>();
@@ -60,6 +61,7 @@ function walkFloor(g: ReturnType<typeof floorGraph>, start: number, last: number
     seen.add(i);
     visited++;
     push(nodes[i].c);
+    onRoom?.(i);
     const nb = adj(i).filter((x) => !seen.has(x.to)).sort((p, q) => (p.to === last ? 1 : 0) - (q.to === last ? 1 : 0) || dist(nodes[i].c, nodes[p.to].c) - dist(nodes[i].c, nodes[q.to].c));
     for (const x of nb) {
       if (seen.has(x.to)) continue;
@@ -109,6 +111,7 @@ export function buildTour(full: FullData, bases: number[], maxSec = MAX_SEC): To
     path.push(q);
   };
   let rooms = 0;
+  let bcount = 0;
   let arrive: Pt | null = null; // üst kata çıkınca varılan nokta
   for (let f = 0; f < floors.length; f++) {
     const fl = floors[f];
@@ -133,7 +136,28 @@ export function buildTour(full: FullData, bases: number[], maxSec = MAX_SEC): To
     const st = f < floors.length - 1 ? fl.stairs.find((s) => !s.ext) : undefined;
     let last: number | null = null;
     if (st) { const li = g.at({ x: st.x, y: st.y }); last = li >= 0 ? li : null; }
-    rooms += walkFloor(g, start, last, (p) => add(p, f));
+    // balkon gezintisi: balkonun bağlı olduğu odaya girince balkona çık, geri dön
+    const bdone = new Set<string>();
+    const balc = (i: number) => {
+      for (const b of fl.balconies ?? []) {
+        if (bdone.has(b.id)) continue;
+        const w = fl.walls.find((q) => q.id === b.wall);
+        if (!w) continue;
+        const r = balconyRect(w, b);
+        const inner = r.P(0, -(w.t / 2 + 0.9));
+        let ri = g.at(inner);
+        if (ri < 0) ri = g.nodes.reduce((bi, n, k) => (dist(n.c, inner) < dist(g.nodes[bi].c, inner) ? k : bi), 0);
+        if (ri !== i) continue;
+        bdone.add(b.id);
+        const mid = r.P(0, r.o0 + b.d * 0.5), far = r.P(0, r.o0 + b.d - 0.45);
+        const left = r.P(-b.w / 2 + 0.5, r.o0 + b.d * 0.6), right = r.P(b.w / 2 - 0.5, r.o0 + b.d * 0.6);
+        const door = r.P(0, 0);
+        const room = g.nodes[i].c;
+        [inner, door, mid, far, right, far, left, mid, door, inner, room].forEach((q) => add(q, f));
+        bcount++;
+      }
+    };
+    rooms += walkFloor(g, start, last, (p) => add(p, f), balc);
     if (st) {
       // son oda → merdiven odası (gerekirse kapı yoluyla), sonra merdivenden çık
       const cur = g.at(path[path.length - 1]);
@@ -153,7 +177,7 @@ export function buildTour(full: FullData, bases: number[], maxSec = MAX_SEC): To
   const cum = [0];
   for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y, (path[i].z - path[i - 1].z) * 1.5));
   const len = cum[cum.length - 1];
-  const dur = Math.min(maxSec, Math.max(16, len / 2.4));
+  const dur = Math.min(maxSec, Math.max(45, len / 1.0));
   const posAt = (d: number): TourPt => {
     const x = Math.max(0, Math.min(len, d));
     let i = 1;
@@ -196,5 +220,5 @@ export function buildTour(full: FullData, bases: number[], maxSec = MAX_SEC): To
     const climb = path.length > 1 ? Math.max(-1, Math.min(1, (posAt(d + 0.5).z - posAt(d - 0.5).z) * 2)) : 0;
     return { x: p.x, y: p.y, z: p.z, yaw: yaws[yi], pitch: climb * 0.18, floor: p.floor };
   };
-  return { path, len, dur, rooms, sample };
+  return { path, len, dur, rooms, balconies: bcount, sample };
 }
