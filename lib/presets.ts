@@ -21,6 +21,8 @@ export type PresetDef = {
   garden: GardenKind;
   /** odanın yan duvarında çıkma: dikdörtgen ya da oval */
   bay?: { kind: "rect" | "oval"; out: number };
+  /** her katın alanı (m²), balkon ve sundurma hariç */
+  area?: { a0: number; a1: number };
 };
 type GardenKind = "klasik" | "agac" | "cay" | "genis";
 
@@ -70,12 +72,19 @@ const ROOFS: { k: WSpec["roof"]; pitch: number; name: string }[] = [
 const LOOKS = ["ustahsap", "modern", "koyu", "tas", "koy"];
 const BALC_S: [number, number][] = [[3.6, 1.5], [5, 1.5], [6.4, 1.5]];
 
+/** yerleşim ölçüleri (varsayılan: ilk 100 tasarımın 14 × 10 m planı) */
+type Geom = { W: number; D: number; SAL: number; LW: number; COL: number; HOLD: number; BAN: number; ENS: number; STRIP: number; master?: number };
+const G0: Geom = { W: 14, D: 10, SAL: 4, LW: 4, COL: 3.2, HOLD: 2.6, BAN: 2.0, ENS: 2.4, STRIP: 0 };
+
 /** bir katın hücreleri (sol-üst orijin, y aşağı = ön cephe).
-    Önde: 10x4 salon + 4x4 ortak giriş/merdiven holü (her daire kapısı buraya açılır).
-    Arkada: oda, oda, [hol + banyo + WC sütunu], oda. */
-function floorCells(fi: number, o: { w: number[]; mirror: boolean }): LayoutCell[] {
+    Önde: salon + 4 m genişliğinde ortak giriş/merdiven holü (her daire kapısı buraya açılır).
+    Arkada: oda, oda, [hol + banyo + WC sütunu], oda. STRIP > 0: sütunun solundaki iki oda ortak dar koridora açılır
+    (hiçbir oda başka odanın içinden geçilmez); ebeveyn odası sütunun sağında. */
+function floorCells(fi: number, o: { w: number[]; mirror: boolean; g?: Partial<Geom> }): LayoutCell[] {
+  const g: Geom = { ...G0, ...(o.g ?? {}) };
+  const { W, D, COL, HOLD, BAN, ENS, STRIP } = g;
+  const SW = W - g.LW, BAND = D - g.SAL;
   const [w1, w2, w3] = o.w;
-  const COL = 3.2, HOLD = 2.6, BAN = 2.0;
   const xb = w1 + w2;
   const cells: LayoutCell[] = [];
   cells.push({ x0: 0, y0: BAND, x1: SW, y1: D, type: "salonmutfak", name: "Salon ve mutfak" });
@@ -83,22 +92,24 @@ function floorCells(fi: number, o: { w: number[]; mirror: boolean }): LayoutCell
   cells.push({ x0: xb, y0: BAND - HOLD, x1: xb + COL, y1: BAND, type: "hol", name: "Hol" });
   cells.push({ x0: xb, y0: 0, x1: xb + BAN, y1: BAND - HOLD, type: "banyo", name: "Banyo" });
   cells.push({ x0: xb + BAN, y0: 0, x1: xb + COL, y1: BAND - HOLD, type: "wc", name: "WC" });
+  if (STRIP > 0) cells.push({ x0: 0, y0: BAND - STRIP, x1: xb, y1: BAND, type: "hol", name: "Koridor" });
   const xs = [0, w1, xb, xb + COL, W];
   const spans: [number, number][] = [[xs[0], xs[1]], [xs[1], xs[2]], [xs[3], xs[4]]];
-  const master = [w1, w2, w3].indexOf(Math.max(w1, w2, w3));
+  const master = g.master ?? [w1, w2, w3].indexOf(Math.max(w1, w2, w3));
   let k = 2;
   spans.forEach(([x0, x1], i) => {
     if (i === master) {
       const w = x1 - x0;
       let bw = w >= 4.8 ? 2.6 : 2.2;
-      if (w - bw < 1.6) bw = w;
+      if (g.ENS !== G0.ENS && w >= 3.2) bw = w >= 4.2 ? 2.4 : 2.0;
+      if (w - bw < (g.ENS !== G0.ENS ? 1.1 : 1.6)) bw = w;
       const bathWest = i === 0;
       const bx0 = bathWest ? x0 : x1 - bw, bx1 = bathWest ? x0 + bw : x1;
-      cells.push({ x0, y0: 2.4, x1, y1: BAND, type: "yatak", name: "Ebeveyn yatak odası" });
-      cells.push({ x0: bx0, y0: 0, x1: bx1, y1: 2.4, type: "ebeveyn", name: "Ebeveyn banyo" });
-      if (w - bw >= 1.0) cells.push({ x0: bathWest ? bx1 : x0, y0: 0, x1: bathWest ? x1 : bx0, y1: 2.4, type: "giyinme", name: "Giyinme" });
+      cells.push({ x0, y0: ENS, x1, y1: BAND, type: "yatak", name: "Ebeveyn yatak odası" });
+      cells.push({ x0: bx0, y0: 0, x1: bx1, y1: ENS, type: "ebeveyn", name: "Ebeveyn banyo" });
+      if (w - bw >= 1.0) cells.push({ x0: bathWest ? bx1 : x0, y0: 0, x1: bathWest ? x1 : bx0, y1: ENS, type: "giyinme", name: "Giyinme" });
     } else {
-      cells.push({ x0, y0: 0, x1, y1: BAND, type: "cocuk", name: `Yatak odası ${k++}` });
+      cells.push({ x0, y0: 0, x1, y1: STRIP > 0 && i < 2 ? BAND - STRIP : BAND, type: "cocuk", name: `Yatak odası ${k++}` });
     }
   });
   if (!o.mirror) return cells;
@@ -111,9 +122,10 @@ const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
   27: { kind: "rect", ext: 1 }, 33: { kind: "oval", ext: 7 }, 39: { kind: "rect", ext: 6 }, 45: { kind: "oval", ext: 0 }, 51: { kind: "rect", ext: 2 }, 57: { kind: "oval", ext: 7 },
   63: { kind: "oval", ext: 3 }, 69: { kind: "rect", ext: 8 }, 75: { kind: "oval", ext: 4 }, 81: { kind: "rect", ext: 9 }, 87: { kind: "oval", ext: 5 }, 93: { kind: "rect", ext: 3 }, 99: { kind: "oval", ext: 1 },
 };
-export const PRESET_COUNT = 100;
+export const PRESET_COUNT = 120;
 
 function makePreset(i: number): PresetDef {
+  if (i >= 100) return makeNew(i - 100);
   const j = i - 22; // 22'den sonrakiler: çatı, görünüm, balkon ve sundurma çeşitleri
   const more = j >= 0;
   const gen = more ? Math.floor(j / 30) : 0;
@@ -196,6 +208,111 @@ function makePreset(i: number): PresetDef {
     spec,
     sty: look ? { ...ext.sty, look } : ext.sty,
     garden: ext.garden,
+  };
+}
+
+/* ---- 101-120: 120 m² iki katlı evler (3 oda + salon, ayrı banyo/WC, ebeveyn banyosu) ---- */
+type NWing = { side: "S" | "M" | "C"; /* M: ebeveyn odası tarafı, C: çocuk odaları tarafı */ align: number; w: number; d: number; r: [RoomType, RoomType]; up?: boolean };
+type NSpec = {
+  g: Partial<Geom> & { W: number; D: number; SAL: number };
+  w: [number, number, number];
+  mirror: boolean;
+  /** EXTS sırası (sundurma), çatı, dış görünüm, balkon boyu */
+  ext: number; roof: number; look: number; bal: number;
+  wings?: NWing[];
+  bay?: { kind: "rect" | "oval"; d: number; y0: number };
+  shape: string;
+};
+const A = (n: number) => String(r1(n)).replace(".", ",");
+const NEW: NSpec[] = [
+  // 101-110: iki daire, her kat 120 m²; salon ölçüleri her tasarımda farklı
+  { g: { W: 14.2, D: 8.5, SAL: 3.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 4.4], mirror: false, ext: 1, roof: 0, look: 0, bal: 0, shape: "Geniş salonlu, koridorlu" },
+  { g: { W: 13.6, D: 8.9, SAL: 3.9, COL: 3.0, BAN: 1.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 4.0], mirror: true, ext: 7, roof: 1, look: 2, bal: 1, shape: "Kompakt, koridorlu" },
+  { g: { W: 13.2, D: 9.1, SAL: 3.8, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: false, ext: 10, roof: 2, look: 4, bal: 2, shape: "Derin ve dar plan" },
+  { g: { W: 15, D: 8, SAL: 3.6, STRIP: 1.2, ENS: 1.9 }, w: [3.5, 3.5, 4.8], mirror: true, ext: 11, roof: 3, look: 1, bal: 0, shape: "Uzun cepheli plan" },
+  { g: { W: 12.8, D: 9.4, SAL: 4, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: false, ext: 0, roof: 4, look: 3, bal: 1, shape: "Dar cepheli, derin salon" },
+  { g: { W: 14, D: 8.6, SAL: 3.8, STRIP: 1.2, ENS: 2.0 }, w: [3.4, 3.4, 4.0], mirror: true, ext: 2, roof: 5, look: 0, bal: 2, shape: "Dengeli plan" },
+  { g: { W: 13.4, D: 9, SAL: 3.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: false, ext: 6, roof: 0, look: 1, bal: 0, shape: "Üst balkonu taşıyan sütunlu" },
+  { g: { W: 14.6, D: 8.25, SAL: 3.7, STRIP: 1.2, ENS: 1.9 }, w: [3.4, 3.4, 4.6], mirror: true, ext: 1, roof: 1, look: 4, bal: 1, shape: "Geniş ebeveyn odalı" },
+  { g: { W: 13.8, D: 8.8, SAL: 3.8, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.4, 3.9], mirror: false, ext: 7, roof: 2, look: 2, bal: 2, shape: "Sade ve geniş cephe" },
+  { g: { W: 12.9, D: 9.35, SAL: 4, COL: 2.9, BAN: 1.8, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: true, ext: 10, roof: 3, look: 3, bal: 0, shape: "Derin salonlu" },
+  // 111-120: serbest tasarımlar, her kat 120-125 m²
+  { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: false, ext: 1, roof: 0, look: 0, bal: 1, wings: [{ side: "S", align: 0.2, w: 3.2, d: 3, r: ["kisbahcesi", "calisma"] }], shape: "Öne çıkan kış bahçeli" },
+  { g: { W: 13.2, D: 8.8, SAL: 3.8, COL: 3.0, BAN: 1.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: true, ext: 7, roof: 1, look: 4, bal: 0, bay: { kind: "rect", d: 3.2, y0: 0.3 }, shape: "Dikdörtgen çıkmalı yatak odası" },
+  { g: { W: 13.2, D: 8.8, SAL: 3.8, COL: 3.0, BAN: 1.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: true, ext: 11, roof: 2, look: 2, bal: 2, bay: { kind: "oval", d: 3.2, y0: 0.3 }, shape: "Oval çıkmalı yatak odası" },
+  { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: false, ext: 10, roof: 0, look: 3, bal: 1, wings: [{ side: "S", align: 0.2, w: 3, d: 3, r: ["caybahcesi", "calisma"] }, { side: "M", align: 0.38, w: 2.2, d: 2, r: ["calisma", "calisma"], up: true }], shape: "Çay bahçeli, üst katı yana çıkıntılı (konsol)" },
+  { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: true, ext: 1, roof: 5, look: 1, bal: 2, wings: [{ side: "C", align: 0.05, w: 3, d: 3.4, r: ["calisma", "calisma"] }], shape: "L şekli, yan çıkıntılı" },
+  { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: false, ext: 11, roof: 3, look: 4, bal: 0, wings: [{ side: "S", align: 0.04, w: 2.4, d: 2.2, r: ["calisma", "calisma"] }, { side: "S", align: 0.54, w: 2.4, d: 2.2, r: ["kisbahcesi", "calisma"] }], shape: "U şekli, iki ön çıkıntı" },
+  { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: true, ext: 7, roof: 2, look: 2, bal: 1, wings: [{ side: "S", align: 0.27, w: 4, d: 2.4, r: ["kisbahcesi", "calisma"] }], shape: "T şekli, ortada ön çıkıntı" },
+  { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: true, ext: 10, roof: 3, look: 1, bal: 1, wings: [{ side: "S", align: 0.27, w: 3.4, d: 2.6, r: ["caybahcesi", "calisma"] }], shape: "Çay bahçeli, tuğla-taş görünüm" },
+  { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: true, ext: 1, roof: 4, look: 4, bal: 2, bay: { kind: "oval", d: 3.2, y0: 0.3 }, wings: [{ side: "S", align: 0.2, w: 2.6, d: 2, r: ["kisbahcesi", "calisma"] }], shape: "Oval çıkmalı, kış bahçeli" },
+  { g: { W: 13.4, D: 9, SAL: 3.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: false, ext: 6, roof: 0, look: 3, bal: 0, wings: [{ side: "M", align: 0.36, w: 2.4, d: 1.8, r: ["calisma", "calisma"], up: true }], shape: "Üst katı yana çıkıntılı (konsol)" },
+];
+
+function makeNew(n: number): PresetDef {
+  const sp = NEW[n];
+  const g: Geom = { ...G0, ...sp.g };
+  const { W, D } = g;
+  const roofDef = ROOFS[sp.roof];
+  const ext = EXTS[sp.ext];
+  const mirror = sp.mirror;
+  const [w1, w2, w3] = sp.w;
+  const cells = (fi: number) => floorCells(fi, { w: [w1, w2, w3], mirror, g });
+  const stair = { x: mirror ? 1.05 : W - 1.05, y: D - g.SAL + g.SAL / 2, rot: 0, mirror };
+  const entryX = mirror ? 2.9 : W - 2.9;
+  const base = wizardSpec();
+  const wRoom = (type: RoomType, w: number, d: number, block: number): WRoom => ({ id: newId(), type, w, d, block });
+  const wings: WWing[] = [];
+  const rooms: WRoom[][] = [[], []];
+  let area0 = W * D, area1 = W * D;
+  let bay: PresetDef["bay"];
+  const BAY_OUT = 1.8;
+  if (sp.bay) {
+    const bd = sp.bay.d;
+    wings.push({ id: newId(), to: 0, side: "E", align: sp.bay.y0 / (D - bd), w: BAY_OUT, d: bd });
+    rooms[0].push(wRoom("cocuk", BAY_OUT, bd, 1));
+    rooms[1].push(wRoom("cocuk", BAY_OUT, bd, 1));
+    const a = sp.bay.kind === "oval" ? (Math.PI / 2) * BAY_OUT * (bd / 2) : BAY_OUT * bd;
+    area0 += a; area1 += a;
+    bay = { kind: sp.bay.kind, out: BAY_OUT };
+  }
+  (sp.wings ?? []).forEach((q) => {
+    const bi = wings.length + 1;
+    wings.push({ id: newId(), to: 0, side: q.side === "S" ? "S" : (q.side === "M") === mirror ? "W" : "E", align: q.side !== "S" || !mirror ? q.align : r1(1 - q.align), w: q.w, d: q.d, upper: q.up });
+    if (!q.up) { rooms[0].push(wRoom(q.r[0], q.w, q.d, bi)); area0 += q.w * q.d; }
+    rooms[1].push(wRoom(q.r[1], q.w, q.d, bi));
+    area1 += q.w * q.d;
+  });
+  const balS = BALC_S[sp.bal];
+  const balconies: WBalcony[] = [
+    { id: newId(), floor: 1, side: "S", w: balS[0], d: balS[1] },
+    { id: newId(), floor: 1, side: mirror ? "W" : "E", w: 3, d: 1.5 },
+  ];
+  const spec: WSpec = {
+    ...base,
+    plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, innerStair: true,
+    roof: roofDef.k, pitch: roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
+    shape: "rect", wings, rooms, balconies,
+    layout: [cells(0), cells(1)], layoutStair: stair, layoutEntryX: entryX, apartments: true,
+  };
+  const widths = [w1, w2, w3];
+  const mi = g.master ?? widths.indexOf(Math.max(...widths));
+  const BAND = D - g.SAL;
+  const info = [0, 1, 2].map((k) => ({ name: k === mi ? "Ebeveyn" : "Yatak odası", w: widths[k], d: BAND }));
+  const a0 = Math.round(area0 * 10) / 10, a1 = Math.round(area1 * 10) / 10;
+  const same = Math.abs(a0 - a1) < 0.05;
+  return {
+    id: 101 + n,
+    name: `Tasarım ${101 + n}`,
+    combo: `${A(W)} × ${A(D)} m`,
+    desc: `${same ? `Her kat ${A(a0)} m²` : `Alt ${A(a0)} · üst ${A(a1)} m²`} · Salon ${A(W - g.LW)}x${A(g.SAL)} · ${info.map((r) => `${A(r.w)}x${A(r.d)}`).join(" · ")}`,
+    rooms: info,
+    ext: `${n < 10 ? "2 daire, " : ""}${sp.shape} · ${ext.name} · ${roofDef.name}`,
+    bay,
+    spec,
+    sty: { ...ext.sty, look: LOOKS[sp.look] },
+    garden: ext.garden,
+    area: { a0, a1 },
   };
 }
 
