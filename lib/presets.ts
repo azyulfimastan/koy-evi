@@ -1,5 +1,5 @@
 import { generate, newId, wizardSpec, type LayoutCell, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "./wizard";
-import type { EnvObj, FullData } from "./types";
+import type { EnvObj, FullData, Opening, Wall } from "./types";
 
 /* Hazır tasarımlar: 14 × 10 m, 2 kat, alt ve üst kat aynı sistem.
    Her katta 10 × 4 salon-mutfak + 3 oda + ayrı banyo ve WC + ebeveyn banyosu; iç merdiven; üst katta 2 balkon. */
@@ -18,6 +18,8 @@ export type PresetDef = {
   spec: WSpec;
   sty: PresetSty;
   garden: GardenKind;
+  /** odanın yan duvarında çıkma: dikdörtgen ya da oval */
+  bay?: { kind: "rect" | "oval"; out: number };
 };
 type GardenKind = "klasik" | "agac" | "cay" | "genis";
 
@@ -67,10 +69,14 @@ function floorCells(fi: number, o: { w: number[]; master: number; swap: boolean;
   return cells.map((c) => ({ ...c, x0: W - c.x1, x1: W - c.x0 }));
 }
 
+/** 21. ve 22. tasarım: yan odada çıkma (dikdörtgen / oval) */
+const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = { 20: { kind: "rect", ext: 0 }, 21: { kind: "oval", ext: 2 } };
+
 function makePreset(i: number): PresetDef {
   const combo = COMBOS[i % 10];
-  const ext = EXTS[i % 6];
-  const mirror = i % 2 === 1;
+  const bayDef = BAYS[i];
+  const ext = EXTS[bayDef ? bayDef.ext : i % 6];
+  const mirror = bayDef ? false : i % 2 === 1;
   const swap = Math.floor(i / 2) % 2 === 1;
   // oda sırası: kombinasyonun harflerini döndür
   const rot = i % 3;
@@ -90,7 +96,12 @@ function makePreset(i: number): PresetDef {
   const wRoom = (type: RoomType, w: number, d: number): WRoom => ({ id: newId(), type, w, d, block: 1 });
   let wings: WWing[] = [];
   let rooms: WRoom[][] = [[], []];
-  if (ext.wing === "kis") {
+  const BAY_OUT = 1.8, BAY_D = 3.6;
+  if (bayDef) {
+    // doğu (sağ) duvarda arka oda sırasının ortasında çıkma
+    wings = [{ id: newId(), to: 0, side: "E", align: 1.2 / (D - BAY_D), w: BAY_OUT, d: BAY_D }];
+    rooms = [[wRoom("cocuk", BAY_OUT, BAY_D)], [wRoom("cocuk", BAY_OUT, BAY_D)]];
+  } else if (ext.wing === "kis") {
     wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.6 : 0.4, w: 4, d: 3.2 }];
     rooms = [[wRoom("kisbahcesi", 4, 3.2)], [wRoom("calisma", 4, 3.2)]];
   } else if (ext.wing === "cay") {
@@ -102,7 +113,7 @@ function makePreset(i: number): PresetDef {
   }
   const balconies: WBalcony[] = [
     { id: newId(), floor: 1, side: "S", w: 3.6, d: 1.5 },
-    { id: newId(), floor: 1, side: mirror ? "W" : "E", w: 3, d: 1.5 },
+    { id: newId(), floor: 1, side: bayDef ? "W" : mirror ? "W" : "E", w: 3, d: 1.5 },
   ];
   const spec: WSpec = {
     ...base,
@@ -119,14 +130,15 @@ function makePreset(i: number): PresetDef {
     combo: keys.map(lab).join(" + "),
     desc: `Salon 10x4 · ${info.map((r) => `${nice(r.w)}x${nice(r.d)}`).join(" · ")}`,
     rooms: info,
-    ext: ext.name,
+    ext: bayDef ? `${bayDef.kind === "oval" ? "Oval" : "Dikdörtgen"} çıkmalı oda, ${ext.name.toLowerCase()}` : ext.name,
+    bay: bayDef ? { kind: bayDef.kind, out: BAY_OUT } : undefined,
     spec,
     sty: ext.sty,
     garden: ext.garden,
   };
 }
 
-export const PRESETS: PresetDef[] = Array.from({ length: 20 }, (_, i) => makePreset(i));
+export const PRESETS: PresetDef[] = Array.from({ length: 22 }, (_, i) => makePreset(i));
 
 /** bahçe: evin etrafına ağaç, çalı ve lamba */
 function addGarden(full: FullData, kind: GardenKind) {
@@ -145,12 +157,47 @@ function addGarden(full: FullData, kind: GardenKind) {
   full.env = { ...full.env, objs: [...full.env.objs, ...L] };
 }
 
+/** çıkma: yan odaya eklenen kutunun ara duvarını kaldırıp odayı genişletir; oval ise dış duvarı yarım elips yapar */
+function applyBay(full: FullData, bay: { kind: "rect" | "oval"; out: number }) {
+  const allX = full.floors[0].walls.flatMap((w) => [w.a.x, w.b.x]);
+  const xMain = Math.max(...allX) - bay.out;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
+  for (const fl of full.floors) {
+    const isPart = (w: Wall) => near(w.t, 0.2) && near(w.a.x, xMain) && near(w.b.x, xMain);
+    const isOuter = (w: Wall) => w.t > 0.25 && (w.a.x > xMain + 0.02 || w.b.x > xMain + 0.02) && w.a.x >= xMain - 0.02 && w.b.x >= xMain - 0.02;
+    const gone = fl.walls.filter((w) => isPart(w) || (bay.kind === "oval" && isOuter(w)));
+    const goneIds = new Set(gone.map((w) => w.id));
+    const outer = fl.walls.filter(isOuter);
+    const ys = outer.flatMap((w) => [w.a.y, w.b.y]);
+    const yA = Math.min(...ys), yB = Math.max(...ys);
+    fl.walls = fl.walls.filter((w) => !goneIds.has(w.id));
+    fl.openings = fl.openings.filter((o) => !goneIds.has(o.wall));
+    fl.rooms = fl.rooms.filter((r) => r.seed.x < xMain);
+    fl.items = fl.items.filter((it) => it.x < xMain);
+    if (bay.kind === "oval" && ys.length) {
+      const cy = (yA + yB) / 2, ry = (yB - yA) / 2, N = 8;
+      const pts = Array.from({ length: N + 1 }, (_, k) => { const th = (-90 + (180 * k) / N) * (Math.PI / 180); return { x: xMain + bay.out * Math.cos(th), y: cy + ry * Math.sin(th) }; });
+      const grp = "bay" + newId();
+      for (let k = 0; k < N; k++) {
+        const id = newId();
+        fl.walls.push({ id, a: pts[k], b: pts[k + 1], t: 0.3, color: "#7a7266", grp });
+        if (k === 2 || k === 5) {
+          const len = Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y);
+          const op: Opening = { id: newId(), wall: id, pos: len / 2, w: Math.min(0.8, len - 0.2), h: 1.4, sill: 0.9, kind: "window", shape: "rect", flip: false, hinge: false };
+          fl.openings.push(op);
+        }
+      }
+    }
+  }
+}
+
 /** hazır tasarımı arsaya yerleştirip hazır ev (FullData) üretir */
 export function buildPreset(p: PresetDef, plot: { rupca: true; tri: boolean } | { rupca: false; w: number; d: number }): { full: FullData; spec: WSpec; warnings: string[] } {
   const spec: WSpec = plot.rupca
     ? { ...p.spec, ourPlot: true, rupca: true, tri: plot.tri, plot2: false, plot3: false }
     : { ...p.spec, ourPlot: false, rupca: false, plotW: plot.w, plotD: plot.d };
   const r = generate(spec);
+  if (p.bay) applyBay(r.full, p.bay);
   addGarden(r.full, p.garden);
   return { full: r.full, spec, warnings: r.warnings };
 }

@@ -194,7 +194,7 @@ export default function ProjectList({ onOpen, onLogout }: { onOpen: (id: string)
 
       <button className="newbig" onClick={() => setNh(true)}>
         <b>➕ Yeni ev</b>
-        <span>Hazır tasarım (20), oda oda ya da boş arsa → oluştur</span>
+        <span>Hazır tasarım (22), oda oda ya da boş arsa → oluştur</span>
       </button>
 
       {!!items?.length && (
