@@ -68,3 +68,11 @@ export function productsFor(key: string, kind: string | null): { p: Product; inc
     default: return [];
   }
 }
+
+/** 3D'de eşyanın önüne kaplanan gerçek ürün fotoğrafı (Next görsel hizmeti üzerinden küçültülür, aynı kökenden gelir) */
+const FRONT: Record<string, Product> = { fridge: P.fridge, washer: P.washer, dish: P.dish, cooker: P.cooker };
+export const photoKeys = Object.keys(FRONT);
+export function productPhotoUrl(key: string): string | null {
+  const p = FRONT[key];
+  return p ? `/_next/image?url=${encodeURIComponent(p.img)}&w=384&q=85` : null;
+}

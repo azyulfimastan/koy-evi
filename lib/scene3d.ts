@@ -2,6 +2,7 @@ import { STEEL_DOORS, WOOD_DOORS } from "./openingStyles";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { EnvObj, FullData, Finish, Floor, Item, Opening, Stair } from "./types";
+import { productPhotoUrl } from "./catalog";
 import { FLOOR_DEFAULT, ROUGH, TEX_SIZE, getNormal, getTex } from "./textures";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { inRegion, rasterize, regionAt, wallGeom, outsideMask } from "./rooms";
@@ -1376,6 +1377,17 @@ function colorMat(color: string, clip: THREE.Plane[]) {
   return mt;
 }
 
+const photoCache = new Map<string, Promise<THREE.Texture | null>>();
+function photoTex(url: string): Promise<THREE.Texture | null> {
+  let p = photoCache.get(url);
+  if (!p) {
+    p = new Promise((res) => {
+      new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; res(t); }, undefined, () => res(null));
+    });
+    photoCache.set(url, p);
+  }
+  return p;
+}
 function buildItem(it: Item, base: number, m: Mats, g: THREE.Group) {
   const ig = new THREE.Group();
   const { w, d, h } = it;
@@ -1714,6 +1726,16 @@ function buildItem(it: Item, base: number, m: Mats, g: THREE.Group) {
         if (counter) box(-W2 - 0.005, W2 + 0.005, -D2, D2 + 0.025, h - topT, h, colorMat("#6f6a63", m.clip), 0.008);
       } else box(-W2, W2, -D2, D2, 0, h, main, 0.012);
     }
+  }
+  // gerçek ürün fotoğrafı: önden kaplama (yüklenene kadar görünmez; yüklenemezse eşya düz renkli kalır)
+  const photo = productPhotoUrl(it.key);
+  if (photo && typeof document !== "undefined") {
+    const front = it.key === "fridge" ? D2 + 0.031 : it.key === "cooker" ? D2 + 0.022 : D2 + 0.004;
+    const mat = new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.08, roughness: 0.55, metalness: 0.05, clippingPlanes: m.clip, visible: false });
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    pl.position.set(0, h / 2, front);
+    ig.add(pl);
+    photoTex(photo).then((t) => { if (!t) return; mat.map = t; mat.visible = true; mat.needsUpdate = true; }).catch(() => undefined);
   }
   ig.userData = { pick: "item", id: it.id };
   ig.rotation.y = (-it.rot * Math.PI) / 180;
