@@ -19,6 +19,7 @@ import RoomEdit from "./editor/RoomEdit";
 import { houseBox, scaleHouse } from "@/lib/houseSize";
 import { styleHouse, type StyleOpts } from "@/lib/modernHouses";
 import { addPorch } from "@/lib/quickHouse";
+import { addAwning } from "@/lib/awning";
 import { buildPreset, type PresetDef } from "@/lib/presets";
 
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
@@ -29,8 +30,8 @@ const V3_ALL: V3 = { floors: "all", roof: true, items: true, sec: "none" };
 const SIDES = { S: "Ön (yol tarafı)", N: "Arka", E: "Sağ", W: "Sol" } as const;
 const STEPS = ["Arsa ve kat", "Ev şekli", "Odalar", "Balkonlar", "Çatı ve görünüm"];
 /** Görünüm seçenekleri (eski "Hızlı ev"den) */
-type Sty = { on: boolean; look: string; windows: StyleOpts["windows"]; rail: StyleOpts["rail"]; fence: StyleOpts["fence"]; gate: StyleOpts["gate"]; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean; cantilever: number };
-const STY0: Sty = { on: true, look: "ustahsap", windows: "modern", rail: "glass", fence: "lama", gate: "surgulu", porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true, cantilever: 0 };
+type Sty = { on: boolean; look: string; windows: StyleOpts["windows"]; rail: StyleOpts["rail"]; fence: StyleOpts["fence"]; gate: StyleOpts["gate"]; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean; prail: "none" | "bars" | "x"; cafe: boolean; cafeOpen: boolean; cantilever: number };
+const STY0: Sty = { on: true, look: "ustahsap", windows: "modern", rail: "glass", fence: "lama", gate: "surgulu", porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true, prail: "bars", cafe: false, cafeOpen: true, cantilever: 0 };
 const STY_ROWS: { k: keyof Sty; t: string; o: [unknown, string][] }[] = [
   { k: "look", t: "Dış görünüm", o: [["ustahsap", "Modern: krem + üst kat ahşap"], ["modern", "Modern: krem + ahşap vurgu"], ["koyu", "Koyu ahşap + gri"], ["tas", "Taş kaide + açık sıva"], ["koy", "Klasik köy (kiremit)"]] },
   { k: "windows", t: "Pencereler", o: [["modern", "Modern tek cam"], ["roller", "Kepenkli"], ["panjur", "Ahşap panjurlu"], ["classic", "Klasik bölmeli"]] },
@@ -38,7 +39,10 @@ const STY_ROWS: { k: keyof Sty; t: string; o: [unknown, string][] }[] = [
   { k: "porch", t: "Giriş (veranda)", o: [["none", "Yok"], ["col", "🏛 Direkli"], ["arch", "⌒ Kemerli direkli"]] },
   { k: "pfull", t: "Giriş genişliği", o: [[false, "Kapı önü"], [true, "Boydan boya"]] },
   { k: "proof", t: "Giriş çatısı", o: [["flat", "Düz"], ["shed", "Eğimli"]] },
+  { k: "prail", t: "Giriş korkuluğu (kapı önü açık)", o: [["none", "Yok"], ["bars", "▥ Dikey çıta"], ["x", "✕ Çapraz"]] },
   { k: "pdeco", t: "Giriş eşyaları", o: [[true, "🛋 Masa, sandalye, koltuk, puf, yastık"], [false, "Boş"]] },
+  { k: "cafe", t: "☕ Kahve alanı (tente + masa)", o: [[false, "Yok"], [true, "Var"]] },
+  { k: "cafeOpen", t: "Tente", o: [[true, "Açık"], [false, "Kapalı (manivela)"]] },
   { k: "fence", t: "Arsa çiti", o: [["lama", "Modern lama"], ["panel", "Yeşil panel"], ["kafes", "Siyah kafes"], ["tas", "Taş duvar"], ["tahta", "Ahşap"]] },
   { k: "gate", t: "Giriş kapısı", o: [["surgulu", "Elektrikli sürgülü"], ["cift", "Elektrikli çift kanat"], ["normal", "Normal"]] },
 ];
@@ -116,6 +120,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     try {
       const f = styleHouse(JSON.parse(JSON.stringify(base0)), { look: sty.look, windows: sty.windows, rail: sty.rail, fence: sty.fence, gate: sty.gate, cantilever: (locked ?? res.full).floors.length > 1 ? sty.cantilever : 0, roof: "keep", furnish: false });
       if (sty.porch !== "none") {
+        const oldPc = f.floors[0].porches?.[0];
         addPorch(f);
         const fl0 = f.floors[0];
         const pc = fl0.porches?.[0];
@@ -133,11 +138,13 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             if (pc.cols % 2 === 1) pc.cols += 1; // çift sütun: giriş kapısının önü açık kalsın
           }
           pc.deco = sty.pdeco;
-          pc.rail = "none";
+          if (oldPc?.colX && oldPc.colX.length === pc.cols && oldPc.wall === pc.wall) pc.colX = oldPc.colX; // elle yerleştirilen direkler korunur
+          pc.rail = sty.prail;
           pc.seat = false;
           fl0.stairs = fl0.stairs.filter((q) => !q.ext); // basamaklar verandada
         }
       }
+      if (sty.cafe) addAwning(f, sty.cafeOpen);
       return f;
     } catch { return base0; }
   }, [res.full, sty, locked, s.roof, s.pitch]);
@@ -355,6 +362,20 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                     <B danger on={() => we.patch(0, (fl) => ({ ...fl, porches: (fl.porches ?? []).filter((x) => x.id !== pc.id) }), "Giriş kaldırıldı.")}>🗑 Girişi kaldır</B>
                   </>);
                 }
+              } else if (p?.k === "awning") {
+                const aw = (base.floors[0].awnings ?? []).find((x) => x.id === p.id);
+                if (aw) {
+                  const set = (q: Partial<typeof aw>) => run(() => we.patch(0, (fl) => ({ ...fl, awnings: (fl.awnings ?? []).map((x) => (x.id === aw.id ? { ...x, ...q } : x)) }), "Kahve alanı güncellendi."));
+                  body = (<>
+                    <b>☕ Kahve alanı</b>
+                    <div className="wctxrow">Tente (manivela):<button className={aw.open ? "on" : ""} onClick={() => { set({ open: true }); setSty((v) => ({ ...v, cafeOpen: true })); }}>Açık</button><button className={!aw.open ? "on" : ""} onClick={() => { set({ open: false }); setSty((v) => ({ ...v, cafeOpen: false })); }}>Kapalı</button></div>
+                    <div className="wctxrow">Masa + sandalye:<button className={aw.table ? "on" : ""} onClick={() => set({ table: true })}>Var</button><button className={!aw.table ? "on" : ""} onClick={() => set({ table: false })}>Yok</button></div>
+                    <div className="wctxrow">Kumaş:{["#5d6166", "#2f5d8a", "#8b2e2e", "#d9c9a0", "#3f6b2a"].map((c) => <button key={c} className={aw.color === c ? "on" : ""} style={{ background: c, width: 26, height: 26 }} onClick={() => set({ color: c })} aria-label={c} />)}</div>
+                    <div className="wctxrow">Derinlik:{[2, 2.8, 3.6].map((d) => <button key={d} className={Math.abs(aw.d - d) < 0.05 ? "on" : ""} onClick={() => set({ d })}>{f2(d)}</button>)}m</div>
+                    <div className="wctxrow">Genişlik:{[3, 4, 5].map((w2) => <button key={w2} className={Math.abs(aw.w - w2) < 0.05 ? "on" : ""} onClick={() => set({ w: w2 })}>{w2}</button>)}m</div>
+                    <B danger on={() => { we.patch(0, (fl) => ({ ...fl, awnings: (fl.awnings ?? []).filter((x) => x.id !== aw.id) }), "Kahve alanı kaldırıldı."); setSty((v) => ({ ...v, cafe: false })); }}>🗑 Kahve alanını kaldır</B>
+                  </>);
+                }
               } else if (p?.k === "room") {
                 const r = flM.rooms.find((x) => x.id === p.id);
                 body = (<>
@@ -441,7 +462,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                 const po = ed?.floors[0]?.porches?.[0];
                 const setCols = (n: number) => {
                   if (!(n >= 2 && n <= 20)) return;
-                  we.patchAll((f) => { const q = f.floors[0].porches?.[0]; if (q) q.cols = n; return f; }, `Sundurma direk sayısı ${n} oldu.`);
+                  we.patchAll((f) => { const q = f.floors[0].porches?.[0]; if (q) { q.cols = n; q.colX = undefined; } return f; }, `Sundurma direk sayısı ${n} oldu.`);
                   setSty((v) => ({ ...v, porch: v.porch === "none" ? "arch" : v.porch, pcols: n }));
                 };
                 const remove = () => {
@@ -462,7 +483,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                     const fl0 = f.floors[0], pc = fl0.porches?.[0], w = pc && fl0.walls.find((q) => q.id === pc.wall);
                     if (pc && w) {
                       const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
-                      pc.w = Math.round((L - 0.1) * 10) / 10; pc.pos = L / 2; pc.arch = true; pc.roof = sty.proof; pc.concrete = true; pc.d = 2.4; pc.rail = "none"; pc.seat = false; pc.deco = sty.pdeco;
+                      pc.w = Math.round((L - 0.1) * 10) / 10; pc.pos = L / 2; pc.arch = true; pc.roof = sty.proof; pc.concrete = true; pc.d = 2.4; pc.rail = sty.prail; pc.seat = false; pc.deco = sty.pdeco;
                       pc.cols = n0 >= 2 ? n0 : Math.max(2, Math.round(pc.w / 2.6) + 1) + (Math.max(2, Math.round(pc.w / 2.6) + 1) % 2);
                       fl0.stairs = fl0.stairs.filter((q) => !q.ext);
                     }
@@ -482,9 +503,33 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                           <button onClick={() => setCols((po.cols ?? 4) + 1)} aria-label="Direk artır">+</button>
                         </label>
                         <button className="danger" onClick={remove}>🗑 Sundurmayı çıkar</button>
+                        <button onClick={() => we.patchAll((f) => { const q = f.floors[0].porches?.[0]; if (q) q.colX = undefined; return f; }, "Direkler eşit dağıtıldı.")}>↔ Eşit dağıt</button>
+                        <span className="muted small">Direği 2D planda tutup kaydır.</span>
                       </div>
                     ) : (
                       <div className="row"><button onClick={add}>➕ Sundurma ekle</button><span className="muted small">Giriş tarafındaki dış duvara eklenir.</span></div>
+                    )}
+                  </div>
+                );
+              })()}
+              {(() => {
+                const aw = ed?.floors[0]?.awnings?.[0];
+                const remove = () => { we.patchAll((f) => { f.floors[0].awnings = []; return f; }, "Kahve alanı kaldırıldı. Beğenmezsen Geri al."); setSty((v) => ({ ...v, cafe: false })); };
+                const add = () => {
+                  we.patchAll((f) => { if (!addAwning(f, sty.cafeOpen)) return f; return f; }, "Kahve alanı eklendi: tente + masa-sandalye. Manivelayla aç/kapat.");
+                  setSty((v) => ({ ...v, cafe: true }));
+                };
+                const toggle = () => { we.patchAll((f) => { const q = f.floors[0].awnings?.[0]; if (q) q.open = !q.open; return f; }, aw?.open ? "Tente kapandı." : "Tente açıldı."); setSty((v) => ({ ...v, cafeOpen: !(aw?.open ?? v.cafeOpen) })); };
+                return (
+                  <div className="wedhouse">
+                    <b>☕ Kahve alanı (tente + masa)</b>
+                    {aw ? (
+                      <div className="row">
+                        <button onClick={toggle}>{aw.open ? "🔽 Tenteyi kapat (manivela)" : "🔼 Tenteyi aç (manivela)"}</button>
+                        <button className="danger" onClick={remove}>🗑 Kaldır</button>
+                      </div>
+                    ) : (
+                      <div className="row"><button onClick={add}>➕ Kahve alanı ekle</button><span className="muted small">Salon tarafındaki dış duvara eklenir.</span></div>
                     )}
                   </div>
                 );
@@ -731,7 +776,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               <label className="wchk"><input type="checkbox" checked={s.furnish} onChange={(e) => upd({ furnish: e.target.checked })} /> Eşyaları da yerleştir</label>
               <h3>Görünüm</h3>
               <label className="wchk"><input type="checkbox" checked={sty.on} onChange={(e) => setSty({ ...sty, on: e.target.checked })} /> Hazır dış görünüm uygula (cephe, pencere, çit…)</label>
-              {sty.on && STY_ROWS.filter((row) => !((row.k === "pfull" || row.k === "proof" || row.k === "pdeco") && sty.porch === "none")).map((row) => (
+              {sty.on && STY_ROWS.filter((row) => !((row.k === "pfull" || row.k === "proof" || row.k === "pdeco" || row.k === "prail") && sty.porch === "none") && !(row.k === "cafeOpen" && !sty.cafe)).map((row) => (
                 <div key={row.k} className="qhrow">
                   <h4>{row.t}</h4>
                   <div className="wzchips">

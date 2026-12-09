@@ -15,6 +15,7 @@ import type { Balcony } from "./types";
 import { LAND, stairBox, stairLocal, stairRise, stairSteps, TREAD } from "./stairs";
 import { buildStages, floorCols, reached } from "./stages";
 import { defaultBuild } from "./types";
+import { porchColXs, porchStepX } from "./porch";
 
 /** 3B görünüm ayarları */
 export type V3 = {
@@ -929,15 +930,8 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
     add(p.w + 0.06, 0.06, p.d + 0.03, 0, H - 0.03, zc + 0.015, deckM);
     // basamaklar: döşeme son basamak sayılır; alçak (≤22 cm) verandada basamak yok
     const n = H <= 0.22 ? 0 : Math.max(2, Math.round(H / 0.17));
-    const bay = (p.w - 0.4) / Math.max(1, p.cols - 1); // iki sütun arası açıklık
-    let stepX = 0;
-    let sw = Math.min(2.2, p.w * 0.4);
-    if (p.steps === "side") stepX = -p.w / 2 + sw / 2 + 0.15;
-    else if (p.cols === 3) {
-      // 3 sütunda ortadaki sütun girişin önüne gelmesin: basamak sol açıklığın ortasına
-      stepX = -(p.w - 0.4) / 4;
-      sw = Math.min(sw, Math.max(0.9, bay - 0.5));
-    }
+    const sw = Math.min(2.2, p.w * 0.4);
+    const stepX = porchStepX(fl, p);
     const stepM = p.concrete ? m.concrete : m.plinth;
     for (let k = 1; k < n; k++) {
       const topY = H - (k * H) / n;
@@ -948,7 +942,7 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
     // sütunlar + çatı
     const top = base + (fl.height ?? 2.8);
     if (p.cols > 0) {
-      const xs = Array.from({ length: p.cols }, (_, i) => (p.cols === 1 ? 0 : -p.w / 2 + 0.2 + (i * (p.w - 0.4)) / (p.cols - 1)));
+      const xs = porchColXs(fl, p);
       for (const x of xs) {
         const ch = top - H - 0.3;
         add(0.28, 0.12, 0.28, x, H + 0.06, z1 - 0.2, white);
@@ -1081,6 +1075,93 @@ function buildPorches(fl: Floor, base: number, f: FullData, m: Mats, g: THREE.Gr
         }
       }
     }
+    g.add(grp);
+  }
+}
+
+/** kahve alanı: duvara bağlı açılır-kapanır tente (manivelalı) + sofra takımı */
+function buildAwnings(fl: Floor, base: number, m: Mats, g: THREE.Group) {
+  const bm = balMats() as Record<string, THREE.Material>;
+  const mat = (key: string, color: string, rough = 0.7) => (bm[key] ??= Object.assign(new THREE.MeshStandardMaterial({ color, roughness: rough }), { userData: { shared: true } }));
+  const dark = mat("awnDark", "#2c2e31", 0.5), wood = mat("awnWood", "#9b7447", 0.8), chairM = mat("awnChair", "#7c766b", 0.9), stone = mat("awnStone", "#b9b4a8", 0.9);
+  const rug = mat("awnRug", "#d8cfbd", 1), pot = mat("awnPot", "#4a4d50", 0.8), leaf = mat("awnLeaf", "#4d7a3a", 0.9);
+  for (const a of fl.awnings ?? []) {
+    const w = fl.walls.find((q) => q.id === a.wall);
+    if (!w) continue;
+    const r = balconyRect(w, { ...a, rail: "bars", railH: 1, slabT: 0.15 } as Balcony);
+    const grp = new THREE.Group();
+    grp.userData = { pick: "awning", id: a.id };
+    grp.position.set(r.c.x, 0, r.c.y);
+    grp.rotation.y = -Math.atan2(r.u.y, r.u.x);
+    const s = a.side;
+    const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, mt: THREE.Material, rx = 0) => {
+      const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mt);
+      me.position.set(x, y, s * z);
+      me.rotation.x = rx;
+      me.castShadow = true;
+      me.receiveShadow = true;
+      grp.add(me);
+      return me;
+    };
+    const cyl = (rad: number, h: number, x: number, y: number, z: number, mt: THREE.Material, axis: "x" | "y" = "y") => {
+      const me = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, h, 20), mt);
+      me.position.set(x, y, s * z);
+      if (axis === "x") me.rotation.z = Math.PI / 2;
+      me.castShadow = true;
+      grp.add(me);
+      return me;
+    };
+    const z0 = r.o0, z1 = r.o0 + a.d, zc = (z0 + z1) / 2;
+    const fabric = mat("awnFab" + a.color, a.color, 0.85);
+    // taş döşeme
+    add(a.w, 0.06, a.d, 0, 0.03, zc, stone);
+    // tente: duvarda yuvarlak mil (kapalıyken kumaş sarılı), açıkken eğimli kumaş + yan kollar + ön tutma çubuğu
+    const ym = base + 2.5, rr = 0.07;
+    if (!a.open) {
+      cyl(0.13, a.w - 0.1, 0, ym, z0 + 0.14, fabric, "x");
+      add(a.w - 0.1, 0.05, 0.3, 0, ym + 0.14, z0 + 0.15, dark);
+    } else {
+      const drop = Math.min(0.75, a.d * 0.28), run = a.d - 0.12, len = Math.hypot(run, drop), ang = s * Math.atan2(drop, run);
+      cyl(rr, a.w, 0, ym, z0 + 0.1, dark, "x");
+      add(a.w, 0.018, len, 0, ym - drop / 2 + 0.01, z0 + 0.1 + run / 2, fabric, ang);
+      // dalgalı alt kenar: küçük yarım daireler yerine ince şerit + sarkan ön pervaz
+      add(a.w, 0.2, 0.02, 0, ym - drop - 0.1, z1 - 0.02, fabric);
+      for (const sx of [-1, 1]) add(0.04, 0.04, len, sx * (a.w / 2 - 0.08), ym - drop / 2 - 0.03, z0 + 0.1 + run / 2, dark, ang);
+      add(a.w, 0.05, 0.05, 0, ym - drop - 0.04, z1 - 0.04, dark);
+    }
+    // manivela: soldan duvara bağlı sarkan çubuk + kol
+    const cx = -a.w / 2 - 0.12;
+    cyl(0.04, 0.12, cx + 0.06, ym, z0 + 0.1, dark, "x");
+    cyl(0.012, ym - 1.15, cx, (ym + 1.15) / 2, z0 + 0.1, dark);
+    add(0.025, 0.025, 0.28, cx, 1.15, z0 + 0.24, dark);
+    cyl(0.03, 0.05, cx, 1.15, z0 + 0.4, dark);
+    // sofra takımı
+    if (a.table) {
+      const tz = zc + 0.1;
+      add(Math.min(a.w - 0.4, 3.2), 0.012, Math.min(a.d - 0.4, 2.4), 0, 0.065, tz, rug);
+      const tw = Math.min(1.8, a.w - 1.2), td = 0.9;
+      add(tw, 0.05, td, 0, 0.77, tz, wood);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(0.06, 0.72, 0.06, dx * (tw / 2 - 0.1), 0.42, tz + dz * (td / 2 - 0.1), dark);
+      const n = tw > 1.5 ? 2 : 1;
+      for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
+        const x = n === 1 ? 0 : (i === 0 ? -1 : 1) * tw * 0.25, z = tz + side * (td / 2 + 0.28);
+        add(0.45, 0.05, 0.45, x, 0.5, z, chairM);
+        add(0.45, 0.42, 0.05, x, 0.74, z + side * 0.21, chairM);
+        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(0.04, 0.46, 0.04, x + dx * 0.19, 0.28, z + dz * 0.19, dark);
+      }
+      // iki ucu: sandalye
+      for (const side of [-1, 1]) { const x = side * (tw / 2 + 0.3);
+        add(0.45, 0.05, 0.45, x, 0.5, tz, chairM);
+        add(0.05, 0.42, 0.45, x + side * 0.21, 0.74, tz, chairM);
+        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(0.04, 0.46, 0.04, x + dx * 0.19, 0.28, tz + dz * 0.19, dark);
+      }
+    }
+    // saksılar: duvar dibinde sağ köşe
+    cyl(0.26, 0.5, a.w / 2 - 0.35, 0.31, z0 + 0.35, pot);
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), leaf);
+    bush.position.set(a.w / 2 - 0.35, 0.75, s * (z0 + 0.35));
+    bush.castShadow = true;
+    grp.add(bush);
     g.add(grp);
   }
 }
@@ -2572,7 +2653,7 @@ export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plan
       if (R("walls", i)) buildWalls(fl, bases[i], m, false, fg, i, R("fit", i));
       if (R("slab", i)) buildSlab(fl, fl, bases[i] + fl.height, plain, fg, plain.concrete, bld.slabT);
       if (R("walls", i)) buildBalconies(fl, bases[i], plain, fg);
-      if (R("walls", i) && i === 0) buildPorches(fl, bases[i], f, plain, fg);
+      if (R("walls", i) && i === 0) { buildPorches(fl, bases[i], f, plain, fg); buildAwnings(fl, bases[i], plain, fg); }
       continue;
     }
     if (i === firstWalls) buildPlinth(f, i, plain, fg);
@@ -2583,7 +2664,7 @@ export function buildHouse(f: FullData, fi: number, v: V3, secPlane?: THREE.Plan
     // alt kattan çıkan merdivenin boşluğu çevresine korkuluk (çıkış ucu açık)
     if (i > 0) for (const st of f.floors[i - 1].stairs.filter((q) => !q.ext)) holeRail(st, f.floors[i - 1].height, bases[i], fg);
     buildBalconies(fl, bases[i], plain, fg);
-    if (i === 0) buildPorches(fl, bases[i], f, plain, fg);
+    if (i === 0) { buildPorches(fl, bases[i], f, plain, fg); buildAwnings(fl, bases[i], plain, fg); }
     if (v.items) for (const it of fl.items) buildItem(it, bases[i], m, fg);
     if (bld.topSlab && i === topWalls && !v.cut) buildSlab(fl, fl, bases[i] + fl.height, plain, fg, undefined, bld.slabT);
   }

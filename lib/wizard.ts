@@ -53,6 +53,10 @@ export type WSpec = {
   layoutStair?: { x: number; y: number; rot: number; mirror?: boolean };
   /** hazır tasarım: ayrı daire girişlerinde dış kapının x yeri (ana blok koordinatı) */
   layoutEntryX?: number;
+  /** ön sıra (güney) oda derinliği, m (verilirse oda alanlarından hesaplanan oran yerine kullanılır) */
+  southD?: number;
+  /** ayrı dairelerde giriş/merdiven holünün sol kenarı, evin sol iç kenarından m (verilmezse ortada) */
+  holX?: number;
 };
 /** elle verilen hücre (ana blok koordinatı, m) */
 export type LayoutCell = { x0: number; y0: number; x1: number; y1: number; type: RoomType | "hol"; name?: string; hub?: boolean; turn?: 0 | 1 | 2 | 3 };
@@ -97,10 +101,10 @@ export function wizardSpec(): WSpec {
   const d = defaultSpec();
   const r = (type: RoomType, w: number, dd: number): WRoom => ({ id: newId(), type, w, d: dd });
   return {
-    ...d, autoSize: false, houseW: 16, houseD: 12, corridor: true, apartments: true, floors: 2, innerStair: true, roof: "hip", pitch: 25, plinth: 0.45,
+    ...d, autoSize: false, houseW: 17, houseD: 10.5, southD: 4.25, holX: 10.25, corridor: true, apartments: true, floors: 2, innerStair: true, roof: "hip", pitch: 25, plinth: 0.45,
     rooms: [
-      [r("salon", 6, 5), r("mutfak", 4, 5), { ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, r("calisma", 3.5, 4), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
-      [{ ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, r("yatak", 4, 4.5), r("cocuk", 3.5, 4.5), r("banyo", 2.5, 3), r("wc", 1.5, 2)],
+      [r("salonmutfak", 10, 4), { ...r("calisma", 3, 4), band: "S" }, { ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, { ...r("yatak", 4, 4), band: "N" }, r("banyo", 2.5, 3), r("wc", 1.5, 2)],
+      [{ ...r("yatak", 4.5, 4.5), band: "N" }, { ...r("ebeveyn", 2.2, 2.6), band: "N" }, { ...r("yatak", 5, 4), band: "S" }, { ...r("cocuk", 5, 4), band: "S" }, { ...r("calisma", 5, 4), band: "S" }, r("banyo", 2.5, 3), r("wc", 1.5, 2)],
     ],
   };
 }
@@ -244,6 +248,7 @@ export function generate(s: WSpec): WResult {
   const tot0 = f0rooms[0].reduce((a, r) => a + area(r), 0) + (multi ? 9 : 0);
   let ds0 = D * Math.min(0.62, Math.max(0.38, south0 / tot0));
   if (multi) ds0 = Math.min(Math.max(ds0, 3.7), D - 2);
+  if (s.southD && f0split.north.length) ds0 = Math.min(Math.max(s.southD, 2.5), D - 2);
   if (!f0split.north.length) ds0 = D;
 
   const floors: Floor[] = [];
@@ -311,7 +316,7 @@ export function generate(s: WSpec): WResult {
         const sum = list.reduce((a, r) => a + area(r), 0) || 1;
         if (withHol && holMid && list.length >= 2) {
           // odaların yarısı solda, merdiven holü ortada, kalanı sağda
-          const hx0 = Math.max(1.5, Math.min(blk.w - HW - 1.5, blk.w / 2 - APT_PATH / 2)); // giriş yolu evin ortasında
+          const hx0 = Math.max(1.5, Math.min(blk.w - HW - 1.5, s.holX ?? blk.w / 2 - APT_PATH / 2)); // giriş yolu evin ortasında
           let acc = 0, k = 0;
           while (k < list.length && acc + area(list[k]) / 2 <= sum / 2) { acc += area(list[k]); k++; }
           const L = list.slice(0, k), R = list.slice(k);

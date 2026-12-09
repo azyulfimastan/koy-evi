@@ -25,7 +25,8 @@ export type Pick3 =
   | { k: "op"; id: string; floor: number }
   | { k: "stair"; id: string; floor: number }
   | { k: "balcony"; id: string; floor: number }
-  | { k: "porch"; id: string; floor: number };
+  | { k: "porch"; id: string; floor: number }
+  | { k: "awning"; id: string; floor: number };
 
 export type Walk = { x: number; y: number; floor: number; yaw: number } | null;
 
@@ -536,7 +537,7 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
         } else if (pk?.pick === "room" && pk.ids && h.faceIndex != null) {
           emit({ k: "room", id: pk.ids[h.faceIndex], floor: fl });
         } else if (pk?.pick === "item") emit({ k: "item", id: pk.id!, floor: fl });
-        else if ((pk?.pick === "stair" || pk?.pick === "balcony" || pk?.pick === "porch") && fl >= 0) emit({ k: pk.pick, id: pk.id!, floor: fl });
+        else if ((pk?.pick === "stair" || pk?.pick === "balcony" || pk?.pick === "porch" || pk?.pick === "awning") && fl >= 0) emit({ k: pk.pick, id: pk.id!, floor: fl });
         else if (pk?.pick === "env") emit({ k: "env", id: pk.id! });
         else if (pk?.pick === "roof") emit({ k: "roof" });
         else if (fl >= 0 && h.face && h.face.normal.y > 0.5) {
@@ -960,7 +961,7 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
         const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
         outline(new THREE.BoxGeometry(o.w, o.h, w.t + 0.08), w.a.x + ((w.b.x - w.a.x) * o.pos) / L, bases[sel2.floor] + o.sill + o.h / 2, w.a.y + ((w.b.y - w.a.y) * o.pos) / L, -Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x));
       }
-    } else if (sel2.k === "stair" || sel2.k === "balcony" || sel2.k === "porch") {
+    } else if (sel2.k === "stair" || sel2.k === "balcony" || sel2.k === "porch" || sel2.k === "awning") {
       let obj: THREE.Object3D | null = null;
       a.root.traverse((q) => { if (!obj && q.userData.pick === sel2.k && q.userData.id === sel2.id) obj = q; });
       if (obj) {

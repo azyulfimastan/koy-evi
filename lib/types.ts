@@ -83,6 +83,19 @@ export type Floor = {
   balconies?: Balcony[];
   /** giriş verandası / ön teras (zemin kat) */
   porches?: Porch[];
+  /** kahve alanı: duvara bağlı açılır-kapanır tente + masa/sandalye (zemin kat) */
+  awnings?: Awning[];
+};
+export type Awning = {
+  id: string;
+  wall: string;
+  pos: number; // duvar başından merkeze (m)
+  w: number; // duvar boyunca (m)
+  d: number; // dışarı (m)
+  side: 1 | -1;
+  open: boolean; // tente açık mı (manivela)
+  color: string; // kumaş rengi
+  table: boolean; // masa + sandalyeler
 };
 export type Porch = {
   id: string;
@@ -104,6 +117,8 @@ export type Porch = {
   concrete?: boolean;
   /** dekoratif oturma: koltuk + yastıklar + sehpa + puflar + masa ve sandalyeler */
   deco?: boolean;
+  /** sütun konumları: duvar boyunca, veranda ortasından (m); verilmezse eşit aralık (kapı önü boş) */
+  colX?: number[];
 };
 export type Roof = {
   kind: "none" | "gable" | "hip" | "pyramid" | "halfhip" | "mansard" | "shed" | "flat"; // none = çatı yok (varsayılan)

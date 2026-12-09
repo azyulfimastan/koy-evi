@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Floor, FullData, Pt } from "@/lib/types";
 import { uid } from "@/lib/types";
-import type { Wall } from "@/lib/types";
+import type { Balcony, Wall } from "@/lib/types";
+import { balconyRect } from "@/lib/balcony";
+import { porchColXs } from "@/lib/porch";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
 import type { RoomBox } from "@/lib/roomOps";
@@ -359,7 +361,8 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   };
   const circlePts = (c: Pt, r: number) => { const n = Math.max(12, Math.min(48, Math.round(r * 8))); return Array.from({ length: n }, (_, i) => ({ x: r3(c.x + r * Math.cos((i / n) * Math.PI * 2)), y: r3(c.y + r * Math.sin((i / n) * Math.PI * 2)) })); };
   const [gs, setGs] = useState<{ grp: string; dx: number; dy: number } | null>(null);
-  const drag = useRef<null | { k: "grp"; grp: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "stair"; id: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean } | { k: "marq"; a: Pt; moved: boolean } | { k: "op"; id: string; wall: string; moved: boolean; off: number; pos?: number }>(null);
+  const drag = useRef<null | { k: "grp"; grp: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "stair"; id: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean } | { k: "marq"; a: Pt; moved: boolean } | { k: "op"; id: string; wall: string; moved: boolean; off: number; pos?: number } | { k: "col"; id: string; i: number; xs: number[]; moved: boolean }>(null);
+  const [colLive, setColLive] = useState<{ id: string; xs: number[] } | null>(null);
   const [opLive, setOpLive] = useState<{ id: string; pos: number } | null>(null);
   const [multi, setMulti] = useState<string[]>([]);
   const [box, setBox] = useState<{ a: Pt; b: Pt } | null>(null);
@@ -464,6 +467,18 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
       setPoly([...(poly ?? []), q]);
       return;
     }
+    if (fi === 0) {
+      // veranda sütunu: basılı tutup veranda boyunca kaydır
+      for (const pc of fl.porches ?? []) {
+        const w = fl.walls.find((q) => q.id === pc.wall);
+        if (!w) continue;
+        const r = balconyRect(w, pc as unknown as Balcony), xs = porchColXs(fl, pc);
+        for (let i = 0; i < xs.length; i++) {
+          const q = r.P(xs[i], r.o0 + pc.d - 0.2);
+          if (Math.hypot(p.x - q.x, p.y - q.y) * s < 11) { setSel(null); st.setSelW(null); setMulti([]); drag.current = { k: "col", id: pc.id, i, xs, moved: false }; return; }
+        }
+      }
+    }
     {
       // kapı / pencere: basılı tutup duvar boyunca kaydır
       let hit: { o: Opening; t: number } | null = null, bd = Math.max(8 / s, 0.12);
@@ -514,6 +529,20 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const d = drag.current;
     if (!d && tool === "place" && st.preset) { const c = sn(p); const [n, w, dd] = st.preset; setGhost({ pts: roomRect(c, w, dd, ed!.defT, th), label: `${n} ${fm(w)}×${fm(dd)}`, ok: true }); return; }
     if (!d) { if (tool === "poly" || tool === "line" || tool === "circle" || tool === "rect") setHov(polySnap(p)); if (tool === "trim") setHovW(wallAt(p, 10)); return; }
+    if (d.k === "col") {
+      const pc = fl.porches?.find((q) => q.id === d.id), w = pc && fl.walls.find((q) => q.id === pc.wall);
+      if (!pc || !w) return;
+      const r = balconyRect(w, pc as unknown as Balcony);
+      const du = (p.x - r.c.x) * r.u.x + (p.y - r.c.y) * r.u.y;
+      if (!d.moved && Math.abs(du - d.xs[d.i]) * s < 4) return;
+      d.moved = true;
+      const lim = pc.w / 2 - 0.2;
+      const xs = d.xs.slice();
+      xs[d.i] = r3(Math.min(lim, Math.max(-lim, Math.round(du / 0.05) * 0.05)));
+      d.xs = xs;
+      setColLive({ id: d.id, xs });
+      return;
+    }
     if (d.k === "op") {
       const o = fl.openings.find((q) => q.id === d.id), w = fl.walls.find((q) => q.id === d.wall);
       if (!o || !w) return;
@@ -585,7 +614,13 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     setGhost(null);
     setBox(null);
     setOpLive(null);
+    setColLive(null);
     if (!d || !d.moved) return;
+    if (d.k === "col") {
+      const xs = d.xs.slice().sort((a, b) => a - b);
+      patch(fi, (f) => ({ ...f, porches: (f.porches ?? []).map((q) => (q.id === d.id ? { ...q, cols: xs.length, colX: xs } : q)) }), "Direk yeri değişti. Beğenmezsen Geri al.");
+      return;
+    }
     if (d.k === "op") {
       const o = fl.openings.find((q) => q.id === d.id);
       if (!o || d.pos === undefined) return;
@@ -756,6 +791,30 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
         const op = opLive && opLive.id === o.id ? opLive.pos : o.pos;
         const a = { x: w.a.x + ux * (op - o.w / 2), y: w.a.y + uy * (op - o.w / 2) }, b = { x: w.a.x + ux * (op + o.w / 2), y: w.a.y + uy * (op + o.w / 2) };
         return (<g key={o.id}><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke="#fffdf6" strokeWidth={Math.max(2, w.t * s + 1)} /><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke={o.kind === "window" ? "#4a90c8" : "#a0623a"} strokeWidth={2} /></g>);
+      })}
+      {fi === 0 && (fl.porches ?? []).map((pc) => {
+        const w = fl.walls.find((q) => q.id === pc.wall);
+        if (!w) return null;
+        const r = balconyRect(w, pc as unknown as Balcony);
+        const xs = colLive && colLive.id === pc.id ? colLive.xs : porchColXs(fl, pc);
+        return (
+          <g key={"pc" + pc.id}>
+            <polygon points={r.pts.map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill="rgba(180,170,150,.25)" stroke="#8a8274" strokeWidth={1.2} strokeDasharray="5 3" pointerEvents="none" />
+            {xs.map((x, i) => { const q = r.P(x, r.o0 + pc.d - 0.2); return <circle key={i} cx={X(q.x)} cy={Y(q.y)} r={Math.max(5, 0.14 * s)} fill="#fff" stroke="#d9822b" strokeWidth={2} style={{ cursor: "ew-resize" }} />; })}
+          </g>
+        );
+      })}
+      {fi === 0 && (fl.awnings ?? []).map((a) => {
+        const w = fl.walls.find((q) => q.id === a.wall);
+        if (!w) return null;
+        const r = balconyRect(w, a as unknown as Balcony);
+        const m = r.P(0, r.o0 + a.d / 2);
+        return (
+          <g key={"aw" + a.id} pointerEvents="none">
+            <polygon points={r.pts.map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill="rgba(93,97,102,.14)" stroke="#5d6166" strokeWidth={1.2} strokeDasharray="6 3" />
+            <text x={X(m.x)} y={Y(m.y) + 4} fontSize={12} fontWeight={600} textAnchor="middle" fill="#3d4044">☕ Kahve alanı</text>
+          </g>
+        );
       })}
       {fl.stairs.map((q) => {
         const cs = sCorners(q), b = sBox(q), a = (q.rot * Math.PI) / 180;
