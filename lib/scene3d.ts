@@ -1190,6 +1190,15 @@ function buildBalconies(fl: Floor, base: number, m: Mats, g: THREE.Group) {
     add(0.03, b.slabT + 0.02, b.d, -b.w / 2 - 0.005, -b.slabT / 2, (z0 + z1) / 2, bm.fascia);
     add(0.03, b.slabT + 0.02, b.d, b.w / 2 + 0.005, -b.slabT / 2, (z0 + z1) / 2, bm.fascia);
     add(b.w - 0.04, 0.012, b.d - 0.02, 0, 0.006, (z0 + z1) / 2, bm.tile);
+    // dış uçta zemine inen direkler (altı sundurma gibi örtülü kalır)
+    if (b.posts && base > b.slabT + 0.05) {
+      const ph = base - b.slabT, pz = z1 - 0.14;
+      for (let k = 0; k < b.posts; k++) {
+        const px = b.posts === 1 ? 0 : -b.w / 2 + 0.14 + ((b.w - 0.28) * k) / (b.posts - 1);
+        add(0.14, ph, 0.14, px, -b.slabT - ph / 2, pz, bm.dark);
+        add(0.24, 0.05, 0.24, px, -base + 0.025, pz, m.concrete);
+      }
+    }
     const H = b.railH;
     const rail = b.rail ?? "concglass";
     // korkuluk: ön ve iki yan

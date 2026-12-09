@@ -42,6 +42,8 @@ export type Balcony = {
   rail: "bars" | "glass" | "solid" | "concglass" | "hbar" | "wood";
   railH: number;
   slabT: number;
+  /** dış uçta zemine inen taşıyıcı direk sayısı (0/yok = konsol) */
+  posts?: number;
 };
 export type Shape = "rect" | "round" | "bed" | "sofa" | "chair" | "cooker" | "sink" | "toilet" | "tub" | "shower" | "rug" | "stove" | "wardrobe";
 export type CatItem = { key: string; name: string; cat: string; w: number; d: number; h: number; shape: Shape; color: string; elev?: number };

@@ -6,7 +6,7 @@ import type { EnvObj, FullData, Opening, Wall } from "./types";
 /* Hazır tasarımlar: 14 × 10 m, 2 kat, alt ve üst kat aynı sistem.
    Her katta 10 × 4 salon-mutfak + 3 oda + ayrı banyo ve WC + ebeveyn banyosu; iç merdiven; üst katta 2 balkon. */
 
-export type PresetSty = { look?: string; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean };
+export type PresetSty = { look?: string; rail?: "glass" | "concglass" | "hbar" | "wood" | "solid"; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean };
 export type PresetDef = {
   id: number;
   name: string;
@@ -125,10 +125,11 @@ const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
   27: { kind: "rect", ext: 1 }, 33: { kind: "oval", ext: 7 }, 39: { kind: "rect", ext: 6 }, 45: { kind: "oval", ext: 0 }, 51: { kind: "rect", ext: 2 }, 57: { kind: "oval", ext: 7 },
   63: { kind: "oval", ext: 3 }, 69: { kind: "rect", ext: 8 }, 75: { kind: "oval", ext: 4 }, 81: { kind: "rect", ext: 9 }, 87: { kind: "oval", ext: 5 }, 93: { kind: "rect", ext: 3 }, 99: { kind: "oval", ext: 1 },
 };
-export const PRESET_COUNT = 122;
+export const PRESET_COUNT = 123;
 
 function makePreset(i: number): PresetDef {
   if (i === 121) return make122();
+  if (i === 122) return make123();
   if (i >= 100) return makeNew(i - 100);
   const j = i - 22; // 22'den sonrakiler: çatı, görünüm, balkon ve sundurma çeşitleri
   const more = j >= 0;
@@ -366,6 +367,26 @@ function make122(): PresetDef {
     sty: { ...ext.sty, look: LOOKS[3] },
     garden: ext.garden,
     area: { a0: 140, a1: 140 },
+  };
+}
+
+/** 123: 122'nin planı; girişin üstünden üst kattan çıkan, evden dışarı uzanan ve zemine direkle inen ahşap korkuluklu balkon (girişe sundurma görevi görür) */
+function make123(): PresetDef {
+  const p = make122();
+  const ext = EXTS[7]; // sundurmasız sade giriş: sundurmayı balkon yapar
+  return {
+    ...p,
+    id: 123,
+    name: "Tasarım 123",
+    desc: "122'nin planı · girişin üstünde dışarı uzanan balkon (ahşap korkuluk, 2 direk) girişe sundurma olur",
+    ext: `Giriş üstünde 2,6 × 3,6 m uzun balkon, altı sundurma · Kırma çatı`,
+    spec: {
+      ...p.spec,
+      // giriş holü x 9,7–11,6 → merkez 10,65; balkon evden dik, dışarı doğru
+      balconies: [{ id: newId(), floor: 1, side: "S", w: 2.6, d: 3.6, at: 10.65, posts: 2, rail: "wood" }, { id: newId(), floor: 1, side: "W", w: 3, d: 1.5 }],
+    },
+    sty: { ...ext.sty, look: LOOKS[3], rail: "wood" },
+    garden: ext.garden,
   };
 }
 

@@ -6,7 +6,7 @@ import { placeExtStair } from "./stairs";
 /* Sihirbaz: girilen rakamlardan (oda, kat, balkon, çatı) otomatik ev üretir. */
 export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj" | "hol" | "ebeveyn" | "giyinme";
 export type WRoom = { id: string; type: RoomType; w: number; d: number; band?: "S" | "N"; block?: number; turn?: 0 | 1 | 2 | 3 /* eşya yönü: 0 normal, 1 yatay ayna, 2 dikey ayna, 3 ikisi (180°) */ };
-export type WBalcony = { id: string; floor: number; side: "N" | "E" | "S" | "W"; w: number; d: number };
+export type WBalcony = { id: string; floor: number; side: "N" | "E" | "S" | "W"; w: number; d: number; /** balkon merkezinin ev eksenindeki konumu (S/N: x, E/W: y); yoksa en uzun dış duvarın ortası */ at?: number; /** dış uçta zemine inen direk sayısı */ posts?: number; /** korkuluk modeli */ rail?: NonNullable<Floor["balconies"]>[number]["rail"] };
 export type Side = "N" | "E" | "S" | "W";
 /** Kanat: bir bloğun bir cephesine eklenen dikdörtgen. to: bağlandığı blok (0 = ana blok, 1 = 1. kanat...) */
 export type WWing = { id: string; to: number; side: Side; align: number; w: number; d: number; /** true: kanat yalnız üst katta (alt katta yok → üst kat çıkıntı/konsol yapar) */ upper?: boolean };
@@ -574,14 +574,21 @@ export function generate(s: WSpec): WResult {
     const balconies: NonNullable<Floor["balconies"]> = [];
     const usedSide = new Set<Side>();
     for (const b of balsHere) {
-      let best: { pc: Piece } | null = null;
-      blocks.forEach((_, bi) => (pieces.get(`${bi}${b.side}`) ?? []).forEach((pc) => { if (pc.ext && (!best || pc.e1 - pc.e0 > best.pc.e1 - best.pc.e0)) best = { pc }; }));
-      const bp = best as { pc: Piece } | null;
+      let best: { pc: Piece; e?: number } | null = null;
+      blocks.forEach((bl, bi) => (pieces.get(`${bi}${b.side}`) ?? []).forEach((pc) => {
+        if (!pc.ext) return;
+        if (b.at !== undefined) {
+          const e = eOf(bl, b.side, b.side === "S" || b.side === "N" ? { x: b.at, y: bl.y } : { x: bl.x, y: b.at });
+          if (e >= pc.e0 && e <= pc.e1) best = { pc, e };
+        } else if (!best || pc.e1 - pc.e0 > best.pc.e1 - best.pc.e0) best = { pc };
+      }));
+      const bp = best as { pc: Piece; e?: number } | null;
       if (!bp || bp.pc.e1 - bp.pc.e0 < 1.6) { warnings.push(`${floorName(fi)}: ${SIDE_TR[b.side]} cephede balkon için yeterli dış duvar yok.`); continue; }
       const len = bp.pc.e1 - bp.pc.e0;
-      const pos = len / 2;
-      if (!usedSide.has(b.side)) { usedSide.add(b.side); O(bp.pc.wall, pos, 0.9, 2.2, 0, "door"); reserved.push({ wall: bp.pc.wall.id, pos, half: Math.min(b.w, len - 0.6) / 2 + 0.3 }); }
-      balconies.push({ id: uid(), wall: bp.pc.wall.id, pos, w: Math.min(b.w, len - 0.6), d: b.d, side: -1, rail: "concglass", railH: 1.0, slabT: 0.15 });
+      const bw = Math.min(b.w, len - 0.6);
+      const pos = bp.e !== undefined ? Math.max(bw / 2 + 0.3, Math.min(len - bw / 2 - 0.3, bp.e - bp.pc.e0)) : len / 2;
+      if (!usedSide.has(b.side) || b.at !== undefined) { usedSide.add(b.side); O(bp.pc.wall, pos, b.at !== undefined ? Math.min(1.2, bw - 0.4) : 0.9, 2.2, 0, "door"); reserved.push({ wall: bp.pc.wall.id, pos, half: bw / 2 + 0.3 }); }
+      balconies.push({ id: uid(), wall: bp.pc.wall.id, pos, w: bw, d: b.d, side: -1, rail: b.rail ?? "concglass", railH: 1.0, slabT: 0.15, ...(b.posts ? { posts: b.posts } : {}) });
     }
     // pencereler
     for (const c of cells) {

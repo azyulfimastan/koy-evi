@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PRESETS, buildPreset } from "../../lib/presets";
 
 test("121 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
-  assert.equal(PRESETS.length, 122);
+  assert.equal(PRESETS.length, 123);
   for (const p of PRESETS.slice(0, 121)) {
     const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
     assert.deepEqual(warnings, [], `${p.name}: ${warnings.join(" | ")}`);
@@ -32,7 +32,7 @@ test("121 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu
 
 test("tasarımlar birbirinden farklı", () => {
   const keys = new Set(PRESETS.map((p) => `${p.combo}|${p.ext}|${p.desc}|${JSON.stringify(p.spec.layout)}`));
-  assert.equal(keys.size, 122);
+  assert.equal(keys.size, 123);
 });
 
 test("101-110: iki daire, alt ve üst kat aynı ve her kat 120 m²; 111-120: her kat 120-125 m²", () => {
@@ -81,4 +81,29 @@ test("122: ortada açık L biçimli hol, 3 yatak odası, ebeveyn banyo + banyo +
   assert.ok(full.floors[0].stairs.some((q) => !q.ext), "iç merdiven");
   assert.ok(full.floors[0].openings.some((o) => o.kind === "door" && o.style === "steel"), "giriş kapısı");
   assert.equal(full.floors[1].balconies?.length, 2);
+});
+
+test("123: 122'nin planı + girişin üstünde dışarı uzanan, direkli balkon (girişe sundurma)", () => {
+  const p = PRESETS[122];
+  assert.equal(p.id, 123);
+  const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
+  assert.deepEqual(warnings, []);
+  const up = full.floors[1];
+  const b = (up.balconies ?? []).find((q) => q.posts);
+  assert.ok(b, "direkli balkon var");
+  assert.equal(b!.rail, "wood");
+  assert.ok(b!.d >= 3.4 && b!.w <= 2.8, "uzun ve dar");
+  const w = up.walls.find((q) => q.id === b!.wall)!;
+  // güney duvarında (y=10) ve giriş holünün (x 9,7–11,6) tam üstünde
+  assert.ok(Math.abs(w.a.y - 10) < 0.05 && Math.abs(w.b.y - 10) < 0.05, "güney duvarı");
+  const cx = w.a.x + ((w.b.x - w.a.x) / Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)) * b!.pos;
+  assert.ok(cx > 9.7 && cx < 11.6, `balkon giriş holünün üstünde (x=${cx.toFixed(2)})`);
+  // balkona açılan kapı
+  assert.ok(up.openings.some((o) => o.wall === b!.wall && o.kind === "door" && Math.abs(o.pos - b!.pos) < 0.05), "balkon kapısı");
+  // alt katta dış giriş kapısı aynı eksende
+  const g0 = full.floors[0];
+  const ent = g0.openings.find((o) => o.kind === "door" && o.style === "steel")!;
+  const ew = g0.walls.find((q) => q.id === ent.wall)!;
+  const ex = ew.a.x + ((ew.b.x - ew.a.x) / Math.hypot(ew.b.x - ew.a.x, ew.b.y - ew.a.y)) * ent.pos;
+  assert.ok(Math.abs(ex - cx) < 0.6, "giriş kapısı balkonun altında");
 });
