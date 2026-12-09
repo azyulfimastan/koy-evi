@@ -436,6 +436,8 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                     </div>
                   )}
                 </span>
+                <button className={we.tool === "con" ? "on" : ""} onClick={() => { we.setTool(we.tool === "con" ? "sel" : "con"); we.setNote("🔗 Bağ: duvara ya da köşeye tıkla (en çok 2) → Paralel, Eşit, Dik, Yatay, Dikey, Ölçü bağı çıkar. Ctrl+tık da aynı işi yapar. Esc: çık."); }} title="Kalıcı bağ: paralel, eşit, dik, yatay, dikey, sabit ölçü (SolidWorks gibi). Ctrl+tık da olur">🔗 Bağ{we.ed && (we.ed.floors[fi]?.cons?.length ?? 0) > 0 ? ` (${we.ed.floors[fi].cons!.length})` : ""}</button>
+                <button onClick={() => { if (window.confirm("Tüm katlardaki her şey silinsin, boş sayfa kalsın mı? (Arsa kalır. Geri al ile döner.)")) we.clearAll(); }} title="Boş sayfa: duvar, kapı, pencere, oda, eşya hepsi silinir">🧹 Temizle</button>
                 <button onClick={we.undo} disabled={!we.hist.length} title="Ctrl+Z">↶ Geri al</button>
                 <button onClick={we.redo} disabled={!we.fut.length} title="Ctrl+Y">↷ İleri al</button>
                 <button className={we.dims ? "on" : ""} onClick={() => we.setDims(!we.dims)} title="Tüm duvar ölçülerini göster">📏 Ölçüler</button>

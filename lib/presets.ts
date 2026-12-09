@@ -196,7 +196,7 @@ function makePreset(i: number): PresetDef {
   const spec: WSpec = {
     ...base,
     plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, innerStair: true,
-    roof: roofDef.k, pitch: roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
+    roof: roofDef.k, pitch: roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: false,
     shape: "rect", wings, rooms, balconies,
     layout: [cells(0), cells(1)], layoutStair: stair, layoutEntryX: entryX, apartments: true,
   };
@@ -300,7 +300,7 @@ function makeNew(n: number): PresetDef {
   const spec: WSpec = {
     ...base,
     plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, innerStair: true,
-    roof: roofDef.k, pitch: roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
+    roof: roofDef.k, pitch: roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: false,
     shape: "rect", wings, rooms, balconies,
     layout: [cells(0), cells(1)], layoutStair: stair, layoutEntryX: entryX, apartments: true,
   };
@@ -351,7 +351,7 @@ function make122(): PresetDef {
   const spec: WSpec = {
     ...base,
     plotW: 30, plotD: 40, autoSize: false, houseW: 14, houseD: 10, floors: 2, corridor: false, innerStair: true, apartments: false,
-    roof: "hip", pitch: 25, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
+    roof: "hip", pitch: 25, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: false,
     shape: "rect", wings: [], rooms: [[], []],
     balconies: [{ id: newId(), floor: 1, side: "S", w: 5, d: 1.5 }, { id: newId(), floor: 1, side: "W", w: 3, d: 1.5 }],
     layout: [plan122(0), plan122(1)], layoutStair: { x: 12.8, y: 8.05, rot: 0, mirror: false },

@@ -6,7 +6,7 @@ import Editor from "./Editor";
 import Wizard, { loadWizResume, type WizResume } from "./Wizard";
 import { rupcaFinish } from "./NewHouse";
 
-export const VERSION = "v4.05";
+export const VERSION = "v4.06";
 
 export default function App() {
   const [auth, setAuth] = useState<null | boolean>(null);

@@ -80,7 +80,7 @@ export function styleHouse(full0: FullData, o: StyleOpts): FullData {
   return full;
 }
 
-export const MODERN_STYLE: StyleOpts = { look: "ustahsap", cantilever: 0.6, roof: "hip", rail: "glass", fence: "lama", gate: "surgulu", windows: "modern", furnish: true };
+export const MODERN_STYLE: StyleOpts = { look: "ustahsap", cantilever: 0.6, roof: "hip", rail: "glass", fence: "lama", gate: "surgulu", windows: "modern", furnish: false };
 
 /** revize evini fotoğraflardaki gibi modernleştir */
 export function modernize(full0: FullData, opt: { cantilever: number }): FullData {

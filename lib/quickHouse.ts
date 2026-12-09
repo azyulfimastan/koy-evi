@@ -21,7 +21,7 @@ export type QuickOpts = StyleOpts & {
 
 export const QUICK_DEFAULT: QuickOpts = {
   shape: "rect", stairs: "in", struct: "sundurma", tri: false, plan: "tekev", beds: 3, plinth: 0, porch: false,
-  look: "ustahsap", cantilever: 0.6, roof: "hip", rail: "glass", fence: "lama", gate: "surgulu", windows: "modern", furnish: true,
+  look: "ustahsap", cantilever: 0.6, roof: "hip", rail: "glass", fence: "lama", gate: "surgulu", windows: "modern", furnish: false,
 };
 
 export function quickHouse(o: QuickOpts): FullData {

@@ -88,6 +88,7 @@ test("123: 122'nin planı + girişin üstünde dışarı uzanan, direkli balkon 
   assert.equal(p.id, 123);
   const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
   assert.deepEqual(warnings, []);
+  assert.equal(full.floors.reduce((t, fl) => t + fl.items.length, 0), 0, "eşyasız gelir");
   const up = full.floors[1];
   const b = (up.balconies ?? []).find((q) => q.posts);
   assert.ok(b, "direkli balkon var");

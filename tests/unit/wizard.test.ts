@@ -97,11 +97,11 @@ test("oda yeri, sırası, bloğu ve eşya yönü elle belirlenir", () => {
   const y = (n: string) => rooms.find((q) => q.name.startsWith(n))!.seed.y;
   assert.ok(y("Salon") < y("Yatak odası "), "zorla arka: salon kuzeyde (küçük y)");
   // eşya yönü: yatak odasındaki yatak aynalanınca x merkezin diğer yanına geçer
-  const x0 = (spec: WSpec) => { const rr = generate(spec); const it = rr.full.floors[0].items.find((q) => q.key === "bed2")!; return it.x; };
+  const x0 = (spec: WSpec) => { const rr = generate({ ...spec, furnish: true }); const it = rr.full.floors[0].items.find((q) => q.key === "bed2")!; return it.x; };
   const base = x0({ ...s, rooms: [[t("yatak", 5, 4, { turn: 0 })]], wings: [] });
   const mir = x0({ ...s, rooms: [[t("yatak", 5, 4, { turn: 1 })]], wings: [] });
   assert.ok(Math.abs(base - 5) < 0.2 && Math.abs(mir - 5) < 0.2);
-  const k = (turn: 0 | 3) => { const rr = generate({ ...s, rooms: [[t("yatak", 5, 4, { turn })]], wings: [] }); return rr.full.floors[0].items.find((q) => q.key === "bed2")!; };
+  const k = (turn: 0 | 3) => { const rr = generate({ ...s, furnish: true, rooms: [[t("yatak", 5, 4, { turn })]], wings: [] }); return rr.full.floors[0].items.find((q) => q.key === "bed2")!; };
   assert.ok(Math.abs(k(0).y + k(3).y - 8) < 0.2, "180° çevirince y simetrik");
   assert.equal((k(0).rot + 180) % 360, k(3).rot);
 });

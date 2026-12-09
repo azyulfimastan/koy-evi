@@ -23,7 +23,7 @@ export type RupcaDef = { key: string; name: string; desc: string; variant: 1 | 2
 
 export function buildRupca(variant: 1 | 2 | 3, pos?: Pos): ReturnType<typeof generate> {
   const s: WSpec = { ...defaultSpec(), corridor: false };
-  s.floors = 2; s.height = 2.8; s.autoSize = false; s.furnish = true;
+  s.floors = 2; s.height = 2.8; s.autoSize = false; s.furnish = false;
   s.plinth = 0.3; s.entryStair = true; s.upperExt = false; s.innerStair = true;
   s.ourPlot = true;
   const f0 = scaled(FLAT0, 118, 0), f1 = scaled(FLAT1, 118, 0);

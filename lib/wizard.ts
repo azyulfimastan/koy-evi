@@ -91,7 +91,7 @@ export function defaultSpec(): WSpec {
   return {
     plotW: 20, plotD: 24, autoSize: true, houseW: 10, houseD: 8, floors: 1, height: 2.8,
     rooms: [[r("salonmutfak", 6, 4.5), r("yatak", 3.5, 3.5), r("yatak", 3, 3), r("banyo", 2.2, 2.5)]],
-    balconies: [], roof: "none", pitch: 30, furnish: true, plinth: 0, entryStair: true, upperExt: false, innerStair: true, shape: "rect", wings: [], corridor: true,
+    balconies: [], roof: "none", pitch: 30, furnish: false, plinth: 0, entryStair: true, upperExt: false, innerStair: true, shape: "rect", wings: [], corridor: true,
   };
 }
 
