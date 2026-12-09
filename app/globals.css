@@ -769,3 +769,12 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .wctxgrid{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;border-top:1px solid var(--line);padding-top:4px}
 .wctxgrid i{font-style:normal;font-size:12px;color:#7a7468;padding:4px 6px 0}
 .wctx button.on{background:#3f6b2a;color:#fff}
+.phbox{max-width:1100px;width:96vw;max-height:94vh;overflow:auto}
+.phbar{display:flex;gap:8px;align-items:center;margin:6px 0 10px;position:sticky;top:0;background:#fffdf6;padding:6px 0;z-index:2}
+.phseg{display:flex;gap:4px}.phseg button.on{background:#3f6b2a;color:#fff}
+.phgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.phcard{display:flex;flex-direction:column;gap:3px;text-align:left;padding:8px;border-radius:12px;border:2px solid var(--line);background:#f8f4ea}
+.phcard:hover{border-color:#3f6b2a;background:#eaf3e2}
+.phcard b{font-size:14px}.phcard span{font-size:12px;color:#4d473b}.phcard .muted{color:#7a7266}
+.phsvg{background:#fffdf6;border-radius:8px;border:1px solid var(--line)}
+@media (max-width:600px){.phbox{padding:10px}.phgrid{grid-template-columns:1fr 1fr;gap:6px}.phcard b{font-size:12px}.phcard span{font-size:11px}}

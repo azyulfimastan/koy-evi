@@ -19,6 +19,7 @@ import RoomEdit from "./editor/RoomEdit";
 import { houseBox, scaleHouse } from "@/lib/houseSize";
 import { styleHouse, type StyleOpts } from "@/lib/modernHouses";
 import { addPorch } from "@/lib/quickHouse";
+import { buildPreset, type PresetDef } from "@/lib/presets";
 
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
 const n2 = (v: string) => parseFloat(v.replace(",", "."));
@@ -70,13 +71,16 @@ const PRESETS: { name: string; types: RoomType[] }[] = [
 const mkRoom = (type: RoomType): WRoom => ({ id: newId(), type, w: RT[type].w, d: RT[type].d });
 
 /** Yeni ev penceresinden gelince: arsa ve ad orada seçildi */
-export type Embed = { name: string; plot: { rupca: true; tri: boolean } | { rupca: false; w: number; d: number }; finish?: (f: FullData) => FullData; onBack: () => void };
+export type Embed = { preset?: PresetDef; name: string; plot: { rupca: true; tri: boolean } | { rupca: false; w: number; d: number }; finish?: (f: FullData) => FullData; onBack: () => void };
 
 export default function Wizard({ onClose, onCreated, initName, embed }: { onClose: () => void; onCreated: (id: string) => void; initName?: string; embed?: Embed }) {
   const saved0 = useRef<Saved | null | undefined>(undefined);
-  if (saved0.current === undefined) saved0.current = embed && typeof window !== "undefined" ? loadW() : null;
+  if (saved0.current === undefined) saved0.current = embed && !embed.preset && typeof window !== "undefined" ? loadW() : null;
+  const pre0 = useRef<ReturnType<typeof buildPreset> | null | undefined>(undefined);
+  if (pre0.current === undefined) pre0.current = embed?.preset ? buildPreset(embed.preset, embed.plot) : null;
   const [s, setS] = useState<WSpec>(() => {
     const sv = saved0.current;
+    if (pre0.current) return pre0.current.spec;
     if (sv?.s && embed?.plot.rupca) return { ...sv.s, ourPlot: true, rupca: true, tri: embed.plot.tri };
     const d = wizardSpec();
     if (!embed) return d;
@@ -84,7 +88,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   });
   const sRef = useRef(s);
   sRef.current = s;
-  const [step, setStep] = useState(() => saved0.current?.step ?? 0);
+  const [step, setStep] = useState(() => (pre0.current ? STEPS.length - 1 : saved0.current?.step ?? 0));
   const [name, setName] = useState(initName ?? "");
   const [fl, setFl] = useState(0);
   const [mode, setMode] = useState<"2d" | "3d">("2d");
@@ -103,8 +107,8 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
     else setS((x) => ({ ...x, hrot: Math.round((((b.hrot + dx * 0.5) % 360) + 360) % 360 * 10) / 10 }));
   };
   /** serbest düzenleme bitti: plan kilitli, son adımda çatı ve görünüm bunun üstüne uygulanır */
-  const [locked, setLocked] = useState<FullData | null>(() => (saved0.current as { locked?: FullData } | null)?.locked ?? null);
-  const [sty, setSty] = useState<Sty>(() => { const v = { ...STY0, ...((saved0.current?.sty as Partial<Sty>) ?? {}) }; if (typeof v.porch !== "string") v.porch = "arch"; return v; });
+  const [locked, setLocked] = useState<FullData | null>(() => pre0.current?.full ?? (saved0.current as { locked?: FullData } | null)?.locked ?? null);
+  const [sty, setSty] = useState<Sty>(() => { const v = { ...STY0, ...((pre0.current && embed?.preset ? embed.preset.sty : saved0.current?.sty) as Partial<Sty> ?? {}) }; if (typeof v.porch !== "string") v.porch = "arch"; return v; });
   /** sihirbaz evi + görünüm seçimleri */
   const fullV = useMemo(() => {
     const base0 = locked ? { ...locked, roof: { ...locked.roof, kind: s.roof, pitch: s.pitch } } : res.full;

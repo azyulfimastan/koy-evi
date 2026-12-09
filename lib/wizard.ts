@@ -4,12 +4,12 @@ import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
 
 /* Sihirbaz: girilen rakamlardan (oda, kat, balkon, çatı) otomatik ev üretir. */
-export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj" | "hol" | "ebeveyn";
+export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj" | "hol" | "ebeveyn" | "giyinme";
 export type WRoom = { id: string; type: RoomType; w: number; d: number; band?: "S" | "N"; block?: number; turn?: 0 | 1 | 2 | 3 /* eşya yönü: 0 normal, 1 yatay ayna, 2 dikey ayna, 3 ikisi (180°) */ };
 export type WBalcony = { id: string; floor: number; side: "N" | "E" | "S" | "W"; w: number; d: number };
 export type Side = "N" | "E" | "S" | "W";
 /** Kanat: bir bloğun bir cephesine eklenen dikdörtgen. to: bağlandığı blok (0 = ana blok, 1 = 1. kanat...) */
-export type WWing = { id: string; to: number; side: Side; align: 0 | 0.5 | 1; w: number; d: number };
+export type WWing = { id: string; to: number; side: Side; align: number; w: number; d: number };
 export type WSpec = {
   plotW: number;
   plotD: number;
@@ -47,7 +47,13 @@ export type WSpec = {
   corridor?: boolean;
   /** her kat ayrı daire: giriş merdiven holüne açılır, her katta holden daireye bir kapı */
   apartments?: boolean;
+  /** hazır tasarım: ana bloğun hücreleri elle verilir (her kat için), oda dağıtımı yapılmaz */
+  layout?: LayoutCell[][];
+  /** hazır tasarım: iç merdivenin yeri (ana blok koordinatı) */
+  layoutStair?: { x: number; y: number; rot: number; mirror?: boolean };
 };
+/** elle verilen hücre (ana blok koordinatı, m) */
+export type LayoutCell = { x0: number; y0: number; x1: number; y1: number; type: RoomType | "hol"; name?: string; hub?: boolean; turn?: 0 | 1 | 2 | 3 };
 /** koridor genişliği (m) */
 export const COR_W = 1.4;
 
@@ -61,6 +67,7 @@ export const RT: Record<RoomType, { name: string; color: string; floor: string; 
   banyo: { name: "Banyo", color: "#cde6f2", floor: "fayans", front: 4, w: 2.2, d: 2.5 },
   wc: { name: "WC", color: "#cde6f2", floor: "fayans", front: 4, w: 1.2, d: 1.8 },
   ebeveyn: { name: "Ebeveyn banyosu", color: "#cde6f2", floor: "fayans", front: 3, w: 2.2, d: 2.6 },
+  giyinme: { name: "Giyinme odası", color: "#ece3f2", floor: "laminate", front: 3, w: 1.8, d: 2.4 },
   hol: { name: "Hol", color: "#ece6d6", floor: "laminate", front: 2, w: 3, d: 2 },
   depo: { name: "Depo", color: "#e4ddcf", floor: "plain", front: 5, w: 2, d: 2 },
   sundurma: { name: "Sundurma", color: "#e6dcc6", floor: "concrete", front: 0, w: 6, d: 3.5 },
@@ -257,6 +264,15 @@ export function generate(s: WSpec): WResult {
     blocks.forEach((blk, bi) => {
       const rs = per[bi];
       const hol = multi && bi === 0;
+      if (bi === 0 && s.layout?.[fi]) {
+        const used: Record<string, number> = {};
+        for (const c of s.layout[fi]) {
+          const base = c.name ?? (c.type === "hol" ? "Hol" : RT[c.type].name);
+          const k = (used[base] = (used[base] ?? 0) + 1);
+          cells.push({ x0: blk.x + c.x0, y0: blk.y + c.y0, x1: blk.x + c.x1, y1: blk.y + c.y1, b: 0, name: k === 1 ? base : `${base} ${k}`, type: c.type, want: (c.x1 - c.x0) * (c.y1 - c.y0), hub: c.hub, turn: c.turn });
+        }
+        return;
+      }
       const cl = (x0: number, y0: number, x1: number, y1: number, r: WRoom | null, h = false) =>
         cells.push({ x0: blk.x + x0, y0: blk.y + y0, x1: blk.x + x1, y1: blk.y + y1, b: bi, src: r?.id, name: r ? named(r) : "Hol", type: r ? r.type : "hol", want: r ? area(r) : HOL_W * (y1 - y0), hub: h || undefined, turn: r?.turn });
       if (!hol && blk.w < 4.8 && rs.length > 1) {
@@ -430,8 +446,8 @@ export function generate(s: WSpec): WResult {
       for (const b of cells) {
         if (seen.has(b)) continue;
         if (aptHall && corCell && a === aptHall && b !== corCell) continue; // merdiven holünden yalnız daire kapısı
-        if (b.type === "ebeveyn" && a.type !== "yatak") continue; // ebeveyn banyosuna yalnız yatak odasından
-        if (a.type === "ebeveyn") continue; // ebeveyn banyosundan başka yere kapı yok
+        if ((b.type === "ebeveyn" || b.type === "giyinme") && a.type !== "yatak") continue; // ebeveyn banyosuna ve giyinmeye yalnız yatak odasından
+        if (a.type === "ebeveyn" || a.type === "giyinme" || a.type === "banyo" || a.type === "wc") continue; // ıslak hacimlerden başka yere kapı yok
         let sh = shared(a, b);
         if (!sh) continue;
         if (aptHall && a === aptHall && sh.kind === "h") sh = { ...sh, c: aptHall.x0 + APT_PATH / 2 }; // daire kapısı girişin tam karşısında
@@ -609,6 +625,8 @@ export function generate(s: WSpec): WResult {
             I("wc", "Klozet", "toilet", c.x1 - 0.4, c.y1 - 0.5, 180, 0.4, 0.7, 0.8, "#f4f6f7");
             I("vanity", "Lavabo dolabı", "sink", c.x0 + 0.5, c.y1 - 0.3, 180, 0.7, 0.45, 0.85, "#f4f6f7");
           }
+        } else if (c.type === "giyinme") {
+          if (cw >= 1.2 && cd >= 1.2) I("wardrobe", "Gardırop", "wardrobe", cx, c.y0 + 0.3, 0, Math.min(cw - 0.3, 1.8), 0.55, 2.1, "#c9b8a0");
         } else if (c.type === "wc") {
           I("wc", "Klozet", "toilet", cx, c.y1 - 0.45, 180, 0.4, 0.7, 0.8, "#f4f6f7");
         } else if (c.type === "garaj") {
@@ -643,7 +661,10 @@ export function generate(s: WSpec): WResult {
     // merdiven (iç, hol içinde)
     const stairs: Floor["stairs"] = [];
     const holC = cells.find((c) => c.hub && c.type === "hol");
-    if (multi && holC && fi < s.floors - 1 && s.innerStair) {
+    if (multi && s.layoutStair && fi < s.floors - 1 && s.innerStair) {
+      const ls = s.layoutStair;
+      stairs.push({ id: uid(), kind: "U", x: blocks[0].x + ls.x, y: blocks[0].y + ls.y, rot: ls.rot, w: 0.9, mirror: !!ls.mirror });
+    } else if (multi && holC && fi < s.floors - 1 && s.innerStair) {
       const aptS = s.apartments && holC.x1 - holC.x0 >= APT_W - 0.05;
       stairs.push({ id: uid(), kind: "U", x: aptS ? holC.x1 - 1.05 : (holC.x0 + holC.x1) / 2, y: (holC.y0 + holC.y1) / 2, rot: 0, w: 0.9, mirror: false });
     }

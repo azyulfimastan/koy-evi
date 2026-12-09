@@ -1,0 +1,156 @@
+import { generate, newId, wizardSpec, type LayoutCell, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "./wizard";
+import type { EnvObj, FullData } from "./types";
+
+/* Hazır tasarımlar: 14 × 10 m, 2 kat, alt ve üst kat aynı sistem.
+   Her katta 10 × 4 salon-mutfak + 3 oda + ayrı banyo ve WC + ebeveyn banyosu; iç merdiven; üst katta 2 balkon. */
+
+export type PresetSty = { look?: string; porch: "none" | "col" | "arch"; pfull: boolean; proof: "flat" | "shed"; pcols: number; pdeco: boolean };
+export type PresetDef = {
+  id: number;
+  name: string;
+  /** kart altı kısa açıklama */
+  desc: string;
+  /** üç odanın seçilen ölçüleri (nominal) */
+  combo: string;
+  /** üç odanın plandaki gerçek ölçüleri */
+  rooms: { name: string; w: number; d: number }[];
+  ext: string;
+  spec: WSpec;
+  sty: PresetSty;
+  garden: GardenKind;
+};
+type GardenKind = "klasik" | "agac" | "cay" | "genis";
+
+const SIZES: Record<string, [number, number]> = { A: [5, 5], B: [6, 4], C: [5, 4], D: [5.5, 5.5], E: [5.5, 4.5] };
+const COMBOS = ["ABC", "ABD", "ABE", "ACD", "ACE", "ADE", "BCD", "BCE", "BDE", "CDE"];
+const W = 14, D = 10, BAND = 6, SAL = 4, SW = 10;
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const lab = (k: string) => `${SIZES[k][0]}x${SIZES[k][1]}`.replace(/\./g, ",");
+
+type Ext = { name: string; sty: PresetSty; wing?: "kis" | "cay" | "garaj"; garden: GardenKind };
+const EXTS: Ext[] = [
+  { name: "Kemerli geniş sundurma", sty: { porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true }, garden: "klasik" },
+  { name: "2 direkli küçük sundurma", sty: { porch: "col", pfull: false, proof: "flat", pcols: 2, pdeco: true }, garden: "agac" },
+  { name: "4 direkli geniş sundurma", sty: { porch: "col", pfull: true, proof: "flat", pcols: 4, pdeco: true }, garden: "genis" },
+  { name: "Kış bahçeli, 2 direkli sundurma", sty: { porch: "col", pfull: false, proof: "shed", pcols: 2, pdeco: true }, wing: "kis", garden: "klasik" },
+  { name: "Yan garajlı, kemerli sundurma", sty: { porch: "arch", pfull: false, proof: "shed", pcols: 0, pdeco: true }, wing: "garaj", garden: "agac" },
+  { name: "Çay bahçeli, direkli sundurma", sty: { porch: "col", pfull: true, proof: "shed", pcols: 4, pdeco: true }, wing: "cay", garden: "cay" },
+];
+
+/** bir katın hücreleri (sol-üst orijin, y aşağı = ön cephe) */
+function floorCells(fi: number, o: { w: number[]; master: number; swap: boolean; mirror: boolean }): LayoutCell[] {
+  const [w1, w2] = o.w;
+  const x = [0, w1, w1 + w2, W];
+  const cells: LayoutCell[] = [];
+  cells.push({ x0: 0, y0: BAND, x1: SW, y1: D, type: "salonmutfak", name: "Salon ve mutfak" });
+  cells.push({ x0: SW, y0: BAND, x1: SW + 2.2, y1: D, type: "hol", name: fi === 0 ? "Giriş holü" : "Sahanlık", hub: true });
+  const bY = o.swap ? BAND + 1.4 : BAND, wY = o.swap ? BAND : BAND + 2.6;
+  cells.push({ x0: SW + 2.2, y0: bY, x1: W, y1: bY + 2.6, type: "banyo", name: "Banyo" });
+  cells.push({ x0: SW + 2.2, y0: wY, x1: W, y1: wY + 1.4, type: "wc", name: "WC" });
+  let k = 2;
+  for (let i = 0; i < 3; i++) {
+    const x0 = x[i], x1 = x[i + 1];
+    if (i + 1 === o.master) {
+      const w = x1 - x0;
+      let bw = w >= 4.8 ? 2.6 : 2.2;
+      if (w - bw < 1.6) bw = w; // dar artan yer giyinmeye yetmez: banyo tüm şeridi alır
+      const bathWest = o.master === 1; // R1 ise banyo dış duvar tarafında (batıda)
+      const bx0 = bathWest ? x0 : x1 - bw, bx1 = bathWest ? x0 + bw : x1;
+      cells.push({ x0, y0: 2.4, x1, y1: BAND, type: "yatak", name: "Ebeveyn yatak odası" });
+      cells.push({ x0: bx0, y0: 0, x1: bx1, y1: 2.4, type: "ebeveyn", name: "Ebeveyn banyo" });
+      if (w - bw >= 1.0) cells.push({ x0: bathWest ? bx1 : x0, y0: 0, x1: bathWest ? x1 : bx0, y1: 2.4, type: "giyinme", name: "Giyinme" });
+    } else {
+      cells.push({ x0, y0: 0, x1, y1: BAND, type: "cocuk", name: `Yatak odası ${k++}` });
+    }
+  }
+  if (!o.mirror) return cells;
+  return cells.map((c) => ({ ...c, x0: W - c.x1, x1: W - c.x0 }));
+}
+
+function makePreset(i: number): PresetDef {
+  const combo = COMBOS[i % 10];
+  const ext = EXTS[i % 6];
+  const mirror = i % 2 === 1;
+  const swap = Math.floor(i / 2) % 2 === 1;
+  // oda sırası: kombinasyonun harflerini döndür
+  const rot = i % 3;
+  const keys = [0, 1, 2].map((k) => combo[(k + rot) % 3]);
+  const areas = keys.map((k) => SIZES[k][0] * SIZES[k][1]);
+  const sum = areas[0] + areas[1] + areas[2];
+  const w3 = Math.min(5, Math.max(3.4, r1((W * areas[2]) / sum)));
+  const rest = W - w3;
+  const w1 = r1((rest * areas[0]) / (areas[0] + areas[1]));
+  const w2 = r1(rest - w1);
+  const ws = [w1, w2, r1(W - w1 - w2)];
+  const master = ws[0] >= ws[1] ? 1 : 2; // geniş olan oda ebeveyn odası
+  const cells = (fi: number) => floorCells(fi, { w: ws, master, swap, mirror });
+  const stair = { x: mirror ? W - 1.2 : 1.2, y: BAND + 1.75, rot: 0, mirror };
+
+  const base = wizardSpec();
+  const wRoom = (type: RoomType, w: number, d: number): WRoom => ({ id: newId(), type, w, d, block: 1 });
+  let wings: WWing[] = [];
+  let rooms: WRoom[][] = [[], []];
+  if (ext.wing === "kis") {
+    wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.6 : 0.4, w: 4, d: 3.2 }];
+    rooms = [[wRoom("kisbahcesi", 4, 3.2)], [wRoom("calisma", 4, 3.2)]];
+  } else if (ext.wing === "cay") {
+    wings = [{ id: newId(), to: 0, side: "S", align: mirror ? 0.6 : 0.4, w: 4.5, d: 3.4 }];
+    rooms = [[wRoom("caybahcesi", 4.5, 3.4)], [wRoom("calisma", 4.5, 3.4)]];
+  } else if (ext.wing === "garaj") {
+    wings = [{ id: newId(), to: 0, side: mirror ? "E" : "W", align: 1, w: 3.6, d: 6 }];
+    rooms = [[wRoom("garaj", 3.6, 6)], [wRoom("depo", 3.6, 6)]];
+  }
+  const balconies: WBalcony[] = [
+    { id: newId(), floor: 1, side: "S", w: 3.6, d: 1.5 },
+    { id: newId(), floor: 1, side: mirror ? "W" : "E", w: 3, d: 1.5 },
+  ];
+  const spec: WSpec = {
+    ...base,
+    plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, apartments: false, innerStair: true,
+    roof: "hip", pitch: 25, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
+    shape: "rect", wings, rooms, balconies,
+    layout: [cells(0), cells(1)], layoutStair: stair,
+  };
+  const info = [0, 1, 2].map((k) => ({ name: k + 1 === master ? "Ebeveyn" : "Yatak odası", w: ws[k], d: BAND }));
+  const nice = (v: number) => String(r1(v)).replace(".", ",");
+  return {
+    id: i + 1,
+    name: `Tasarım ${i + 1}`,
+    combo: keys.map(lab).join(" + "),
+    desc: `Salon 10x4 · ${info.map((r) => `${nice(r.w)}x${nice(r.d)}`).join(" · ")}`,
+    rooms: info,
+    ext: ext.name,
+    spec,
+    sty: ext.sty,
+    garden: ext.garden,
+  };
+}
+
+export const PRESETS: PresetDef[] = Array.from({ length: 20 }, (_, i) => makePreset(i));
+
+/** bahçe: evin etrafına ağaç, çalı ve lamba */
+function addGarden(full: FullData, kind: GardenKind) {
+  const pts = full.floors[0].walls.flatMap((w) => [w.a, w.b]);
+  const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
+  const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+  const cx = (minX + maxX) / 2;
+  const o = (kindE: EnvObj["kind"], name: string, x: number, y: number, w: number, h: number, color: string): EnvObj => ({ id: "pg" + newId(), kind: kindE, name, x, y, rot: 0, w, d: w, h, color });
+  const bush = (x: number, y: number) => o("bush", "Çalı", x, y, 1.2, 0.9, "#4f8a3a");
+  const tree = (x: number, y: number) => o("tree", "Ağaç", x, y, 3.5, 6, "#5b8f3c");
+  const L: EnvObj[] = [];
+  if (kind === "klasik") L.push(tree(minX - 3.5, maxY + 3), tree(maxX + 3.5, minY - 2), bush(minX + 1, maxY + 1), bush(minX + 2.4, maxY + 1), bush(maxX - 1, maxY + 1));
+  if (kind === "agac") L.push(tree(minX - 3, maxY + 2.5), tree(minX - 3, minY + 1), tree(maxX + 3.5, maxY + 3), bush(minX + 1, maxY + 1), bush(maxX - 1, maxY + 1));
+  if (kind === "cay") L.push(tree(maxX + 3.5, maxY + 2), tree(minX - 3, minY), bush(cx, minY - 1), bush(cx + 1.6, minY - 1), o("lamp", "Bahçe lambası", cx, maxY + 4.2, 0.3, 3, "#444444"));
+  if (kind === "genis") L.push(tree(minX - 4, maxY + 3), tree(maxX + 4, maxY + 3), tree(minX - 4, minY), tree(maxX + 4, minY), bush(minX + 1, maxY + 1), bush(maxX - 1, maxY + 1), o("lamp", "Bahçe lambası", minX + 3, maxY + 3.5, 0.3, 3, "#444444"));
+  full.env = { ...full.env, objs: [...full.env.objs, ...L] };
+}
+
+/** hazır tasarımı arsaya yerleştirip hazır ev (FullData) üretir */
+export function buildPreset(p: PresetDef, plot: { rupca: true; tri: boolean } | { rupca: false; w: number; d: number }): { full: FullData; spec: WSpec; warnings: string[] } {
+  const spec: WSpec = plot.rupca
+    ? { ...p.spec, ourPlot: true, rupca: true, tri: plot.tri, plot2: false, plot3: false }
+    : { ...p.spec, ourPlot: false, rupca: false, plotW: plot.w, plotD: plot.d };
+  const r = generate(spec);
+  addGarden(r.full, p.garden);
+  return { full: r.full, spec, warnings: r.warnings };
+}

@@ -2,11 +2,13 @@
 import { useState } from "react";
 import QuickHouse from "./QuickHouse";
 import Wizard from "./Wizard";
+import Presets from "./Presets";
+import type { PresetDef } from "@/lib/presets";
 import { emptyOurs } from "@/lib/templates";
 import { getWho } from "@/lib/who";
 import type { FullData } from "@/lib/types";
 
-type Start = "quick" | "rooms" | "empty";
+type Start = "quick" | "rooms" | "empty" | "presets";
 
 /** Tek yeni ev penceresi: 1) arsa  2) nereden başlayalım  3) seçilen yolun ayarları → oluştur */
 export default function NewHouse({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
@@ -15,8 +17,9 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
   const [tri, setTri] = useState(false);
   const [pw, setPw] = useState("30");
   const [pd, setPd] = useState("40");
-  const [start, setStart] = useState<Start>("rooms");
+  const [start, setStart] = useState<Start>("presets");
   const [go, setGo] = useState<Start | null>(null);
+  const [pre, setPre] = useState<PresetDef | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const num = (v: string, def: number) => { const n = parseFloat(v.replace(",", ".")); return isFinite(n) && n >= 6 && n <= 300 ? n : def; };
@@ -43,18 +46,20 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
   }
 
   if (go === "quick") return <QuickHouse tri={tri} initName={name} onBack={() => setGo(null)} onClose={onClose} onCreated={onCreated} />;
-  if (go === "rooms")
+  if (go === "presets" && !pre) return <Presets onBack={() => setGo(null)} onClose={onClose} onPick={setPre} />;
+  if (go === "rooms" || (go === "presets" && pre))
     return (
       <Wizard onClose={onClose} onCreated={onCreated}
         embed={{
-          name, onBack: () => setGo(null),
+          name, onBack: () => { if (go === "presets") setPre(null); else setGo(null); }, preset: go === "presets" ? pre ?? undefined : undefined,
           plot: rupca ? { rupca: true, tri } : { rupca: false, w: num(pw, 30), d: num(pd, 40) },
           // Rupça arsasında yollar, komşular ve ağaçlar da gelsin
-          finish: rupca ? (f) => ({ ...f, env: { ...f.env, objs: emptyOurs(tri).env.objs } }) : undefined,
+          finish: rupca ? (f) => ({ ...f, env: { ...f.env, objs: [...emptyOurs(tri).env.objs, ...f.env.objs] } }) : undefined,
         }} />
     );
 
   const cards: [Start, string, string][] = [
+    ["presets", "🏠 Hazır tasarımlar (20)", "14 × 10 m, 2 kat, 10 × 4 salon + 3 oda, sundurma, bahçe ve ekler. Birini seç, sonra değiştir."],
     ["rooms", "📐 Oda oda ben söyleyeyim", "Kat, oda, m², şekil, balkon, çatı ve dış görünüm: hepsi tek yerde. Sonra serbest düzenle."],
     ["empty", "✏️ Boş arsa", "Arsa, yollar ve komşular hazır; evi kendin çiz."],
   ];
@@ -77,7 +82,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
         <div className="nhcards">
           {cards.map(([k, t, d]) => (
             <button key={k} className={"nhcard" + (start === k ? " on" : "")} disabled={onlyRupca(k)} onClick={() => setStart(k)}>
-              <b>{t}{k === "rooms" && <em>önerilen</em>}</b>
+              <b>{t}{k === "presets" && <em>önerilen</em>}</b>
               <span>{onlyRupca(k) ? "Yalnızca Rupça arsası için." : d}</span>
             </button>
           ))}
@@ -86,7 +91,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
         <div className="nhfoot">
           <input placeholder="örn. Köy evi 1" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") next(); }} aria-label="Evin adı" />
           <button className="primary nhgo" onClick={next} disabled={busy || onlyRupca(start)}>
-            {busy ? "Oluşturuluyor…" : start === "quick" || start === "rooms" ? "İleri ▶" : "✅ Oluştur ve aç"}
+            {busy ? "Oluşturuluyor…" : start === "quick" || start === "rooms" || start === "presets" ? "İleri ▶" : "✅ Oluştur ve aç"}
           </button>
         </div>
         {err && <div className="err">{err}</div>}
