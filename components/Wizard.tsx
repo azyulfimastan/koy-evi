@@ -27,6 +27,7 @@ import { addPorch } from "@/lib/quickHouse";
 import { addAwning } from "@/lib/awning";
 import { buildPreset, type PresetDef } from "@/lib/presets";
 import { getWho } from "@/lib/who";
+import ShopPanel from "./ShopPanel";
 import { SITE0, SITE_COLORS, applySite, moveHouse, rewalkPath, type SiteSpec } from "@/lib/siteComplete";
 import { FENCES, GATE_KINDS } from "@/lib/land";
 import { GARAGE_LABEL, GARAGE_ROOFS, isCustomGarage, isGarage, isHobi, type GarageKind, type GarageRoof } from "@/lib/outb";
@@ -165,6 +166,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   /** "Yapıların yerini değiştir": hangi yapı taşınıyor (null = menü kapalı) */
   const [moveWhat, setMoveWhat] = useState<null | "ev" | "garage" | "hobi">(null);
   const [moveMenu, setMoveMenu] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const moveSite = (k: "garage" | "hobi", dx: number, dy: number, dr = 0) => setSty((v) => {
     const cur = v.site[k], pl = placedRef.current[k];
     const x = (cur.x ?? pl?.x ?? 0) + dx, y = (cur.y ?? pl?.y ?? 0) + dy;
@@ -364,6 +366,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {!ed ? <button className="wz2d" onClick={() => { if (locked) { we.resume(locked); setLocked(null); } else if (draft && draft.key === specKey) we.resume(draft.ed); else we.start(fullV); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
             <span className="wzdim">{(() => { const hb = ed ? houseBox(ed.floors[fi]) : null; return hb ? `${f2(hb.W)} × ${f2(hb.D)} m` : `${res.houseW.toFixed(1).replace(".", ",")} × ${res.houseD.toFixed(1).replace(".", ",")} m`; })()}</span>
           </div>
+          {shopOpen && <ShopPanel full={ed ?? fullV} onClose={() => setShopOpen(false)} />}
           {!ed && mode === "3d" && <div className="hmove" role="group" aria-label="Yapıların yerini değiştir">
             <button className={"hmbtn" + (moveMenu ? " on" : "")} onClick={() => { setMoveMenu((m) => !m); if (!moveMenu && !moveWhat) setMoveWhat("ev"); }}>📍 Yapıların yerini değiştir</button>
             {moveMenu && <>
@@ -396,6 +399,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
               {(ed ?? fullV).floors.map((f, i) => <button key={f.id} className={vfl === i ? "on" : ""} onClick={() => setVfl(i)}>{f.name}</button>)}
               <span className="sep" />
               <button className={vroof && vfl === "all" && !vsec ? "on" : ""} disabled={vfl !== "all" || vsec} onClick={() => { const on = !vroof; setVroof(on); if (on && s.roof === "none") upd({ roof: "hip" }); }} title="Yalnız tüm ev görünümünde">{vroof ? "🏠 Çatı dahil" : "Çatı hariç"}</button>
+              <button className="wzfs" onClick={() => setShopOpen(true)} title="Eşyaları oda oda gerçek ürün, model ve fiyatla gör">🛒 Eşyaları görüntüle</button>
               <button className="wzfs" onClick={() => { const el = document.querySelector(".wzprev") as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }} title="3D'yi tam ekran gör (çıkmak için Esc)">⤢ Tam ekran</button>
               <button className={vsec ? "on" : ""} onClick={() => { const on = !vsec; setVsec(on); setVcmd((c) => ({ preset: on ? "top" : "corner", n: (c?.n ?? 0) + 1 })); }} title="Katı tepeden kesip içini gör">✂️ Tepeden kesit</button>
             </div>

@@ -44,6 +44,7 @@ const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <d
 import { ROOM_COLORS, TOOL_HINT, WALL_COLOR, cloneF, defaults, near, type Saved, type Sel, type SnapInfo, type Tool, type View } from "./editor/shared";
 import { drawPlan } from "./editor/drawPlan";
 import { MatRow, NumField } from "./editor/fields";
+import ShopPanel from "./ShopPanel";
 
 export default function Editor({ id, onBack, onWizard }: { id: string; onBack: () => void; /** sihirbazla oluşturulan evlerde: sihirbaz ekranına dön */ onWizard?: () => void }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -171,6 +172,7 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
   const [draw3, setDraw3] = useState<null | "wall" | "room">(null);
   const [katMenu, setKatMenu] = useState(false);
   const [guide3, setGuide3] = useState(false);
+  const [shop3, setShop3] = useState(false);
   const v3eff = useMemo<V3>(() => (inWalk ? { ...v3, sec: "none", floors: "all" } : draw3 ? { ...v3, sec: "none", floors: "upto", roof: false } : v3), [v3, inWalk, draw3]);
   const [cat, setCat] = useState(CATS[0]);
   const [cust, setCust] = useState({ name: "", w: "100", d: "60", h: "75", color: "#d9d3b8" });
@@ -2569,6 +2571,7 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
         </>)}
         <button onClick={furnish3} title="Bu kattaki boş odalara hazır eşya yerleştir">🛋 Bu katı eşyala</button>
         <button onClick={furnishAll3} title="Bütün katlardaki boş odalara hazır eşya yerleştir">🏠 Tüm evi eşyala</button>
+        <button onClick={() => setShop3(true)} title="Eşyaları oda oda gerçek ürün, model ve fiyatla gör">🛒 Eşyaları görüntüle</button>
         <button className={dims3 ? "on" : ""} onClick={() => setDims3((v) => !v)} title="Seçili kattaki duvar uzunlukları">📏 Ölçüler</button>
         {draw3 && <button onClick={() => setDraw3(null)}>✓ Bitti</button>}
       </div>
@@ -3299,6 +3302,7 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
           </div>
         </div>
       )}
+      {shop3 && <ShopPanel full={fullRef.current} onClose={() => setShop3(false)} />}
       {guide3 && (
         <div className="modal" role="dialog" aria-label="3D rehber" onClick={(e) => e.target === e.currentTarget && setGuide3(false)}>
           <div className="mcard g3card">

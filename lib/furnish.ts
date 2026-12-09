@@ -193,6 +193,13 @@ function turned(specs: Spec[], c: Box, t: number): Spec[] {
   });
 }
 
+/** düzeni x/y eksenleri değiştirerek (yatak başı yan duvara gelsin diye) çevirir */
+function transposed(kind: string, c: Box): Spec[] {
+  const ct: Box = { x0: c.y0, x1: c.y1, y0: c.x0, y1: c.x1 };
+  const one = (s: Spec): Spec => ({ ...s, x: s.y, y: s.x, rot: (450 - s.rot) % 360 });
+  return layout(kind, ct).map((s0) => { const s = one(s0) as Alt; const al = (s0 as Alt).alts; if (al) s.alts = al.map(one); return s; });
+}
+
 /** eşyanın döndürülmüş köşe noktaları + iç örnekleri */
 function samples(s: { x: number; y: number; rot: number; w: number; d: number }, pad = 0) {
   const a = (s.rot * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
@@ -305,10 +312,12 @@ function place(fl: Floor, reg: Region, kind: string, uid: () => string, onlyTurn
   };
   const score = (pl: Spec[]) => pl.reduce((a, s) => a + (IMPORTANT.has(s.key) ? 3 : 1), 0);
   let best: Spec[] = [];
+  for (let variant = 0; variant < (kind === "yatak" ? 2 : 1); variant++) {
+  if (variant === 1 && best.some((b) => b.key === "bed2")) break; // yan duvara yatak yalnız baş duvara sığmazsa denenir
   for (let t = 0; t < 4; t++) {
-    if (onlyTurn !== undefined && t !== onlyTurn) continue;
+    if (onlyTurn !== undefined && variant === 0 && t !== onlyTurn) continue;
     const placed: Spec[] = [];
-    for (const s of turned(layout(kind, c), c, t)) {
+    for (const s of turned(variant === 1 ? transposed(kind, c) : layout(kind, c), c, t)) {
       const { alts, ...base } = s as Alt;
       let done = false;
       for (const cand of [base as Spec, ...(alts ?? [])]) {
@@ -320,6 +329,7 @@ function place(fl: Floor, reg: Region, kind: string, uid: () => string, onlyTurn
       }
     }
     if (score(placed) > score(best)) best = placed;
+  }
   }
   return best.map((s) => ({ ...s, id: uid(), elev: s.elev ?? 0 }));
 }
