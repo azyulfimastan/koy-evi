@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Floor, FullData, Pt } from "@/lib/types";
 import { uid } from "@/lib/types";
+import type { Wall } from "@/lib/types";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone, swapRooms, vecToLocal } from "@/lib/roomOps";
+import type { RoomBox } from "@/lib/roomOps";
 import { autoRooms, cutWalls } from "@/lib/wallCut";
 import { stairBox, stairRise } from "@/lib/stairs";
 import type { Opening, Stair } from "@/lib/types";
 
-export type WTool = "sel" | "line" | "rect" | "poly" | "circle" | "trim" | "place";
+export type WTool = "sel" | "marq" | "line" | "rect" | "poly" | "circle" | "trim" | "place";
 export const ROOM_PRESETS: [string, number, number][] = [["Yatak odası", 3.6, 4], ["Çocuk odası", 3.2, 3.5], ["Salon", 5, 4.5], ["Mutfak", 3.5, 3.5], ["Banyo", 2.2, 2.6], ["WC", 1.3, 1.7], ["Hol", 3, 2], ["Koridor", 4, 1.2], ["Antre", 3, 1.6], ["Çalışma odası", 3, 3.2], ["Kiler / depo", 2, 2], ["Boş oda", 4, 3.5]];
 const rotP = (p: Pt, a: number): Pt => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 /** merkez c, iç ölçü w×d, duvar kalınlığı t, evin açısı th: duvar orta çizgisi köşeleri */
@@ -45,7 +47,7 @@ export function useWizEdit(onDone?: () => void) {
   const rectNew = useRef(new Set<string>());
   /** saklanan düzenlemeye kaldığı yerden devam */
   const resume = (f: FullData) => { setEd(f); setHist([]); setFut([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("↺ Kaldığın yerden devam ediyorsun."); };
-  const start = (f: FullData) => { setEd(JSON.parse(JSON.stringify(f))); setHist([]); setFut([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); };
+  const start = (f: FullData) => { setEd(JSON.parse(JSON.stringify(f))); setHist([]); setFut([]); setSel(null); setTool("sel"); rectNew.current = new Set(); setNote("Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir. Boş yerde / köşeden basılı tutup sürükle: seçim kutusu (soldan sağa: içine tamamen giren, sağdan sola: değen duvarlar). Kapı/pencereyi tutup duvar boyunca kaydır."); };
   const stop = () => { setEd(null); setHist([]); setSel(null); onDone?.(); };
   /** fi katına değişiklik uygula (geri alınabilir) */
   const patch = (fi: number, fn: (fl: Floor) => Floor, nt?: string) => {
@@ -131,6 +133,47 @@ export function useWizEdit(onDone?: () => void) {
     rooms = autoRooms(r.walls, rooms, uid, COLORS);
     patch(fi, (fl) => ({ ...fl, walls: r.walls, openings: r.openings, rooms }), `${name} eklendi (${fm(w)} × ${fm(d)} m). Kapıyı sonra 3D'de ekleyebilirsin. Fazla çizgiyi ✂️ Kes ile sil.`);
   };
+  /** odayı evden çıkar: dışarıdaki boş yere (merkez c) yeni oda olarak taşı; komşuyla ortak duvarlar yerinde kalır */
+  const takeOut = (fi: number, roomId: string, c: Pt, others: RoomBox[]): string | null => {
+    const cur = edRef.current?.floors[fi];
+    if (!cur) return "Kat bulunamadı.";
+    const b = roomBox(cur, roomId);
+    if (!b || !b.rect) return "Bu oda dikdörtgen değil, dışarı taşınamaz.";
+    if (Math.abs(b.th ?? 0) > 0.01) return "Eğik evde oda yalnız yer değiştirir.";
+    const w = b.x1 - b.x0, d = b.y1 - b.y0, t = edRef.current!.defT;
+    const hw = (w + t) / 2 + 0.25, hd = (d + t) / 2 + 0.25;
+    for (const q of cur.walls) {
+      for (let k = 0; k <= 24; k++) {
+        const x = q.a.x + ((q.b.x - q.a.x) * k) / 24, y = q.a.y + ((q.b.y - q.a.y) * k) / 24;
+        if (!b.owned.has(q.id) && Math.abs(x - c.x) < hw && Math.abs(y - c.y) < hd) return "Orası boş değil. Evin dışında, duvarsız bir yere bırak.";
+      }
+    }
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, dx = c.x - cx, dy = c.y - cy;
+    const shared = (wl: Wall) => {
+      const mx = (wl.a.x + wl.b.x) / 2, my = (wl.a.y + wl.b.y) / 2;
+      const vert = Math.abs(wl.a.x - wl.b.x) < 0.012;
+      const o = wl.t / 2 + 0.15;
+      const q = vert ? { x: mx + (mx > cx ? o : -o), y: my } : { x: mx, y: my + (my > cy ? o : -o) };
+      return others.some((ob) => inBox(ob, q));
+    };
+    const gone = new Set([...b.owned].filter((id) => { const wl = cur.walls.find((x) => x.id === id); return wl && !shared(wl); }));
+    const inside = (x: number, y: number) => x >= b.x0 - 0.01 && x <= b.x1 + 0.01 && y >= b.y0 - 0.01 && y <= b.y1 + 0.01;
+    const grp = uid();
+    const pts = roomRect(c, w, d, t, 0);
+    const nw = pts.map((a, k) => ({ id: uid(), a, b: pts[(k + 1) % 4], t, color: "#7a7266", grp }));
+    const keep = cur.walls.filter((q) => !gone.has(q.id));
+    const old = new Set(keep.map((q) => q.id));
+    void old;
+    const r = { walls: [...keep, ...nw], openings: cur.openings.filter((o) => !gone.has(o.wall)) }; // dışarıdaki yeni oda: kesme yok
+    let rooms = cur.rooms.map((rm) => (rm.id === roomId ? { ...rm, seed: { x: r3(rm.seed.x + dx), y: r3(rm.seed.y + dy) } } : rm));
+    rooms = autoRooms(r.walls, rooms, uid, COLORS);
+    patch(fi, (fl) => ({
+      ...fl, walls: r.walls, openings: r.openings, rooms,
+      items: fl.items.map((it) => (inside(it.x, it.y) ? { ...it, x: r3(it.x + dx), y: r3(it.y + dy) } : it)),
+      stairs: fl.stairs.map((s2) => (inside(s2.x, s2.y) ? { ...s2, x: r3(s2.x + dx), y: r3(s2.y + dy) } : s2)),
+    }), "Oda evin dışına taşındı. Eski yeri açıkta kaldıysa duvarlarını ✂️ ile düzenle. Beğenmezsen Geri al.");
+    return null;
+  };
   /** duvar işlemleri (sağ tık menüsü) */
   const wallOps = {
     split: (fi: number, id: string, at?: number) => patch(fi, (fl) => {
@@ -201,9 +244,10 @@ export function useWizEdit(onDone?: () => void) {
     add: (fi: number, c: Pt) => { const id = uid(); patch(fi, (fl) => ({ ...fl, stairs: [...fl.stairs, { id, kind: "U", x: r3(c.x), y: r3(c.y), rot: 0, w: 1, mirror: false }] }), "Merdiven eklendi. Tutup sürükleyerek taşı, sağ tıkla değiştir."); setSelS(id); },
   };
   const api = useRef({ finishPoly: () => {}, fit: () => {} });
-  const delWall = (fi: number, id: string) => {
+  const delWalls = (fi: number, ids: string[], note = "Duvar silindi. Beğenmezsen Geri al.") => {
+    const gone = new Set(ids);
     patch(fi, (fl) => {
-      const walls = fl.walls.filter((w) => w.id !== id);
+      const walls = fl.walls.filter((w) => !gone.has(w.id));
       // aynı alana düşen odalardan birini bırak
       const ras = walls.length ? rasterize(walls) : null;
       const seen: { cx: number; cy: number; a: number }[] = [];
@@ -214,11 +258,12 @@ export function useWizEdit(onDone?: () => void) {
         seen.push({ cx: g.cx, cy: g.cy, a: g.area });
         return true;
       });
-      return { ...fl, walls, openings: fl.openings.filter((o) => o.wall !== id), balconies: (fl.balconies ?? []).filter((b) => b.wall !== id), rooms };
-    }, "Duvar silindi. Beğenmezsen Geri al.");
+      return { ...fl, walls, openings: fl.openings.filter((o) => !gone.has(o.wall)), balconies: (fl.balconies ?? []).filter((b) => !gone.has(b.wall)), rooms };
+    }, note);
     setSelW(null);
   };
-  return { ed, toFloor, snap, setSnap, moveGroup, selS, setSelS, stairOps, wallOps, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
+  const delWall = (fi: number, id: string) => delWalls(fi, [id]);
+  return { ed, toFloor, snap, setSnap, moveGroup, selS, setSelS, stairOps, wallOps, preset, setPreset, placeRoom, resume, startTrim, hist, fut, redo, dims, setDims, setWallLen, patchAll, selW, setSelW, ext, setExt, delWall, delWalls, takeOut, tool, setTool, sel, setSel, note, setNote, start, stop, patch, undo, cut, rectNew, api };
 }
 export type WizEditState = ReturnType<typeof useWizEdit>;
 
@@ -314,7 +359,11 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
   };
   const circlePts = (c: Pt, r: number) => { const n = Math.max(12, Math.min(48, Math.round(r * 8))); return Array.from({ length: n }, (_, i) => ({ x: r3(c.x + r * Math.cos((i / n) * Math.PI * 2)), y: r3(c.y + r * Math.sin((i / n) * Math.PI * 2)) })); };
   const [gs, setGs] = useState<{ grp: string; dx: number; dy: number } | null>(null);
-  const drag = useRef<null | { k: "grp"; grp: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "stair"; id: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean }>(null);
+  const drag = useRef<null | { k: "grp"; grp: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "stair"; id: string; s0: Pt; moved: boolean; dx?: number; dy?: number } | { k: "circle"; c: Pt; moved: boolean } | { k: "room"; id: string; s0: Pt; base: Floor; free: boolean; th: number; moved: boolean; to: string | null } | { k: "rect"; a: Pt; moved: boolean } | { k: "marq"; a: Pt; moved: boolean } | { k: "op"; id: string; wall: string; moved: boolean; off: number; pos?: number }>(null);
+  const [opLive, setOpLive] = useState<{ id: string; pos: number } | null>(null);
+  const [multi, setMulti] = useState<string[]>([]);
+  const [box, setBox] = useState<{ a: Pt; b: Pt } | null>(null);
+  useEffect(() => { setMulti([]); }, [fi]);
   const lastTap = useRef<{ t: number; p: Pt } | null>(null);
   useEffect(() => { setPoly(null); setGhost(null); setLineA(null); setTyped(""); }, [tool, fi]); // eslint-disable-line react-hooks/exhaustive-deps
   const addLine = (a: Pt, b: Pt) => {
@@ -399,6 +448,7 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     }
     if (tool === "place" && st.preset) { const [n, w, d] = st.preset; st.placeRoom(fi, n, w, d, sn(p)); return; }
     if (tool === "trim") { const id = wallAt(p, 10); if (id) st.delWall(fi, id); return; }
+    if (tool === "marq" || (tool === "sel" && e.shiftKey)) { setMulti([]); setSel(null); st.setSelW(null); drag.current = { k: "marq", a: p, moved: false }; return; }
     if (tool === "circle") { drag.current = { k: "circle", c: polySnap(p), moved: false }; return; }
     if (tool === "rect") { drag.current = { k: "rect", a: polySnap(p), moved: false }; return; }
     if (tool === "poly") {
@@ -413,6 +463,22 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
       if (L && Math.hypot(L.x - q.x, L.y - q.y) < 0.05) return;
       setPoly([...(poly ?? []), q]);
       return;
+    }
+    {
+      // kapı / pencere: basılı tutup duvar boyunca kaydır
+      let hit: { o: Opening; t: number } | null = null, bd = Math.max(8 / s, 0.12);
+      for (const o of fl.openings) {
+        const w = fl.walls.find((q) => q.id === o.wall);
+        if (!w) continue;
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+        const t = (p.x - w.a.x) * ux + (p.y - w.a.y) * uy, n = Math.abs(-(p.x - w.a.x) * uy + (p.y - w.a.y) * ux);
+        if (Math.abs(t - o.pos) <= o.w / 2 + 0.05 && n < bd) { bd = n; hit = { o, t }; }
+      }
+      if (hit) { setSel(null); st.setSelW(null); setMulti([]); drag.current = { k: "op", id: hit.o.id, wall: hit.o.wall, moved: false, off: hit.t - hit.o.pos }; return; }
+    }
+    if (fl.walls.some((w) => Math.min(Math.hypot(p.x - w.a.x, p.y - w.a.y), Math.hypot(p.x - w.b.x, p.y - w.b.y)) * s < 11)) {
+      // köşeden basılı tutup sürükle: seçim kutusu
+      setSel(null); st.setSelW(null); st.setSelS(null); setMulti([]); drag.current = { k: "marq", a: p, moved: false }; return;
     }
     const sid = stairAt(p);
     st.setSelS(sid);
@@ -434,8 +500,11 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
         if (d < bd) { bd = d; best = w.id; }
       }
       st.setSelW(best);
+      setMulti([]);
+      drag.current = { k: "marq", a: p, moved: false }; // boş yerde / duvar kenarında basılı tutup sürükle: seçim kutusu
       return;
     }
+    setMulti([]);
     const b = info.find((q) => q.r.id === id)?.b;
     if (b?.rect) drag.current = { k: "room", id, s0: p, base: fl, free: standalone(fl, id), th: b.th ?? 0, moved: false, to: null };
   }
@@ -445,6 +514,25 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const d = drag.current;
     if (!d && tool === "place" && st.preset) { const c = sn(p); const [n, w, dd] = st.preset; setGhost({ pts: roomRect(c, w, dd, ed!.defT, th), label: `${n} ${fm(w)}×${fm(dd)}`, ok: true }); return; }
     if (!d) { if (tool === "poly" || tool === "line" || tool === "circle" || tool === "rect") setHov(polySnap(p)); if (tool === "trim") setHovW(wallAt(p, 10)); return; }
+    if (d.k === "op") {
+      const o = fl.openings.find((q) => q.id === d.id), w = fl.walls.find((q) => q.id === d.wall);
+      if (!o || !w) return;
+      const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
+      const t = (p.x - w.a.x) * ux + (p.y - w.a.y) * uy - d.off;
+      if (!d.moved && Math.abs(t - o.pos) * s < 4) return;
+      d.moved = true;
+      const lo = o.w / 2 + 0.05, hi = L - o.w / 2 - 0.05;
+      const pos = r3(Math.min(Math.max(Math.round(t / 0.05) * 0.05, lo), Math.max(lo, hi)));
+      d.pos = pos;
+      setOpLive({ id: d.id, pos });
+      return;
+    }
+    if (d.k === "marq") {
+      if (!d.moved && Math.hypot(p.x - d.a.x, p.y - d.a.y) * s < 5) return;
+      d.moved = true;
+      setBox({ a: d.a, b: p });
+      return;
+    }
     if (d.k === "grp") {
       const dx = Math.round((p.x - d.s0.x) / G) * G, dy = Math.round((p.y - d.s0.y) / G) * G;
       if (!d.moved && Math.hypot(p.x - d.s0.x, p.y - d.s0.y) * s < 5) return;
@@ -485,7 +573,8 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     if (!d.free) for (const q of info) if (q.r.id !== d.id && q.b && inBox(q.b, p)) { to = q.r.id; break; }
     d.to = to;
     const nm = (id: string | null) => d.base.rooms.find((r) => r.id === id)?.name ?? "";
-    setGhost({ pts: boxCorners(b, sx, sy), label: d.free ? `${fm(sx)} / ${fm(sy)} m` : to ? `↔ ${nm(to)} ile yer değiştir` : `${nm(d.id)}: başka odanın üstüne bırak`, ok: d.free || !!to });
+    const out = !d.free && !to && !info.some((q) => q.b && inBox(q.b, p));
+    setGhost({ pts: boxCorners(b, sx, sy), label: d.free ? `${fm(sx)} / ${fm(sy)} m` : to ? `↔ ${nm(to)} ile yer değiştir` : out ? `${nm(d.id)}: evin dışına taşı` : `${nm(d.id)}: başka odanın üstüne bırak`, ok: d.free || !!to || out });
     (d as { sx?: number; sy?: number }).sx = sx;
     (d as { sx?: number; sy?: number }).sy = sy;
   }
@@ -494,7 +583,40 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const d = drag.current;
     drag.current = null;
     setGhost(null);
+    setBox(null);
+    setOpLive(null);
     if (!d || !d.moved) return;
+    if (d.k === "op") {
+      const o = fl.openings.find((q) => q.id === d.id);
+      if (!o || d.pos === undefined) return;
+      const pos = d.pos;
+      if (fl.openings.some((q) => q.id !== d.id && q.wall === d.wall && Math.abs(q.pos - pos) < (q.w + o.w) / 2 + 0.02)) { setNote("Başka kapı/pencereye çarpıyor; biraz öteye bırak."); return; }
+      patch(fi, (f) => ({ ...f, openings: f.openings.map((q) => (q.id === d.id ? { ...q, pos } : q)) }), `${o.kind === "window" ? "Pencere" : "Kapı"} kaydırıldı. Beğenmezsen Geri al.`);
+      return;
+    }
+    if (d.k === "marq") {
+      const q = toPlan(e);
+      const x0 = Math.min(d.a.x, q.x), x1 = Math.max(d.a.x, q.x), y0 = Math.min(d.a.y, q.y), y1 = Math.max(d.a.y, q.y);
+      const cross = q.x < d.a.x; // sağdan sola: değen duvarlar da seçilir; soldan sağa: yalnız tamamen içindekiler
+      const inR = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      const hits = (w: Wall) => {
+        if (inR(w.a.x, w.a.y) && inR(w.b.x, w.b.y)) return true;
+        if (!cross) return false;
+        let t0 = 0, t1 = 1;
+        const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+        for (const [pp, qq] of [[-dx, w.a.x - x0], [dx, x1 - w.a.x], [-dy, w.a.y - y0], [dy, y1 - w.a.y]] as const) {
+          if (Math.abs(pp) < 1e-12) { if (qq < 0) return false; continue; }
+          const r = qq / pp;
+          if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        return t0 <= t1;
+      };
+      const ids = fl.walls.filter(hits).map((w) => w.id);
+      setMulti(ids);
+      st.setSelW(null);
+      st.setNote(ids.length ? `${ids.length} duvar seçildi. Delete ya da 🗑 ile hepsini sil; Esc: vazgeç.` : "Kutunun içinde duvar yok.");
+      return;
+    }
     if (d.k === "grp") { setGs(null); if (d.dx || d.dy) st.moveGroup(fi, d.grp, d.dx ?? 0, d.dy ?? 0); return; }
     if (d.k === "stair") {
       const q = fl.stairs.find((x) => x.id === d.id);
@@ -518,6 +640,17 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     const dd = d as unknown as { sx: number; sy: number };
     if (d.free) patch(fi, (f) => moveRoom(f, d.id, dd.sx, dd.sy), `${nm(d.id)} taşındı.`);
     else if (d.to) { const to = d.to; patch(fi, (f) => swapRooms(f, d.id, to), `${nm(d.id)} ↔ ${nm(to)} yer değiştirdi.`); }
+    else {
+      const q = toPlan(e);
+      if (!info.some((x) => x.b && inBox(x.b, q))) {
+        const bb = roomBox(d.base, d.id);
+        if (bb) {
+          const c = { x: r3(Math.round((q.x - (d.s0.x - (bb.x0 + bb.x1) / 2)) / G) * G), y: r3(Math.round((q.y - (d.s0.y - (bb.y0 + bb.y1) / 2)) / G) * G) };
+          const err = st.takeOut(fi, d.id, c, info.filter((x) => x.r.id !== d.id && x.b).map((x) => x.b as RoomBox));
+          if (err) setNote(err);
+        }
+      }
+    }
   }
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -541,9 +674,10 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
       else if (e.key === "Escape") {
         // her komuttan çık: Seç'e dön
         drag.current = null; setGhost(null); setGs(null); setCtx(null); setHov(null);
-        setPoly(null); setSel(null); setLineA(null); setTyped(""); st.setSelW(null); st.setSelS(null);
+        setPoly(null); setSel(null); setLineA(null); setTyped(""); st.setSelW(null); st.setSelS(null); setMulti([]); setBox(null);
         if (tool !== "sel") { st.setTool("sel"); st.setPreset(null); st.setNote("Komuttan çıkıldı (Esc)."); }
       }
+      else if ((e.key === "Delete" || e.key === "Backspace") && multi.length) { st.delWalls(fi, multi, `${multi.length} duvar silindi. Beğenmezsen Geri al.`); setMulti([]); }
       else if (e.key === "Delete" && st.selW) st.delWall(fi, st.selW);
     };
     window.addEventListener("keydown", k);
@@ -614,12 +748,13 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
     {ctxMenu()}
     <svg ref={svgRef} onContextMenu={onCtx} onAuxClick={(e) => e.preventDefault()} onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} className={"wedsvg t-" + tool} onMouseLeave={() => { setHovW(null); if (tool === "place") setGhost(null); }} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setHov(null)}>
       {info.map(({ r, b }) => b?.rect ? <polygon key={"f" + r.id} points={boxCorners(b).map((q) => `${X(q.x)},${Y(q.y)}`).join(" ")} fill={sel === r.id ? "#f6dcb4" : "#faf6ec"} /> : null)}
-      {fl.walls.map((w0) => { const w = gs && w0.grp === gs.grp ? { ...w0, a: { x: w0.a.x + gs.dx, y: w0.a.y + gs.dy }, b: { x: w0.b.x + gs.dx, y: w0.b.y + gs.dy } } : w0; return <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke={tool === "trim" && hovW === w.id ? "#d23b2b" : st.selW === w.id ? "#d9822b" : "#3d382f"} strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />; })}
+      {fl.walls.map((w0) => { const w = gs && w0.grp === gs.grp ? { ...w0, a: { x: w0.a.x + gs.dx, y: w0.a.y + gs.dy }, b: { x: w0.b.x + gs.dx, y: w0.b.y + gs.dy } } : w0; return <line key={w.id} x1={X(w.a.x)} y1={Y(w.a.y)} x2={X(w.b.x)} y2={Y(w.b.y)} stroke={tool === "trim" && hovW === w.id ? "#d23b2b" : st.selW === w.id || multi.includes(w.id) ? "#d9822b" : "#3d382f"} strokeWidth={Math.max(2, w.t * s)} strokeLinecap="square" />; })}
       {fl.openings.map((o) => {
         const w = fl.walls.find((q) => q.id === o.wall);
         if (!w) return null;
         const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, ux = (w.b.x - w.a.x) / L, uy = (w.b.y - w.a.y) / L;
-        const a = { x: w.a.x + ux * (o.pos - o.w / 2), y: w.a.y + uy * (o.pos - o.w / 2) }, b = { x: w.a.x + ux * (o.pos + o.w / 2), y: w.a.y + uy * (o.pos + o.w / 2) };
+        const op = opLive && opLive.id === o.id ? opLive.pos : o.pos;
+        const a = { x: w.a.x + ux * (op - o.w / 2), y: w.a.y + uy * (op - o.w / 2) }, b = { x: w.a.x + ux * (op + o.w / 2), y: w.a.y + uy * (op + o.w / 2) };
         return (<g key={o.id}><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke="#fffdf6" strokeWidth={Math.max(2, w.t * s + 1)} /><line x1={X(a.x)} y1={Y(a.y)} x2={X(b.x)} y2={Y(b.y)} stroke={o.kind === "window" ? "#4a90c8" : "#a0623a"} strokeWidth={2} /></g>);
       })}
       {fl.stairs.map((q) => {
@@ -683,6 +818,13 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
           </g>
         );
       })()}
+      {box && <rect pointerEvents="none" x={X(Math.min(box.a.x, box.b.x))} y={Y(Math.min(box.a.y, box.b.y))} width={Math.abs(box.b.x - box.a.x) * s} height={Math.abs(box.b.y - box.a.y) * s} fill={box.b.x < box.a.x ? "rgba(63,160,60,.18)" : "rgba(30,120,230,.18)"} stroke={box.b.x < box.a.x ? "#3fa03c" : "#1e78e6"} strokeWidth={1.5} strokeDasharray={box.b.x < box.a.x ? "6 4" : undefined} />}
+      {multi.length > 0 && (
+        <g style={{ cursor: "pointer" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => { st.delWalls(fi, multi, `${multi.length} duvar silindi. Beğenmezsen Geri al.`); setMulti([]); }}>
+          <rect x={8} y={8} width={210} height={30} rx={8} fill="#c0392b" />
+          <text x={113} y={28} fontSize={13} fontWeight={700} textAnchor="middle" fill="#fff">{`🗑 Seçilen ${multi.length} duvarı sil`}</text>
+        </g>
+      )}
       {(tool === "poly" || tool === "line" || tool === "circle" || tool === "rect") && hov && !poly && !lineA && <circle pointerEvents="none" cx={X(hov.x)} cy={Y(hov.y)} r={4.5} fill="#d9822b" />}
     </svg>
   </>);

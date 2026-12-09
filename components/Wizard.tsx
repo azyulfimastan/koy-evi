@@ -144,6 +144,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const fi = Math.min(fl, res.full.floors.length - 1);
   /** serbest düzenleme: o anki plan dondurulur, aynı ekranda elle değiştirilir */
   const we = useWizEdit();
+  const lastPorch = useRef<NonNullable<FullData["floors"][number]["porches"]>[number] | null>(null);
   const ed = we.ed;
   /** sihirbaza dönünce düzenleme saklanır; ayarlar değişmediyse Serbest düzenle kaldığı yerden açar */
   const [draft, setDraft] = useState<{ ed: FullData; key: string } | null>(() => saved0.current?.draft ?? null);
@@ -377,12 +378,12 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
         {ed ? (() => {
           const efl = ed.floors[fi];
           const sr = efl?.rooms.find((r) => r.id === we.sel);
-          const T: [WTool, string][] = [["sel", "👆 Seç / taşı"], ["line", "／ Çizgi"], ["rect", "▭ Dikdörtgen"], ["poly", "⬠ Şekil"], ["circle", "◯ Daire"]];
+          const T: [WTool, string][] = [["sel", "👆 Seç / taşı"], ["marq", "⬚ Kutuyla seç"], ["line", "／ Çizgi"], ["rect", "▭ Dikdörtgen"], ["poly", "⬠ Şekil"], ["circle", "◯ Daire"]];
           return (
             <div className="wzform wedpanel">
               <h3>✏️ Serbest düzenleme</h3>
               <div className="wedtools">
-                {T.map(([k, l]) => <button key={k} className={we.tool === k ? "on" : ""} onClick={() => { we.setTool(k); we.setSel(null); we.setNote(k === "circle" ? "Daire: merkeze bas, sürükle (yarıçap), bırak. Sonra ✂️ Kes." : k === "line" ? "Çizgi: başlangıca tıkla, sonra köşelere tıkla (zincir). Rakam yazıp Enter: o uzunlukta çizer. Çift tık ya da Esc: bitir. Yatay/dikey ve duvar uçlarına kendiliğinden yapışır." : k === "rect" ? "Basılı tutup sürükle: dikdörtgen çizilir. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : k === "poly" ? "Köşelere sırayla tıkla (L, T, çokgen, ne istersen). İlk noktaya tıkla, çift tıkla ya da Enter: şekil kapanır. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : "Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir."); }}>{l}</button>)}
+                {T.map(([k, l]) => <button key={k} className={we.tool === k ? "on" : ""} onClick={() => { we.setTool(k); we.setSel(null); we.setNote(k === "marq" ? "Basılı tutup sürükle: seçim kutusu. Soldan sağa: tamamen içine giren, sağdan sola: değen duvarlar turuncu olur; Delete ya da 🗑 ile hepsini sil." : k === "circle" ? "Daire: merkeze bas, sürükle (yarıçap), bırak. Sonra ✂️ Kes." : k === "line" ? "Çizgi: başlangıca tıkla, sonra köşelere tıkla (zincir). Rakam yazıp Enter: o uzunlukta çizer. Çift tık ya da Esc: bitir. Yatay/dikey ve duvar uçlarına kendiliğinden yapışır." : k === "rect" ? "Basılı tutup sürükle: dikdörtgen çizilir. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : k === "poly" ? "Köşelere sırayla tıkla (L, T, çokgen, ne istersen). İlk noktaya tıkla, çift tıkla ya da Enter: şekil kapanır. Evin dışına taşırmak için “Evi dışa büyüt”ü seç." : "Odaya tıkla: ölçüsünü yaz. Tutup sürükle: taşı ya da yer değiştir. Boş yerde basılı tutup sürükle: seçim kutusu."); }}>{l}</button>)}
                 {we.tool === "poly" && <button className="primary" onClick={() => we.api.current.finishPoly()}>✓ Şekli kapat</button>}
                 <button className={we.tool === "trim" ? "on" : ""} onClick={() => we.startTrim(fi)} title="Kesişen duvarları böler, sonra tıkladığın parçayı siler">✂️ Kes</button>
                 <span className="rmwrap wedadd">
@@ -433,6 +434,58 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
                       <span className="muted small">= {f2(hb.W * hb.D)} m²</span>
                     </div>
                     <span className="muted small">Bütün ev büyür/küçülür, odalar orantılı değişir. Kapı-pencere genişliği aynı kalır.</span>
+                  </div>
+                );
+              })()}
+              {(() => {
+                const po = ed?.floors[0]?.porches?.[0];
+                const setCols = (n: number) => {
+                  if (!(n >= 2 && n <= 20)) return;
+                  we.patchAll((f) => { const q = f.floors[0].porches?.[0]; if (q) q.cols = n; return f; }, `Sundurma direk sayısı ${n} oldu.`);
+                  setSty((v) => ({ ...v, porch: v.porch === "none" ? "arch" : v.porch, pcols: n }));
+                };
+                const remove = () => {
+                  if (po) lastPorch.current = JSON.parse(JSON.stringify(po));
+                  we.patchAll((f) => { f.floors[0].porches = []; return f; }, "Sundurma kaldırıldı. Beğenmezsen Geri al.");
+                  setSty((v) => ({ ...v, porch: "none" }));
+                };
+                const add = () => {
+                  const n0 = sty.pcols > 0 ? sty.pcols : 0;
+                  we.patchAll((f) => {
+                    const lp = lastPorch.current;
+                    if (lp && f.floors[0].walls.some((q) => q.id === lp.wall)) {
+                      f.floors[0].porches = [{ ...lp, cols: n0 >= 2 ? n0 : lp.cols }];
+                      if (f.build && (f.build.plinth ?? 0) < 0.3) f.build = { ...f.build, plinth: 0.45 };
+                      return f;
+                    }
+                    addPorch(f);
+                    const fl0 = f.floors[0], pc = fl0.porches?.[0], w = pc && fl0.walls.find((q) => q.id === pc.wall);
+                    if (pc && w) {
+                      const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+                      pc.w = Math.round((L - 0.1) * 10) / 10; pc.pos = L / 2; pc.arch = true; pc.roof = sty.proof; pc.concrete = true; pc.d = 2.4; pc.rail = "none"; pc.seat = false; pc.deco = sty.pdeco;
+                      pc.cols = n0 >= 2 ? n0 : Math.max(2, Math.round(pc.w / 2.6) + 1) + (Math.max(2, Math.round(pc.w / 2.6) + 1) % 2);
+                      fl0.stairs = fl0.stairs.filter((q) => !q.ext);
+                    }
+                    if (f.build && (f.build.plinth ?? 0) < 0.3) f.build = { ...f.build, plinth: 0.45 };
+                    return f;
+                  }, "Sundurma eklendi. Direk sayısını değiştirebilirsin.");
+                  setSty((v) => ({ ...v, porch: v.porch === "none" ? "arch" : v.porch }));
+                };
+                return (
+                  <div className="wedhouse">
+                    <b>☂ Sundurma (giriş önü)</b>
+                    {po ? (
+                      <div className="row">
+                        <label>Direk sayısı
+                          <button onClick={() => setCols((po.cols ?? 4) - 1)} aria-label="Direk azalt">−</button>
+                          <input key={"pc" + po.cols} type="number" min={2} max={20} defaultValue={po.cols ?? 4} onBlur={(e) => setCols(parseInt(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} style={{ width: 56 }} />
+                          <button onClick={() => setCols((po.cols ?? 4) + 1)} aria-label="Direk artır">+</button>
+                        </label>
+                        <button className="danger" onClick={remove}>🗑 Sundurmayı çıkar</button>
+                      </div>
+                    ) : (
+                      <div className="row"><button onClick={add}>➕ Sundurma ekle</button><span className="muted small">Giriş tarafındaki dış duvara eklenir.</span></div>
+                    )}
                   </div>
                 );
               })()}
