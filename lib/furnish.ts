@@ -33,6 +33,9 @@ const WOOD = "#a07a52", WHITE = "#f4f6f7", COUNTER = "#e8e2d6", OAK = "#c9a46e",
 type Alt = Spec & { alts?: Spec[] };
 const withAlt = (a: Spec, ...alts: Spec[]): Alt => ({ ...a, alts });
 
+/** klas, canlı halı renkleri (bordo, lacivert, petrol, hardal, kiremit, zümrüt, mürdüm, gül kurusu) */
+const RUGS = ["#8e2f3c", "#2b4a73", "#2f7f86", "#c9962e", "#c2623f", "#2f7a56", "#6d3a63", "#c97d8e"];
+const rugCol = (c: Box, k = 0) => RUGS[Math.abs(Math.floor(c.x0 * 3 + c.y0 * 5) + k) % RUGS.length];
 /** mutfak sırası (arka duvar y0 boyunca); dir=+1 sola→sağa, -1 sağdan sola. Sığdığı kadar: buzdolabı, tezgâh, evye, bulaşık mak., ocak */
 function kitchenRun(x: number, dir: 1 | -1, y0: number, L: number): Spec[] {
   const o: Spec[] = [];
@@ -41,6 +44,7 @@ function kitchenRun(x: number, dir: 1 | -1, y0: number, L: number): Spec[] {
     : L >= 3.9 ? [{ key: "fridge", w: 0.65 }, { key: "c60", w: 0.6 }, { key: "sinkK", w: 1.2 }, { key: "cooker", w: 0.6 }, { key: "c60", w: 0.6 }]
     : L >= 3.05 ? [{ key: "fridge", w: 0.65 }, { key: "sinkK", w: 1.2 }, { key: "cooker", w: 0.6 }, { key: "c60", w: 0.6 }]
     : L >= 2.45 ? [{ key: "fridge", w: 0.65 }, { key: "sinkK", w: 1.2 }, { key: "cooker", w: 0.6 }] : [];
+  if (L >= 2.45) o.push(S("rug", "Mutfak yolluk halısı", "rug", x + (dir * L) / 2, y0 + 1.2, 0, Math.min(L - 0.4, 2.8), 0.7, 0.012, RUGS[Math.abs(Math.floor(x * 5 + y0 * 2)) % RUGS.length]));
   let cur = x;
   for (const p of seq) {
     const cxp = cur + (dir * p.w) / 2;
@@ -55,7 +59,7 @@ function kitchenRun(x: number, dir: 1 | -1, y0: number, L: number): Spec[] {
 }
 /** masa + sandalyeler (sandalye masaya dönük: kuzeyde rot 0, güneyde 180, batıda 270, doğuda 90) */
 function dining(x: number, y: number, w: number, d: number, n: number, name: string): Spec[] {
-  const o: Spec[] = [S(w >= 1.7 ? "table6" : "table4", name, "rect", x, y, 0, w, d, 0.75, WOOD)];
+  const o: Spec[] = [S("rug", "Yemek halısı", "rug", x, y, 0, w + 1.2, d + 1.3, 0.012, RUGS[Math.abs(Math.floor(x * 2 + y * 3)) % RUGS.length]), S(w >= 1.7 ? "table6" : "table4", name, "rect", x, y, 0, w, d, 0.75, WOOD)];
   const off = d / 2 + 0.26;
   const per = n >= 6 ? 2 : n >= 4 ? 2 : 1;
   const xs = per === 1 ? [0] : [-w * 0.25, w * 0.25];
@@ -81,12 +85,12 @@ function layout(kind: string, c: Box): Alt[] {
       S("sofa3", "İkili kanepe", "sofa", lcx, sy - 0.9, 180, 1.7, 0.9, 0.85, "#8c9aa6")));
     o.push(S("tv", "TV ünitesi", "rect", lcx, tvy, 0, Math.min(2.0, Math.max(1.4, lw * 0.45)), 0.45, 0.5, DARK));
     const ty = sy - 0.475 - 0.45 - 0.3; // kanepe önü 45 cm boşluk
-    o.push(S("rug", "Halı", "rug", lcx, sy - 0.95, 0, Math.min(2.6, lw - 0.6), 1.8, 0.01, "#b8a58a"));
+    o.push(S("rug", "Halı", "rug", lcx, sy - 1.1, 0, Math.min(3.0, lw - 0.5), 2.2, 0.012, rugCol(c)));
     o.push(S("coffee", "Orta sehpa", "rect", lcx, ty, 0, 1.1, 0.6, 0.42, "#8a6a4a"));
     if (lw >= 4.6) {
       const ax = sofaW / 2 + 0.55 + 0.45;
-      o.push(S("arm", "Berjer", "sofa", lcx - ax, sy - 1.2, 90, 0.85, 0.85, 0.85, "#a8b89a"));
-      o.push(S("arm", "Berjer", "sofa", lcx + ax, sy - 1.2, 270, 0.85, 0.85, 0.85, "#a8b89a"));
+      o.push(S("arm", "Berjer", "sofa", lcx - ax, sy - 1.2, 270, 0.85, 0.85, 0.85, "#a8b89a"));
+      o.push(S("arm", "Berjer", "sofa", lcx + ax, sy - 1.2, 90, 0.85, 0.85, 0.85, "#a8b89a"));
     } else {
       o.push(S("side", "Yan sehpa", "round", lcx - sofaW / 2 - 0.3, sy - 0.1, 0, 0.45, 0.45, 0.5, "#8a6a4a"));
     }
@@ -116,36 +120,44 @@ function layout(kind: string, c: Box): Alt[] {
     o.push(S("night", "Komodin", "rect", cx - bw / 2 - 0.27, c.y0 + 0.22, 0, 0.45, 0.4, 0.5, WOOD));
     o.push(S("night", "Komodin", "rect", cx + bw / 2 + 0.27, c.y0 + 0.22, 0, 0.45, 0.4, 0.5, WOOD));
     // gardırop: önce ayak ucu duvarı (önü ≥ 90 cm), olmazsa yan duvar
-    const ward = (w: number) => withAlt(S("wardrobe", "Gardırop", "wardrobe", cx, c.y1 - 0.3, 180, w, 0.6, 2.2, "#c8b49a"),
-      S("wardrobe", "Gardırop", "wardrobe", c.x0 + 0.3, cy + 0.9, 90, w, 0.6, 2.2, "#c8b49a"),
-      S("wardrobe", "Gardırop", "wardrobe", c.x1 - 0.3, cy + 0.9, 270, w, 0.6, 2.2, "#c8b49a"));
+    const ward = (w: number) => {
+      const ws = [w, ...[1.6, 1.2, 0.9].filter((x) => x < w - 0.05)];
+      const mk = (x: number, y: number, r: number, ww: number) => S("wardrobe", "Gardırop", "wardrobe", x, y, r, ww, 0.6, 2.2, "#c8b49a");
+      const all: Spec[] = [];
+      for (const ww of ws) all.push(mk(cx, c.y1 - 0.3, 180, ww), mk(c.x0 + 0.3, cy + 0.9, 270, ww), mk(c.x1 - 0.3, cy + 0.9, 90, ww), mk(c.x0 + 0.3, c.y1 - 1.2, 270, ww), mk(c.x1 - 0.3, c.y1 - 1.2, 90, ww));
+      return withAlt(all[0], ...all.slice(1));
+    };
     o.push(ward(Math.min(2.4, Math.max(1.6, cw - 1.2))));
-    o.push(S("rug", "Halı", "rug", cx, c.y0 + 1.9, 0, Math.min(2.4, cw - 0.6), 1.7, 0.01, "#cdbfa8"));
-    if (cd >= 4.4) o.push(S("dresser", "Şifonyer", "rect", c.x1 - 0.3, cy - 0.2, 270, 1.0, 0.5, 0.9, WOOD));
-    if (cw >= 3.6 && cd >= 3.6) o.push(S("arm", "Okuma koltuğu", "sofa", c.x1 - 0.55, c.y0 + 0.6 + 0.0, 270, 0.8, 0.8, 0.85, "#a8b89a"));
+    o.push(S("rug", "Halı", "rug", cx, c.y0 + 2.0, 0, Math.min(2.6, cw - 0.5), 2.2, 0.012, rugCol(c, 3)));
+    if (cd >= 4.4) o.push(S("dresser", "Şifonyer", "rect", c.x1 - 0.3, cy - 0.2, 90, 1.0, 0.5, 0.9, WOOD));
+    if (cw >= 3.6 && cd >= 3.6) o.push(S("arm", "Okuma koltuğu", "sofa", c.x1 - 0.55, c.y0 + 0.6 + 0.0, 90, 0.8, 0.8, 0.85, "#a8b89a"));
   } else if (kind === "cocuk") {
     o.push(S("bed1", "Tek kişilik yatak (90×200)", "bed", c.x0 + 0.46, c.y0 + 1.02, 0, 0.9, 2.0, 0.5, "#9fc3d9"));
     o.push(S("night", "Komodin", "rect", c.x0 + 1.17, c.y0 + 0.22, 0, 0.4, 0.4, 0.5, WOOD));
     o.push(S("kdesk", "Çalışma masası", "rect", c.x1 - 0.65, c.y0 + 0.3, 0, 1.2, 0.6, 0.74, "#d8b48a"));
     o.push(S("chair", "Sandalye", "chair", c.x1 - 0.65, c.y0 + 0.95, 180, 0.45, 0.45, 0.9, OAK));
-    o.push(withAlt(S("wardrobe", "Gardırop", "wardrobe", c.x1 - 0.7, c.y1 - 0.3, 180, 1.2, 0.6, 2.2, "#c8b49a"), S("wardrobe", "Gardırop", "wardrobe", c.x1 - 0.3, cy + 0.4, 270, 1.2, 0.6, 2.2, "#c8b49a")));
-    if (cw >= 3 && cd >= 3) o.push(S("rug", "Oyun halısı", "rug", cx, cy + 0.4, 0, 1.4, 1.4, 0.01, "#b8c6d6"));
+    o.push(withAlt(S("wardrobe", "Gardırop", "wardrobe", c.x1 - 0.7, c.y1 - 0.3, 180, 1.2, 0.6, 2.2, "#c8b49a"), S("wardrobe", "Gardırop", "wardrobe", c.x1 - 0.3, cy + 0.4, 90, 1.2, 0.6, 2.2, "#c8b49a")));
+    if (cw >= 3 && cd >= 3) o.push(S("rug", "Oyun halısı", "rug", cx, cy + 0.4, 0, 1.6, 1.6, 0.012, rugCol(c, 5)));
   } else if (kind === "banyo") {
     // yaş bölge köşede (duş / küvet), klozet ve lavabo karşıda; her birinin önü ≥ 60 cm serbest
     const big = cw * cd >= 5.5 && Math.max(cw, cd) >= 2.6;
     if (big) o.push(S("tub", "Küvet (75×170)", "tub", c.x0 + 0.38, c.y0 + 0.86, 0, 0.75, 1.7, 0.55, WHITE));
     else o.push(S("shower", "Duş teknesi (90×90)", "shower", c.x0 + 0.46, c.y0 + 0.46, 0, 0.9, 0.9, 0.1, WHITE));
     o.push(S("wc", "Klozet", "toilet", c.x1 - 0.5, c.y0 + 0.37, 0, 0.4, 0.7, 0.8, WHITE));
-    o.push(S("vanity", "Lavabo dolabı", "sink", c.x1 - 0.46, c.y1 - 0.24, 180, 0.8, 0.45, 0.85, WHITE));
-    o.push(S("wmirror", "Banyo aynası", "rect", c.x1 - 0.46, c.y1 - 0.05, 180, 0.7, 0.05, 0.8, "#cfe3ee", 1.2));
-    o.push(S("washer", "Çamaşır makinesi", "rect", c.x0 + 0.31, c.y1 - 0.31, 180, 0.6, 0.6, 0.85, "#e6e9ec"));
-    o.push(S("rad", "Havlu radyatörü", "rect", c.x0 + 0.05, cy + 0.2, 90, 0.5, 0.1, 1.0, "#e9edf0", 0.3));
-    o.push(S("bin", "Çamaşır sepeti", "round", c.x1 - 0.25, cy + 0.2, 0, 0.35, 0.35, 0.55, "#cfc7b4"));
+    const vn = (x: number, y: number, r: number, w = 0.8) => S("vanity", "Lavabo dolabı", "sink", x, y, r, w, 0.45, 0.85, WHITE);
+    // kapı yanında kalırsa farklı duvarlara dene: karşı duvar, yan duvarlar, klozetin yanı
+    o.push(withAlt(vn(c.x1 - 0.46, c.y1 - 0.24, 180), vn(c.x0 + 0.46, c.y1 - 0.24, 180), vn(c.x1 - 0.24, cy + 0.3, 90), vn(c.x0 + 0.24, cy + 0.3, 270), vn(cx, c.y0 + 0.24, 0, 0.7), vn(c.x1 - 1.3, c.y0 + 0.24, 0, 0.6), vn(cx, c.y1 - 0.24, 180, 0.6), vn(c.x1 - 0.24, cy + 0.5, 90, 0.5), vn(c.x0 + 0.24, cy + 0.5, 270, 0.5), vn(c.x1 - 0.3, c.y1 - 0.24, 180, 0.5), vn(c.x0 + 0.3, c.y1 - 0.24, 180, 0.5)));
+    if (cd >= 2.6 && cw >= 2.2) o.push(S("washer", "Çamaşır makinesi", "rect", c.x0 + 0.31, c.y1 - 0.31, 180, 0.6, 0.6, 0.85, "#e6e9ec"));
+    o.push(S("rad", "Havlu radyatörü", "rect", c.x0 + 0.05, cy + 0.2, 90, 0.5, 0.1, 1.0, "#e9edf0", 1.3));
+    if (big) o.push(S("bin", "Çamaşır sepeti", "round", c.x1 - 0.25, c.y1 - 1.2, 0, 0.35, 0.35, 0.55, "#cfc7b4"));
+    o.push(S("rug", "Banyo paspası", "rug", c.x1 - 0.95, c.y1 - 0.85, 0, 0.75, 0.55, 0.012, rugCol(c, 4)));
   } else if (kind === "wc") {
     o.push(S("wc", "Klozet", "toilet", cx, c.y0 + 0.37, 0, 0.4, 0.7, 0.8, WHITE));
-    o.push(S("sinkS", "Küçük lavabo", "sink", cx, c.y1 - 0.2, 180, 0.45, 0.35, 0.85, WHITE));
-    o.push(S("wmirror", "Ayna", "rect", cx, c.y1 - 0.03, 180, 0.4, 0.04, 0.6, "#cfe3ee", 1.2));
+    // lavabo klozetin önüne değil: karşı duvar, yan duvar ya da klozetin yanı (hangisi sığarsa; zorunlu boşluklar place() içinde denetlenir)
+    const sk = (x: number, y: number, r: number, w = 0.4) => S("sinkS", "Küçük lavabo", "sink", x, y, r, w, 0.3, 0.85, WHITE);
+    o.push(withAlt(sk(cx, c.y1 - 0.16, 180), sk(c.x1 - 0.16, c.y0 + 1.15, 90), sk(c.x0 + 0.16, c.y0 + 1.15, 270), sk(c.x1 - 0.2, c.y0 + 0.2, 0), sk(c.x0 + 0.2, c.y0 + 0.2, 0), sk(c.x1 - 0.17, c.y0 + 0.17, 0, 0.32), sk(c.x0 + 0.17, c.y0 + 0.17, 0, 0.32), sk(c.x1 - 0.16, c.y1 - 0.6, 90, 0.32), sk(c.x0 + 0.16, c.y1 - 0.6, 270, 0.32)));
   } else if (kind === "calisma") {
+    if (cw >= 2.4 && cd >= 2.4) o.push(S("rug", "Halı", "rug", cx, c.y0 + 1.3, 0, Math.min(2.2, cw - 0.6), 1.7, 0.012, rugCol(c, 1)));
     o.push(S("kdesk", "Çalışma masası", "rect", cx, c.y0 + 0.36, 0, 1.4, 0.7, 0.74, "#d8b48a"));
     o.push(S("chair", "Ofis sandalyesi", "chair", cx, c.y0 + 1.1, 180, 0.55, 0.55, 0.95, "#3a3d42"));
     o.push(S("shelf", "Kitaplık", "wardrobe", c.x0 + 0.5, c.y1 - 0.2, 180, 0.9, 0.35, 2.0, "#8a6a4a"));
@@ -171,7 +183,7 @@ function layout(kind: string, c: Box): Alt[] {
       o.push(S("shoe", "Ayakkabılık", "rect", c.x0 + 1.75, c.y0 + 0.19, 0, 0.9, 0.35, 1.1, "#d6cfc2"));
       o.push(S("mirror", "Boy aynası", "rect", c.x0 + 2.55, c.y0 + 0.05, 0, 0.5, 0.04, 1.5, "#cfe3ee", 0.4));
     }
-    if (wallL >= 2.2 && Math.min(cw, cd) >= 1.5) o.push(S("rug", "Paspas / koridor halısı", "rug", cx, cy + 0.2, 0, 0.8, 1.4, 0.01, "#9c8f7d"));
+    if (wallL >= 2.2 && Math.min(cw, cd) >= 1.5) o.push(S("rug", "Koridor halısı", "rug", cx, cy + 0.2, 0, 0.9, 1.6, 0.012, rugCol(c, 2)));
     o.push(S("plant", "Saksı bitkisi", "round", c.x1 - 0.3, c.y1 - 0.3, 0, 0.4, 0.4, 1.1, "#5f8f4e"));
   }
   return o;
@@ -196,7 +208,7 @@ function turned(specs: Spec[], c: Box, t: number): Spec[] {
 /** düzeni x/y eksenleri değiştirerek (yatak başı yan duvara gelsin diye) çevirir */
 function transposed(kind: string, c: Box): Spec[] {
   const ct: Box = { x0: c.y0, x1: c.y1, y0: c.x0, y1: c.x1 };
-  const one = (s: Spec): Spec => ({ ...s, x: s.y, y: s.x, rot: (450 - s.rot) % 360 });
+  const one = (s: Spec): Spec => ({ ...s, x: s.y, y: s.x, rot: (630 - s.rot) % 360 });
   return layout(kind, ct).map((s0) => { const s = one(s0) as Alt; const al = (s0 as Alt).alts; if (al) s.alts = al.map(one); return s; });
 }
 
@@ -271,30 +283,52 @@ function maxRect(reg: Region): Box {
   return { x0: reg.x0 + bb.i0 * reg.cell, x1: reg.x0 + bb.i1 * reg.cell, y0: reg.y0 + bb.j0 * reg.cell, y1: reg.y0 + bb.j1 * reg.cell };
 }
 
+/** eşyanın önündeki zorunlu boş alan (derinlik, genişlik) — m */
+const CLEAR: Record<string, [number, number]> = { wc: [0.55, 0.7], vanity: [0.45, 0.6], sinkS: [0.4, 0.5], shower: [0.45, 0.6], tub: [0.45, 0.6], sinkK: [0.5, 0.8], cooker: [0.5, 0.6], washer: [0.45, 0.6], wardrobe: [0.5, 0.8], dish: [0.45, 0.6] };
+function zoneOf(s: { key: string; x: number; y: number; rot: number; w: number; d: number }) {
+  const z = CLEAR[s.key];
+  if (!z) return null;
+  const a = (s.rot * Math.PI) / 180, off = s.d / 2 + z[0] / 2;
+  return { x: s.x - Math.sin(a) * off, y: s.y + Math.cos(a) * off, rot: s.rot, w: z[1], d: z[0] };
+}
 const IMPORTANT = new Set(["sofa3", "bed2", "bed1", "counter120", "cooker", "sinkK", "fridge", "wc", "shower", "vanity", "table6", "table4", "kdesk", "coat", "washer", "bed2", "dish"]);
 function place(fl: Floor, reg: Region, kind: string, uid: () => string, onlyTurn?: number): Item[] {
   // bölgenin içindeki en büyük dikdörtgen (L odalarda ana kısım)
   const c = maxRect(reg);
   if (DBG) console.log("box", (c.x1 - c.x0).toFixed(2), (c.y1 - c.y0).toFixed(2));
   // kapı önü serbest bölgeler
-  const doorZ: { x: number; y: number; r: number }[] = [];
+  const doorZ: { x: number; y: number; r: number; hw: number }[] = [];
   for (const o of fl.openings) {
     if (o.kind !== "door") continue;
     const w = fl.walls.find((q) => q.id === o.wall);
     if (!w) continue;
     const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
-    doorZ.push({ x: w.a.x + ((w.b.x - w.a.x) * o.pos) / L, y: w.a.y + ((w.b.y - w.a.y) * o.pos) / L, r: o.w / 2 + 0.4 });
+    doorZ.push({ x: w.a.x + ((w.b.x - w.a.x) * o.pos) / L, y: w.a.y + ((w.b.y - w.a.y) * o.pos) / L, r: o.w / 2 + 0.4, hw: o.w / 2 });
   }
   const stairObs = (fl.stairs ?? []).map((st) => { const b = stairBox(st, fl.height); return { x: st.x, y: st.y, rot: st.rot, w: b.W + 0.5, d: b.D + 0.5, shape: "rect", elev: 0 }; });
   const existing = [...fl.items.filter((it) => inRegion(reg, it)), ...stairObs] as Item[];
   const ok = (s: Spec, placed: Spec[]) => {
     for (const p of samples(s, -0.08)) {
       if (!inRegion(reg, p)) { if (DBG) console.log(" out", s.name); return false; }
-      if (doorZ.some((z) => Math.hypot(p.x - z.x, p.y - z.y) < z.r)) { if (DBG) console.log(" door", s.name); return false; }
+      if (doorZ.some((z) => Math.hypot(p.x - z.x, p.y - z.y) < (s.key === "sinkS" || s.key === "vanity" ? z.hw + 0.08 : z.r))) { if (DBG) console.log(" door", s.name); return false; }
     }
     if (s.shape === "rug") return true;
     const mine = samples(s, -0.1);
     const high = (x: { elev?: number }) => (x.elev ?? 0) > 1;
+    const hits = (pts: { x: number; y: number }[], q: { x: number; y: number; rot: number; w: number; d: number }) => {
+      const a = (-q.rot * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
+      return pts.some((p) => { const dx = p.x - q.x, dy = p.y - q.y; return Math.abs(dx * cs - dy * sn) < q.w / 2 && Math.abs(dx * sn + dy * cs) < q.d / 2; });
+    };
+    // kullanım boşluğu: klozet/lavabo/duş/ocak/gardırop önü kapanmasın (karşılıklı)
+    const tight = samples(s, -0.02);
+    const myZone = zoneOf(s);
+    const myZonePts = myZone ? samples(myZone, -0.04) : [];
+    for (const q of placed) {
+      if ((q as Spec).shape === "rug" || high(q) || high(s)) continue;
+      const qz = zoneOf(q);
+      if (qz && hits(tight, qz)) return false;
+      if (myZone && myZonePts.length && hits(samples(q, -0.02), myZone)) return false;
+    }
     for (const q of [...placed, ...existing]) {
       if ((q as Spec).shape === "rug") continue;
       if (high(s) !== high(q)) continue; // duvar dolabı ile yer eşyası üst üste olabilir
@@ -317,7 +351,7 @@ function place(fl: Floor, reg: Region, kind: string, uid: () => string, onlyTurn
   for (let t = 0; t < 4; t++) {
     if (onlyTurn !== undefined && variant === 0 && t !== onlyTurn) continue;
     const placed: Spec[] = [];
-    for (const s of turned(variant === 1 ? transposed(kind, c) : layout(kind, c), c, t)) {
+    for (const s of [...turned(variant === 1 ? transposed(kind, c) : layout(kind, c), c, t)].sort((a, b) => Number(!IMPORTANT.has(a.key)) - Number(!IMPORTANT.has(b.key)))) {
       const { alts, ...base } = s as Alt;
       let done = false;
       for (const cand of [base as Spec, ...(alts ?? [])]) {
@@ -331,7 +365,12 @@ function place(fl: Floor, reg: Region, kind: string, uid: () => string, onlyTurn
     if (score(placed) > score(best)) best = placed;
   }
   }
-  return best.map((s) => ({ ...s, id: uid(), elev: s.elev ?? 0 }));
+  // aynalar lavabonun arkasındaki duvara asılır (lavabo hangi duvara denk geldiyse)
+  const mirrors: Spec[] = best.filter((s) => s.key === "vanity" || s.key === "sinkS").map((s) => {
+    const a = (s.rot * Math.PI) / 180, ly = -s.d / 2 + 0.02;
+    return S("wmirror", s.key === "vanity" ? "Banyo aynası" : "Ayna", "rect", s.x - ly * Math.sin(a), s.y + ly * Math.cos(a), s.rot, Math.min(s.w - 0.1, 0.7), 0.04, s.key === "vanity" ? 0.8 : 0.6, "#cfe3ee", 1.2);
+  });
+  return [...best, ...mirrors].map((s) => ({ ...s, id: uid(), elev: s.elev ?? 0 }));
 }
 
 /** kattaki eşyasız odaları doldur */

@@ -1,4 +1,4 @@
-/* 3D tur: girişten başlar, kapılardan geçerek tüm odaları gezer, merdivenle üst kata çıkar, en çok 105 sn sürer; balkonu olan odalarda balkona da çıkar.
+/* 3D tur: girişten başlar, kapılardan geçerek tüm odaları gezer, merdivenle üst kata çıkar, en çok 262 sn (4 dk 22 sn) sürer; balkonu olan odalarda balkona da çıkar.
    Saf hesap (three yok): yol noktaları + zamana göre kamera konumu/yönü. */
 import type { Floor, FullData, Pt } from "./types";
 import { inRegion, rasterize, regionAt, type Region } from "./rooms";
@@ -9,7 +9,8 @@ export type TourPt = { x: number; y: number; z: number; floor: number };
 export type Tour = { path: TourPt[]; len: number; dur: number; rooms: number; balconies: number; sample: (t: number) => TourPose };
 
 const EYE = 1.6;
-const MAX_SEC = 105;
+const MAX_SEC = 262; // eski 105 sn × 2,5
+const SPEED = 0.4; // m/sn (eski 1,0)
 
 type Node = { id: string; name: string; c: Pt };
 type Edge = { a: number; b: number; p: Pt; n: Pt };
@@ -177,7 +178,7 @@ export function buildTour(full: FullData, bases: number[], maxSec = MAX_SEC): To
   const cum = [0];
   for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y, (path[i].z - path[i - 1].z) * 1.5));
   const len = cum[cum.length - 1];
-  const dur = Math.min(maxSec, Math.max(45, len / 1.0));
+  const dur = Math.min(maxSec, Math.max(112, len / SPEED));
   const posAt = (d: number): TourPt => {
     const x = Math.max(0, Math.min(len, d));
     let i = 1;

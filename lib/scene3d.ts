@@ -1482,9 +1482,30 @@ function buildItem(it: Item, base: number, m: Mats, g: THREE.Group) {
       break;
     }
     case "rug": {
-      box(-W2, W2, -D2, D2, 0, Math.max(0.012, h), main, 0.006);
-      box(-W2 + 0.12, W2 - 0.12, -D2 + 0.12, D2 - 0.12, 0.002, Math.max(0.012, h) + 0.002, shade(it.color, 0.8), 0.004);
-      box(-W2 + 0.2, W2 - 0.2, -D2 + 0.2, D2 - 0.2, 0.004, Math.max(0.012, h) + 0.003, main, 0.004);
+      // desenli halı: dış şerit, krem çizgi, ana zemin, ortada madalyon, uçlarda püskül
+      const rh = Math.max(0.012, h);
+      const lite = colorMat("#" + new THREE.Color(it.color).lerp(new THREE.Color("#ffffff"), 0.55).getHexString(), m.clip);
+      const cream = colorMat("#efe4cd", m.clip);
+      const deep = shade(it.color, 0.55);
+      box(-W2, W2, -D2, D2, 0, rh, deep, 0.006);
+      box(-W2 + 0.07, W2 - 0.07, -D2 + 0.07, D2 - 0.07, 0.001, rh + 0.0015, cream, 0.004);
+      box(-W2 + 0.1, W2 - 0.1, -D2 + 0.1, D2 - 0.1, 0.002, rh + 0.003, main, 0.004);
+      const mr = Math.min(W2, D2) - 0.22;
+      if (mr > 0.22) {
+        cyl(Math.min(W2 - 0.2, D2 * 1.1), rh + 0.002, rh + 0.0045, lite, 0, 0, Math.min(D2 - 0.2, D2), 36);
+        cyl(Math.min(W2 - 0.2, D2 * 1.1) * 0.72, rh + 0.0045, rh + 0.006, main, 0, 0, Math.min(D2 - 0.2, D2) * 0.72, 36);
+        cyl(Math.min(W2 - 0.2, D2 * 1.1) * 0.3, rh + 0.006, rh + 0.0075, cream, 0, 0, Math.min(D2 - 0.2, D2) * 0.3, 24);
+      } else {
+        for (let i = -1; i <= 1; i += 2) box(-W2 + 0.14, W2 - 0.14, i * D2 * 0.35 - 0.02, i * D2 * 0.35 + 0.02, rh + 0.003, rh + 0.0045, cream, 0.002);
+      }
+      // püskül: kısa kenarlarda
+      const nF = Math.max(4, Math.round(Math.min(w, d) / 0.07));
+      const long = w >= d;
+      for (let i = 0; i < nF; i++) {
+        const t = -0.5 + (i + 0.5) / nF;
+        if (long) { const z = t * d; box(-W2 - 0.04, -W2, z - 0.012, z + 0.012, 0, 0.006, cream, 0.001); box(W2, W2 + 0.04, z - 0.012, z + 0.012, 0, 0.006, cream, 0.001); }
+        else { const x = t * w; box(x - 0.012, x + 0.012, -D2 - 0.04, -D2, 0, 0.006, cream, 0.001); box(x - 0.012, x + 0.012, D2, D2 + 0.04, 0, 0.006, cream, 0.001); }
+      }
       break;
     }
     case "bed": {
