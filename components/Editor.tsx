@@ -25,7 +25,7 @@ import { boxCorners, frameAngle, inBox, mainWalls, moveRoom, roomBox, standalone
 import RoomEdit from "./editor/RoomEdit";
 import { DOOR_STYLES, STEEL_DOORS, WIN_STYLES, type DoorStyle } from "@/lib/openingStyles";
 import PlanCompare from "./PlanCompare";
-import { GARAGE_LABEL, GARAGE_NAME, HOBI, carsInGarage, garageKindOf, garageObjs, garageSize, hobiObj, isGarage, isHobi, type GarageKind } from "@/lib/outb";
+import { GARAGE_LABEL, GARAGE_NAME, GARAGE_ROOFS, HOBI, carsInGarage, customGarageName, customGarageObj, customGarageOpen, customGarageRoof, garageKindOf, garageObjs, garageSize, hobiObj, isCustomGarage, isGarage, isHobi, type GarageKind, type GarageRoof } from "@/lib/outb";
 import { PLOT_R_FULL, PLOT_R_MAIN, plotRState } from "@/lib/ourPlot";
 import { ENV_KINDS, MONTHS, compassName, newEnv, sunPos } from "@/lib/env";
 import type { Pick3, View3DCmd, Walk } from "./View3D";
@@ -2561,6 +2561,81 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     );
   }
   /** 3D seçim: merdiven/balkon seçilince ayarları (2D panelindeki) sağda açılır */
+  /** 3D: tıklanan çit yerine giriş kapısı ekle (çit orada kesilir). key: normal | kumandalı sürgülü | kumandalı çift kanat */
+  function addGateAt(pt: Pt, key: GateKey) {
+    const f = fullRef.current, pl = f.plot.points;
+    if (pl.length < 3) { setNote("Önce arsayı çiz."); return; }
+    let best: { a: Pt; L: number; ux: number; uy: number; t: number; d: number } | null = null;
+    for (let i = 0; i < pl.length; i++) {
+      const a = pl[i], b = pl[(i + 1) % pl.length], L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L < 2) continue;
+      const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+      const t = Math.max(0, Math.min(L, (pt.x - a.x) * ux + (pt.y - a.y) * uy));
+      const d = Math.hypot(pt.x - (a.x + ux * t), pt.y - (a.y + uy * t));
+      if (!best || d < best.d) best = { a, L, ux, uy, t, d };
+    }
+    if (!best) return;
+    const gw = key === "normal" ? 3.6 : 3.8;
+    const { a, L, ux, uy } = best;
+    const t = L < gw + 0.6 ? L / 2 : Math.max(gw / 2 + 0.3, Math.min(L - gw / 2 - 0.3, best.t));
+    const gx = round3(a.x + ux * t), gy = round3(a.y + uy * t), rot = round3((Math.atan2(uy, ux) * 180) / Math.PI);
+    const s0 = t - gw / 2 - 0.05, s1 = t + gw / 2 + 0.05;
+    const out: EnvObj[] = [];
+    for (const o of f.env.objs) {
+      if (!isPerimeterFence(o)) { out.push(o); continue; }
+      const rr = (o.rot * Math.PI) / 180;
+      const par = Math.abs(Math.cos(rr) * uy - Math.sin(rr) * ux) < 0.05;
+      const perp = Math.abs((o.x - a.x) * -uy + (o.y - a.y) * ux) < 1.2;
+      if (!par || !perp) { out.push(o); continue; }
+      const sc = (o.x - a.x) * ux + (o.y - a.y) * uy, h0 = o.w / 2;
+      const e0 = sc - h0, e1 = sc + h0;
+      if (e1 <= s0 || e0 >= s1) { out.push(o); continue; }
+      for (const [p0, p1] of [[e0, Math.min(e1, s0)], [Math.max(e0, s1), e1]] as [number, number][]) {
+        if (p1 - p0 < 0.6) continue;
+        const m = (p0 + p1) / 2;
+        out.push({ ...o, id: uid(), x: round3(o.x + ux * (m - sc)), y: round3(o.y + uy * (m - sc)), w: round3(p1 - p0) });
+      }
+    }
+    const gate: EnvObj = { id: uid(), kind: "fence", name: gateName(key, false), x: gx, y: gy, rot, w: gw, d: 0.25, h: key === "normal" ? 1.6 : 1.8, color: "#6b4a2b" };
+    edit3d((ff) => ({ ...ff, env: { ...ff.env, objs: [...out, gate] } }));
+    setNote(key === "normal" ? "Buraya ahşap giriş kapısı eklendi." : "Buraya kumandalı otomatik kapı eklendi. Kapıya tıklayıp 📡 Kumanda ile aç/kapat.");
+  }
+  function toggleGateId(id: string) {
+    const g = fullRef.current.env.objs.find((q) => q.id === id);
+    if (!g || !isGate(g) || gateKeyOf(g.name) === "normal") return;
+    const o = gateOpen(g.name);
+    edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.map((q) => (q.id === id ? { ...q, name: gateName(gateKeyOf(q.name), !o) } : q)) } }));
+    setNote(o ? "Kapı kumandayla kapandı." : "Kapı kumandayla açıldı.");
+  }
+  /* ---- özel garaj (3D boş alana sağ tık) ---- */
+  const [garDlg, setGarDlg] = useState<{ x: number; y: number; w: string; d: string; h: string; roof: GarageRoof; rot: number } | null>(null);
+  function openGarageDlg(pt: Pt) {
+    const pl = fullRef.current.plot.points;
+    let rot = 0;
+    if (pl.length >= 3) { // kapı en yakın arsa kenarına baksın (ör. kumandalı kapının önüne)
+      let bd = Infinity, bp: Pt = pt;
+      for (let i = 0; i < pl.length; i++) {
+        const a = pl[i], b = pl[(i + 1) % pl.length], L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+        const tt = Math.max(0, Math.min(1, ((pt.x - a.x) * (b.x - a.x) + (pt.y - a.y) * (b.y - a.y)) / L2));
+        const q = { x: a.x + (b.x - a.x) * tt, y: a.y + (b.y - a.y) * tt }, dd = Math.hypot(q.x - pt.x, q.y - pt.y);
+        if (dd < bd) { bd = dd; bp = q; }
+      }
+      let bs = -Infinity;
+      for (const r of [0, 90, 180, 270]) { const sc = -Math.sin((r * Math.PI) / 180) * (bp.x - pt.x) + Math.cos((r * Math.PI) / 180) * (bp.y - pt.y); if (sc > bs) { bs = sc; rot = r; } }
+    }
+    setGarDlg({ x: round3(pt.x), y: round3(pt.y), w: "3,6", d: "6", h: "2,7", roof: "besik", rot });
+  }
+  function confirmGarage() {
+    const g = garDlg;
+    if (!g) return;
+    const num = (v: string, lo: number, hi: number, def: number) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
+    const w = round3(num(g.w, 2.5, 12, 3.6)), d = round3(num(g.d, 3, 15, 6)), h = round3(num(g.h, 2.3, 5, 2.7));
+    const o = customGarageObj(g.x, g.y, g.rot, w, d, h, g.roof, uid());
+    edit3d((f) => ({ ...f, env: { ...f.env, objs: [...f.env.objs, o] } }));
+    setGarDlg(null);
+    setNote(`Garaj eklendi (${fmt(w)} × ${fmt(d)} m). Kapısı yukarı açılan çelik kepenk. Tıklayıp ölçü ve çatıyı değiştirebilirsin.`);
+  }
+  const editEnv3 = (id: string, fn: (o: EnvObj) => EnvObj) => edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.map((q) => (q.id === id ? fn(q) : q)) } }));
   const onPick3 = (p: Pick3 | null) => {
     setPick3(p);
     if (p && (p.k === "stair" || p.k === "balcony")) {
@@ -2583,7 +2658,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       if (hit) q = { k: "op", id: hit.op.id, floor };
     }
     onPick3(q);
-    setMenu3(q ? { p: q, pt, floor, x: Math.min(cx, window.innerWidth - 230), y: Math.min(cy, window.innerHeight - 260) } : null);
+    setMenu3(q ? { p: q, pt, floor, x: Math.min(cx, window.innerWidth - 230), y: Math.min(cy, window.innerHeight - (q.k === "env" ? 380 : 260)) } : null);
   };
   const onOpMove = (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => {
     if (phase === "start") { commit(fullRef.current); return; }
@@ -2901,9 +2976,26 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {B("🗑 Sil", () => del3(p), "danger")}
         <div className="muted small">Sol tuşla tutup duvar boyunca kaydır.</div>
       </>);
+    } else if (p.k === "land") {
+      title = "Boş arsa";
+      body = (<>
+        {B("🚗 Buraya garaj ekle…", () => openGarageDlg({ x: p.x, y: p.y }))}
+        <div className="muted small">Ölçüyü, çatı tipini ve kapı yönünü seçersin. Kapı: yukarı açılan çelik kepenk.</div>
+      </>);
     } else if (p.k === "item" || p.k === "env") {
       title = p.k === "item" ? f.floors[p.floor]?.items.find((q) => q.id === p.id)?.name ?? "Eşya" : f.env.objs.find((q) => q.id === p.id)?.name ?? "Nesne";
+      const eo = p.k === "env" ? f.env.objs.find((q) => q.id === p.id) : undefined;
+      const mp = menu3.pt;
       body = (<>
+        {eo && isPerimeterFence(eo) && mp && (<>
+          <div className="m3lbl">Buraya arsa giriş kapısı ekle</div>
+          {B("🚪 Ahşap kapı", () => addGateAt(mp, "normal"))}
+          {B("📡 Kumandalı otomatik · sürgülü", () => addGateAt(mp, "surgulu"))}
+          {B("📡 Kumandalı otomatik · çift kanat", () => addGateAt(mp, "cift"))}
+        </>)}
+        {eo && isGate(eo) && gateKeyOf(eo.name) !== "normal" && B(gateOpen(eo.name) ? "📡 Kumanda: kapıyı kapat" : "📡 Kumanda: kapıyı aç", () => toggleGateId(eo.id))}
+        {eo && isCustomGarage(eo) && B(customGarageOpen(eo.name) ? "⬇ Kepenği kapat" : "⬆ Kepenği yukarı aç", () => editEnv3(eo.id, (q) => ({ ...q, name: customGarageName(customGarageRoof(q.name), !customGarageOpen(q.name)) })))}
+        {eo && isCustomGarage(eo) && B("📐 Ölçü / çatı (sağ panel)", () => setPanel(true))}
         {B("↻ 90° döndür", () => rot3(p))}
         {B("🎨 Renk (sağ panel)", () => setPanel(true))}
         {B("🗑 Sil", () => del3(p), "danger")}
@@ -3345,6 +3437,22 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
         {is3d && !fs && !walk && <button className="fsbtn m3" onClick={() => setFs("main3d")} aria-label="3D görünümü tam ekran yap">⤢ Büyüt</button>}
         {fs && <button className="fsback" onClick={() => setFs(null)} aria-label="Tam ekrandan çık">⤡ Geri dön</button>}
         {renderMenu3()}
+        {garDlg && is3d && (
+          <div className="gdlg" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+            <b>🚗 Garaj ekle</b>
+            <div className="gdrow">
+              <label>En (m)<input inputMode="decimal" value={garDlg.w} onChange={(e) => setGarDlg({ ...garDlg, w: e.target.value })} onFocus={(e) => e.currentTarget.select()} /></label>
+              <label>Derinlik (m)<input inputMode="decimal" value={garDlg.d} onChange={(e) => setGarDlg({ ...garDlg, d: e.target.value })} onFocus={(e) => e.currentTarget.select()} /></label>
+              <label>Yükseklik (m)<input inputMode="decimal" value={garDlg.h} onChange={(e) => setGarDlg({ ...garDlg, h: e.target.value })} onFocus={(e) => e.currentTarget.select()} /></label>
+            </div>
+            <div className="m3lbl">Çatı tipi</div>
+            <div className="chips seg">{GARAGE_ROOFS.map((r) => (<button key={r.key} className={garDlg.roof === r.key ? "on" : ""} onClick={() => setGarDlg({ ...garDlg, roof: r.key })}>{r.label}</button>))}</div>
+            <div className="m3lbl">Kapı (kepenk) hangi yöne baksın</div>
+            <div className="chips seg">{([[0, "⬇ Güney"], [180, "⬆ Kuzey"], [270, "➡ Doğu"], [90, "⬅ Batı"]] as [number, string][]).map(([r, l]) => (<button key={r} className={garDlg.rot === r ? "on" : ""} onClick={() => setGarDlg({ ...garDlg, rot: r })}>{l}</button>))}</div>
+            <div className="muted small">Kapı: yukarı açılan çelik kepenk.</div>
+            <div className="row"><button className="primary" onClick={confirmGarage}>✓ Garajı ekle</button><button onClick={() => setGarDlg(null)}>Vazgeç</button></div>
+          </div>
+        )}
         {renderDraw3()}
         {is3d && note && <div className={"toast3" + (draw3 ? " up" : "")}>{note}</div>}
         {is3d && cmpAsk && cmpBase && !cmpOpen && (
@@ -3656,13 +3764,24 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
                       </div>
                     );
                   }
-                  if (pick3.k === "area") return null;
+                  if (pick3.k === "area" || pick3.k === "land") return null;
                   const eo = full.env.objs.find((q) => q.id === pick3.id);
                   if (!eo) return null;
                   return (
                     <div className="pk">
                       <h4>Seçilen: {eo.name}</h4>
                       <MatRow label="Renk" color={eo.color} onColor={(c) => edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.map((q) => (q.id === eo.id ? { ...q, color: c } : q)) } }))} />
+                      {isCustomGarage(eo) && (<>
+                        <div className="chips seg">
+                          {GARAGE_ROOFS.map((r) => (<button key={r.key} className={customGarageRoof(eo.name) === r.key ? "on" : ""} onClick={() => editEnv3(eo.id, (q) => ({ ...q, name: customGarageName(r.key, customGarageOpen(q.name)) }))}>{r.label}</button>))}
+                        </div>
+                        <NumField key={eo.id + ":w:" + eo.w} label="En (m)" value={eo.w} onCommit={(v) => editEnv3(eo.id, (q) => ({ ...q, w: round3(Math.min(12, Math.max(2.5, v))) }))} />
+                        <NumField key={eo.id + ":d:" + eo.d} label="Derinlik (m)" value={eo.d} onCommit={(v) => editEnv3(eo.id, (q) => ({ ...q, d: round3(Math.min(15, Math.max(3, v))) }))} />
+                        <NumField key={eo.id + ":h:" + eo.h} label="Duvar yüksekliği (m)" value={eo.h} onCommit={(v) => editEnv3(eo.id, (q) => ({ ...q, h: round3(Math.min(5, Math.max(2.3, v))) }))} />
+                        <button className="remote" onClick={() => editEnv3(eo.id, (q) => ({ ...q, name: customGarageName(customGarageRoof(q.name), !customGarageOpen(q.name)) }))}>⬆ Çelik kepenk: {customGarageOpen(eo.name) ? "kapat" : "yukarı aç"}</button>
+                        <button onClick={() => rot3(pick3)}>↻ 90° döndür (kapı yönü)</button>
+                      </>)}
+                      {isGate(eo) && gateKeyOf(eo.name) !== "normal" && <button className="remote" onClick={() => toggleGateId(eo.id)}>📡 Kumanda: {gateOpen(eo.name) ? "Kapıyı kapat" : "Kapıyı aç"}</button>}
                       <button className="danger" onClick={() => { edit3d((f) => ({ ...f, env: { ...f.env, objs: f.env.objs.filter((q) => q.id !== eo.id) } })); setPick3(null); }}>Sil</button>
                     </div>
                   );

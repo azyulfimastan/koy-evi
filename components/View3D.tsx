@@ -18,6 +18,7 @@ export type Pick3 =
   | { k: "wall"; id: string; face: "ext" | "int" | "side"; floor: number }
   | { k: "room"; id: string; floor: number }
   | { k: "area"; floor: number; x: number; y: number }
+  | { k: "land"; x: number; y: number }
   | { k: "item"; id: string; floor: number }
   | { k: "roof" }
   | { k: "env"; id: string }
@@ -541,6 +542,8 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
         else if (fl >= 0 && h.face && h.face.normal.y > 0.5) {
           const rm = roomAtPoint(fullRef.current.floors[fl], h.point.x, h.point.z);
           emit(rm ? { k: "room", id: rm.id, floor: fl } : menu ? { k: "area", floor: fl, x: h.point.x, y: h.point.z } : null);
+        } else if (menu && fl < 0 && !pk && h.face && h.face.normal.y > 0.5 && h.point.y < 0.5) {
+          emit({ k: "land", x: h.point.x, y: h.point.z }); // boş arsa / zemin: sağ tık menüsü (garaj ekle)
         } else emit(null);
         return;
       }

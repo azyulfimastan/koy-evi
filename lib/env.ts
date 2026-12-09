@@ -1,5 +1,5 @@
 import type { EnvKind, EnvObj, Sun } from "./types";
-import { CAR, GAR, carSlots, garageKindOf } from "./outb";
+import { CAR, GAR, carSlots, customGarageOpen, garageKindOf, isCustomGarage } from "./outb";
 import { fenceKeyOf, gateKeyOf, gateOpen, isGate, zoneKeyOf } from "./land";
 
 export const ENV_KINDS: { kind: EnvKind; name: string; w: number; d: number; h: number; color: string }[] = [
@@ -135,6 +135,17 @@ export function drawEnv(g: CanvasRenderingContext2D, o: Pick<EnvObj, "kind" | "x
     else if (fk === "panel") { g.fillStyle = "rgba(44,107,58,0.35)"; g.fillRect(-w / 2, -0.06, w, 0.12); g.strokeStyle = "#2c6b3a"; g.lineWidth = 2 / s; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.fillStyle = "#1f5a2c"; const n = Math.max(1, Math.round(w / 2.5)); for (let i = 0; i <= n; i++) g.fillRect(-w / 2 + (i * w) / n - 0.07, -0.12, 0.14, 0.24); }
     else if (fk === "tel") { g.strokeStyle = "#7d8791"; g.setLineDash([3 / s, 2 / s]); g.lineWidth = 2 / s; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.setLineDash([]); g.fillStyle = "#555"; for (let x = -w / 2; x <= w / 2 + 0.01; x += 2.5) g.fillRect(x - 0.06, -0.1, 0.12, 0.2); }
     else { g.fillStyle = o.color; g.fillRect(-w / 2, -th / 2, w, th); g.strokeStyle = "rgba(60,40,20,0.9)"; g.strokeRect(-w / 2, -th / 2, w, th); }
+  } else if (isCustomGarage(o)) {
+    // özel garaj planı: duvarlar + ön yüzde çelik kepenk
+    const T = 0.2, dw = Math.max(1.6, Math.min(w - 0.9, 5.2));
+    g.fillStyle = "#ece7da"; g.fillRect(-w / 2, -d / 2, w, d);
+    g.fillStyle = "#6b6455";
+    g.fillRect(-w / 2, -d / 2, w, T); g.fillRect(-w / 2, -d / 2, T, d); g.fillRect(w / 2 - T, -d / 2, T, d);
+    g.fillRect(-w / 2, d / 2 - T, (w - dw) / 2, T); g.fillRect(dw / 2, d / 2 - T, (w - dw) / 2, T);
+    g.strokeStyle = "#5d646b"; g.lineWidth = Math.max(2.5 / s, 0.08); g.setLineDash(customGarageOpen(o.name) ? [5 / s, 4 / s] : []);
+    g.beginPath(); g.moveTo(-dw / 2, d / 2 - T / 2); g.lineTo(dw / 2, d / 2 - T / 2); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = opt.selected ? "#d9822b" : "rgba(40,50,30,0.55)"; g.lineWidth = (opt.selected ? 2.5 : 1.2) / s;
+    g.strokeRect(-w / 2, -d / 2, w, d);
   } else if (o.kind === "building" && /^Garaj/.test(o.name)) {
     // garaj planı: dış kabuk, araba yerleri, kapı açıklıkları, alet panosu ve lastik/raf şeritleri
     const k = garageKindOf(o.name) ?? "g1";

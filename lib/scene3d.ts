@@ -8,7 +8,7 @@ import { inRegion, rasterize, regionAt, wallGeom, outsideMask } from "./rooms";
 export { outsideMask };
 import { roofInfo, roofParts, type RoofInfo } from "./roof";
 import { balconyRect } from "./balcony";
-import { GAR, carSlots, garageKindOf } from "./outb";
+import { GAR, carSlots, customGarageOpen, customGarageRoof, garageKindOf, isCustomGarage } from "./outb";
 import { fenceKeyOf, gateKeyOf, gateOpen, isGate, zoneKeyOf } from "./land";
 import { terrainFn } from "./terrain";
 import type { Balcony } from "./types";
@@ -2112,6 +2112,64 @@ function buildEnv(objs: EnvObj[], g: THREE.Group, hf: ((x: number, z: number) =>
         const wh = add(new THREE.CylinderGeometry(0.31, 0.31, 0.19, 18), tyre, sx * L * 0.33, 0.31, sz * (Wd / 2 - 0.08));
         wh.rotation.x = Math.PI / 2;
       }
+    } else if (isCustomGarage(o)) {
+      // özel garaj: ölçü ve çatı tipi seçilebilir, ön yüzde yukarı açılan çelik kepenk
+      const T = 0.2;
+      const roof = customGarageRoof(o.name), open = customGarageOpen(o.name);
+      const wallM = std(o.color);
+      const slab = std("#8d8d88", 1);
+      add(new THREE.BoxGeometry(w, 0.06, d), slab, 0, 0.03, 0);
+      add(new THREE.BoxGeometry(w, h, T), wallM, 0, h / 2, -d / 2 + T / 2); // arka
+      add(new THREE.BoxGeometry(T, h, d), wallM, -w / 2 + T / 2, h / 2, 0); // sol
+      add(new THREE.BoxGeometry(T, h, d), wallM, w / 2 - T / 2, h / 2, 0); // sağ
+      // ön: kepenk açıklığı
+      const dw = Math.max(1.6, Math.min(w - 0.9, 5.2));
+      const dh = Math.max(1.8, Math.min(h - 0.35, 2.4));
+      const sideW = (w - dw) / 2;
+      add(new THREE.BoxGeometry(sideW, h, T), wallM, -dw / 2 - sideW / 2, h / 2, d / 2 - T / 2);
+      add(new THREE.BoxGeometry(sideW, h, T), wallM, dw / 2 + sideW / 2, h / 2, d / 2 - T / 2);
+      add(new THREE.BoxGeometry(dw, h - dh, T), wallM, 0, dh + (h - dh) / 2, d / 2 - T / 2);
+      // çelik kepenk: yan raylar, üstte kutu, lamalar (yatay oluklu); açıkken lamalar kutuda toplanır
+      const steel = std("#aeb4ba", 0.45); steel.metalness = 0.55; steel.flatShading = false;
+      const steel2 = std("#8f969c", 0.5); steel2.metalness = 0.55; steel2.flatShading = false;
+      const dark = std("#3a3d41", 0.6);
+      const zf = d / 2 - T / 2;
+      add(new THREE.BoxGeometry(0.07, dh, 0.1), dark, -dw / 2 + 0.035, dh / 2, zf + 0.02);
+      add(new THREE.BoxGeometry(0.07, dh, 0.1), dark, dw / 2 - 0.035, dh / 2, zf + 0.02);
+      add(new THREE.BoxGeometry(dw, 0.3, 0.26), steel2, 0, dh + 0.15 - 0.02, zf + 0.1); // kepenk kutusu
+      if (open) {
+        add(new THREE.BoxGeometry(dw - 0.14, 0.06, 0.05), dark, 0, dh - 0.1, zf + 0.03); // yukarıda toplanmış alt çubuk
+      } else {
+        const ns = Math.max(8, Math.round(dh / 0.075));
+        const sh = (dh - 0.08) / ns;
+        for (let i = 0; i < ns; i++) add(new THREE.BoxGeometry(dw - 0.14, sh * 0.82, 0.035), i % 2 ? steel : steel2, 0, 0.08 + sh * (i + 0.5), zf + 0.025);
+        add(new THREE.BoxGeometry(dw - 0.1, 0.08, 0.07), dark, 0, 0.04, zf + 0.03); // alt çubuk
+        add(new THREE.BoxGeometry(0.16, 0.05, 0.05), dark, 0, 0.9, zf + 0.06); // kol
+      }
+      // çatı
+      const rm = std(roof === "duz" ? "#6e6a64" : "#8a4a3a");
+      const ov = 0.3;
+      if (roof === "duz") {
+        add(new THREE.BoxGeometry(w + 2 * ov, 0.16, d + 2 * ov), rm, 0, h + 0.08, 0);
+      } else if (roof === "kirma") {
+        const rh = Math.min(1.5, Math.min(w, d) * 0.3);
+        const cg = new THREE.CylinderGeometry(0, Math.SQRT1_2, 1, 4, 1);
+        cg.rotateY(Math.PI / 4);
+        const cm = add(cg, rm, 0, h + rh / 2, 0);
+        cm.scale.set(w + 2 * ov, rh, d + 2 * ov);
+      } else {
+        // beşik / tek eğimli: mahya genişlik boyunca (x), eğim ön–arka yönde; kesit (z,y) düzleminde
+        const dd = d / 2 + ov, rh = roof === "besik" ? Math.min(1.7, d * 0.28) : Math.min(1.2, d * 0.18);
+        const sh = new THREE.Shape();
+        if (roof === "besik") { sh.moveTo(-dd, 0); sh.lineTo(dd, 0); sh.lineTo(0, rh); sh.lineTo(-dd, 0); }
+        else { sh.moveTo(-dd, 0); sh.lineTo(dd, rh); sh.lineTo(dd, rh + 0.14); sh.lineTo(-dd, 0.14); sh.lineTo(-dd, 0); }
+        const rg = new THREE.ExtrudeGeometry(sh, { depth: w + 2 * ov, bevelEnabled: false });
+        rg.translate(0, 0, -(w + 2 * ov) / 2);
+        const rmesh = add(rg, rm, 0, h, 0);
+        rmesh.rotation.y = Math.PI / 2;
+      }
+      // ışık: gece hafif sarı lamba (ön)
+      add(new THREE.BoxGeometry(0.2, 0.12, 0.1), std("#fff3c4", 0.4), dw / 2 + sideW / 2, dh - 0.2, zf + 0.12);
     } else if (o.kind === "building" && /^Garaj/.test(o.name)) {
       const gk = garageKindOf(o.name) ?? "g1";
       const T = GAR.T;

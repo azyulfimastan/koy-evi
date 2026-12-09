@@ -785,3 +785,8 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .multibar{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:#fff;border:1.5px solid #e8590c;border-radius:12px;padding:6px 10px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .multibar b{font-size:13px}
 .cmark{cursor:grab}
+
+.gdlg{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:30;background:#fffdf7;border:1.5px solid #2e6b3a;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.28);display:flex;flex-direction:column;gap:8px;width:min(92vw,380px)}
+.gdlg .gdrow{display:flex;gap:8px}
+.gdlg .gdrow label{flex:1;display:flex;flex-direction:column;font-size:12px;gap:3px}
+.gdlg .gdrow input{padding:8px;border:1px solid #bbb;border-radius:8px;font-size:15px;width:100%;box-sizing:border-box}

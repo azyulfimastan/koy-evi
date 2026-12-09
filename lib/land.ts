@@ -139,8 +139,8 @@ export function outdoorLights(full: FullData, newId: () => string, door?: { x: n
 export const GATE_PREFIX = "Arsa giriş kapısı";
 export const GATE_KINDS = [
   { key: "normal", name: "Normal (ahşap)", suffix: "" },
-  { key: "surgulu", name: "Elektrikli sürgülü", suffix: " · Elektrikli sürgülü" },
-  { key: "cift", name: "Elektrikli çift kanatlı", suffix: " · Elektrikli çift kanat" },
+  { key: "surgulu", name: "Elektrikli sürgülü (kumandalı)", suffix: " · Elektrikli sürgülü" },
+  { key: "cift", name: "Elektrikli çift kanatlı (kumandalı)", suffix: " · Elektrikli çift kanat" },
 ] as const;
 export type GateKey = (typeof GATE_KINDS)[number]["key"];
 export const isGate = (o: { kind: string; name: string }) => o.kind === "fence" && o.name.startsWith(GATE_PREFIX);

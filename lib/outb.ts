@@ -47,3 +47,21 @@ export const isGarage = (o: { kind: string; name: string }) => o.kind === "build
 export const isHobi = (o: { kind: string; name: string }) => o.kind === "building" && o.name === HOBI.name;
 /** garajın içindeki örnek arabalar */
 export const carsInGarage = (g: EnvObj, objs: EnvObj[]) => objs.filter((c) => c.kind === "car" && Math.abs(c.x - g.x) <= g.w / 2 && Math.abs(c.y - g.y) <= g.d / 2);
+
+/* Özel garaj: kullanıcının ölçü ve çatı tipini seçtiği, yukarı açılan çelik kepenkli garaj.
+   Ad içinde çatı tipi ve kepenk durumu tutulur: "Özel garaj · Beşik çatı · kepenk kapalı". Kapı ön (yerel +y) yüzde. */
+export type GarageRoof = "duz" | "tek" | "besik" | "kirma";
+export const GARAGE_ROOFS: { key: GarageRoof; label: string; word: string }[] = [
+  { key: "duz", label: "Düz çatı", word: "Düz çatı" },
+  { key: "tek", label: "Tek eğimli", word: "Tek eğimli çatı" },
+  { key: "besik", label: "Beşik (iki yöne)", word: "Beşik çatı" },
+  { key: "kirma", label: "Kırma (dört yöne)", word: "Kırma çatı" },
+];
+export const CGAR_PREFIX = "Özel garaj";
+export const isCustomGarage = (o: { kind: string; name: string }) => o.kind === "building" && o.name.startsWith(CGAR_PREFIX);
+export const customGarageRoof = (name: string): GarageRoof => GARAGE_ROOFS.find((r) => name.includes(r.word))?.key ?? "duz";
+export const customGarageOpen = (name: string) => name.endsWith(" · kepenk açık");
+export const customGarageName = (roof: GarageRoof, open: boolean) => `${CGAR_PREFIX} · ${GARAGE_ROOFS.find((r) => r.key === roof)!.word} · kepenk ${open ? "açık" : "kapalı"}`;
+export function customGarageObj(x: number, y: number, rot: number, w: number, d: number, h: number, roof: GarageRoof, id: string): EnvObj {
+  return { id, kind: "building", name: customGarageName(roof, false), x, y, rot, w, d, h, color: "#d9d3c6" };
+}
