@@ -2,7 +2,7 @@ import type { FullData, Wall } from "./types";
 import { REVIZE } from "./exampleHouses";
 import { FACADES, applyFacade } from "./facade";
 import { dressRooms, furnishFloor } from "./furnish";
-import { GATE_PREFIX, gateName, isGate, isPerimeterFence, perimeterFence, type FenceKey } from "./land";
+import { GATE_PREFIX, YAYA, gateName, isGate, isPerimeterFence, perimeterFence, type FenceKey } from "./land";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const same = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) < 1e-3 && Math.abs(p.y - q.y) < 1e-3;
@@ -71,12 +71,12 @@ export function styleHouse(full0: FullData, o: StyleOpts): FullData {
   }
   if (o.furnish) full.floors = full.floors.map((fl) => { const r = furnishFloor(fl, uid); return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; });
   const objs = full.env.objs;
-  const gate = objs.find(isGate);
+  const gates = objs.filter(isGate);
   if (o.fence !== "keep" && objs.some(isPerimeterFence)) {
-    const gp = gate ? { x: gate.x, y: gate.y } : undefined;
+    const gp = gates.map((g) => ({ x: g.x, y: g.y, w: g.w }));
     full.env = { ...full.env, objs: [...objs.filter((q) => !isPerimeterFence(q)), ...perimeterFence(full.plot.points, o.fence, uid, gp)] };
   }
-  full.env = { ...full.env, objs: full.env.objs.map((q) => (q.kind === "fence" && q.name.startsWith(GATE_PREFIX) ? { ...q, name: gateName(o.gate, false), w: o.gate === "normal" ? 3.6 : 3.8, h: o.gate === "normal" ? 1.6 : 1.8 } : q)) };
+  full.env = { ...full.env, objs: full.env.objs.map((q) => (q.kind === "fence" && q.name.startsWith(GATE_PREFIX) && !q.name.includes(YAYA) ? { ...q, name: gateName(o.gate, false), w: o.gate === "normal" ? 3.6 : 3.8, h: o.gate === "normal" ? 1.6 : 1.8 } : q)) };
   return full;
 }
 

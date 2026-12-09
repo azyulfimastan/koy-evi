@@ -46,8 +46,12 @@ export const isLamp = (o: { kind: string }) => o.kind === "lamp";
 const poly = (p: Pt[]) => p.map((q) => ({ ...q }));
 const area2 = (p: Pt[]) => p.reduce((a, q, i) => a + (q.x * p[(i + 1) % p.length].y - p[(i + 1) % p.length].x * q.y), 0);
 
-/** arsa sınırı boyunca çit parçaları; kapı yeri (gate) boşluk bırakılır */
-export function perimeterFence(pl: Pt[], key: FenceKey, newId: () => string, gate?: Pt): EnvObj[] {
+/** kapı yeri: konum + (isteğe bağlı) kapı genişliği (çitte bu kadar boşluk kalır) */
+export type GatePt = Pt & { w?: number };
+const gateList = (g?: GatePt | GatePt[]): GatePt[] => (g ? (Array.isArray(g) ? g : [g]) : []);
+
+/** arsa sınırı boyunca çit parçaları; kapı yerleri (gate) boşluk bırakılır */
+export function perimeterFence(pl: Pt[], key: FenceKey, newId: () => string, gate?: GatePt | GatePt[]): EnvObj[] {
   const f = FENCES.find((x) => x.key === key)!;
   const out: EnvObj[] = [];
   for (let i = 0; i < pl.length; i++) {
@@ -56,10 +60,13 @@ export function perimeterFence(pl: Pt[], key: FenceKey, newId: () => string, gat
     if (L < 1) continue;
     const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
     let spans: [number, number][] = [[0, L]];
-    if (gate) {
-      const t = (gate.x - a.x) * ux + (gate.y - a.y) * uy;
-      const dist = Math.abs((gate.x - a.x) * -uy + (gate.y - a.y) * ux);
-      if (dist < 1.5 && t > -1 && t < L + 1) spans = [[0, Math.max(0, t - 1.9)], [Math.min(L, t + 1.9), L]];
+    for (const gt of gateList(gate)) {
+      const t = (gt.x - a.x) * ux + (gt.y - a.y) * uy;
+      const dist = Math.abs((gt.x - a.x) * -uy + (gt.y - a.y) * ux);
+      if (dist < 1.5 && t > -1 && t < L + 1) {
+        const hw = (gt.w ?? 3.8) / 2;
+        spans = spans.flatMap(([s0, s1]) => (t + hw <= s0 || t - hw >= s1 ? [[s0, s1] as [number, number]] : [[s0, Math.max(s0, t - hw)], [Math.min(s1, t + hw), s1]] as [number, number][]));
+      }
     }
     for (const [s0, s1] of spans) {
       if (s1 - s0 < 0.6) continue;
@@ -77,7 +84,7 @@ const inRect = (o: EnvObj, x: number, y: number, pad: number) => {
 };
 
 /** çitin dışında (1,4 m) ağaç sırası; yol, bina ve kapı çevresine ağaç dikilmez */
-export function fenceTrees(pl: Pt[], key: TreeKey, newId: () => string, objs: EnvObj[], gate?: Pt): EnvObj[] {
+export function fenceTrees(pl: Pt[], key: TreeKey, newId: () => string, objs: EnvObj[], gate?: GatePt | GatePt[]): EnvObj[] {
   const ccw = area2(pl) > 0; // y aşağı eksende işaret
   const out: EnvObj[] = [];
   const blockers = objs.filter((o) => o.kind === "road" || o.kind === "building" || (o.kind === "ground" && /Asfalt|Yürüme|Araç/.test(o.name)));
@@ -99,7 +106,7 @@ export function fenceTrees(pl: Pt[], key: TreeKey, newId: () => string, objs: En
     for (let k = 0; k < cnt; k++) {
       const t = (k + 0.5) * (L / cnt);
       const x = a.x + ux * t + nx * (1.4 + row.w * 0.15), y = a.y + uy * t + ny * (1.4 + row.w * 0.15);
-      if (gate && Math.hypot(x - gate.x, y - gate.y) < 4.5) continue;
+      if (gateList(gate).some((gt) => Math.hypot(x - gt.x, y - gt.y) < 4.5)) continue;
       if (blockers.some((o) => inRect(o, x, y, row.w / 2 + 0.5))) continue;
       const v = 0.85 + ((n * 37) % 30) / 100; // boy/çap çeşitliliği
       n++;
@@ -137,6 +144,8 @@ export function outdoorLights(full: FullData, newId: () => string, door?: { x: n
 
 /** Arsa giriş kapısı: normal ahşap | elektrikli sürgülü | elektrikli çift kanat (kumandayla aç/kapa; ad sonuna " · açık") */
 export const GATE_PREFIX = "Arsa giriş kapısı";
+/** yaya kapısı (küçük, ahşap): giriş kapısı türü değişse de değişmez */
+export const YAYA = "Yaya kapısı";
 export const GATE_KINDS = [
   { key: "normal", name: "Normal (ahşap)", suffix: "" },
   { key: "surgulu", name: "Elektrikli sürgülü (kumandalı)", suffix: " · Elektrikli sürgülü" },

@@ -1,4 +1,4 @@
-import { ZONES, fenceTrees, outdoorLights, perimeterFence, zoneObj } from "./land";
+import { ZONES, type FenceKey, type GatePt, type TreeKey, fenceTrees, outdoorLights, perimeterFence, zoneObj } from "./land";
 /* Güneş yönüne göre pencere uyarlaması + arsa girişi (kapı, araç yolu, yürüme yolu).
    Cephe sınıfı gerçek pusula yönüne göre (kuzey üstte, y aşağı): G büyük, D orta, B küçük, K küçük.
    Ölçüler enlem ~43° için pratik oranlardır; kesin mimari hesap değildir. */
@@ -68,11 +68,11 @@ export function steelEntrance(full: FullData) {
 }
 
 /** Arsa girişi: batı yoldan kapı (çit boşluğu), araç yolu garaja, yürüme yolu ev giriş kapısına */
-export function siteEntrance(full: FullData, newId: () => string, opt: { gate: { x: number; y: number }; garage?: { x: number; y: number; d: number } }): EnvObj[] {
+export function siteEntrance(full: FullData, newId: () => string, opt: { gate: { x: number; y: number }; garage?: { x: number; y: number; d: number }; rot?: number; w?: number; name?: string }): EnvObj[] {
   const out: EnvObj[] = [];
   const g = opt.gate;
-  const rot = 52.6; // sınır çizgisinin yönü (E→D kenarı)
-  out.push({ id: newId(), kind: "fence", name: "Arsa giriş kapısı", x: g.x, y: g.y, rot, w: 3.6, d: 0.25, h: 1.6, color: "#6b4a2b" });
+  const rot = opt.rot ?? 52.6; // sınır çizgisinin yönü (E→D kenarı)
+  out.push({ id: newId(), kind: "fence", name: opt.name ?? "Arsa giriş kapısı", x: g.x, y: g.y, rot, w: opt.w ?? 3.6, d: 0.25, h: 1.6, color: "#6b4a2b" });
   if (opt.garage) {
     const gx = opt.garage.x, gy = opt.garage.y + opt.garage.d / 2 + 1.8;
     out.push({ id: newId(), kind: "ground", name: "Asfalt · Araç girişi", x: (gx + g.x - 1.5) / 2, y: (gy + g.y) / 2, rot: (Math.atan2(gy - g.y, gx - g.x) * 180) / Math.PI, w: Math.hypot(gx - g.x, gy - g.y) + 3, d: 3.2, h: 0.04, color: "#4f5054" });
@@ -131,11 +131,11 @@ export function siteEntrance(full: FullData, newId: () => string, opt: { gate: {
 }
 
 /** hazır evlere varsayılan peyzaj: ahşap çit (kapı boşluklu), meşe sırası, bahçe alanları, dış ışıklar */
-export function siteLandscape(full: FullData, newId: () => string, gate: { x: number; y: number }) {
+export function siteLandscape(full: FullData, newId: () => string, gate: GatePt | GatePt[], opt?: { fence?: FenceKey; trees?: TreeKey; keepLat?: boolean }) {
   const pl = full.plot.points;
-  full.env.sun.lat = 42.9;
-  full.env.objs.push(...perimeterFence(pl, "tahta", newId, gate));
-  full.env.objs.push(...fenceTrees(pl, "mese", newId, full.env.objs, gate));
+  if (!opt?.keepLat) full.env.sun.lat = 42.9;
+  full.env.objs.push(...perimeterFence(pl, opt?.fence ?? "tahta", newId, gate));
+  full.env.objs.push(...fenceTrees(pl, opt?.trees ?? "mese", newId, full.env.objs, gate));
   const pts = full.floors.flatMap((f) => f.walls.flatMap((w) => [w.a, w.b]));
   const hx0 = Math.min(...pts.map((q) => q.x)) - 2, hx1 = Math.max(...pts.map((q) => q.x)) + 2;
   const hy0 = Math.min(...pts.map((q) => q.y)) - 2, hy1 = Math.max(...pts.map((q) => q.y)) + 2;

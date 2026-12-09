@@ -1,3 +1,4 @@
+import { completeSite } from "./siteComplete";
 import { generate, newId, wizardSpec, type LayoutCell, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "./wizard";
 import { filletCorner } from "./fillet";
 import type { EnvObj, FullData, Opening, Wall } from "./types";
@@ -23,6 +24,8 @@ export type PresetDef = {
   bay?: { kind: "rect" | "oval"; out: number };
   /** her katın alanı (m²), balkon ve sundurma hariç */
   area?: { a0: number; a1: number };
+  /** bitmiş ev: arsa çiti, kapılar, garaj, hobi yeri hazır gelir */
+  complete?: boolean;
 };
 type GardenKind = "klasik" | "agac" | "cay" | "genis";
 
@@ -122,7 +125,7 @@ const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
   27: { kind: "rect", ext: 1 }, 33: { kind: "oval", ext: 7 }, 39: { kind: "rect", ext: 6 }, 45: { kind: "oval", ext: 0 }, 51: { kind: "rect", ext: 2 }, 57: { kind: "oval", ext: 7 },
   63: { kind: "oval", ext: 3 }, 69: { kind: "rect", ext: 8 }, 75: { kind: "oval", ext: 4 }, 81: { kind: "rect", ext: 9 }, 87: { kind: "oval", ext: 5 }, 93: { kind: "rect", ext: 3 }, 99: { kind: "oval", ext: 1 },
 };
-export const PRESET_COUNT = 120;
+export const PRESET_COUNT = 121;
 
 function makePreset(i: number): PresetDef {
   if (i >= 100) return makeNew(i - 100);
@@ -222,6 +225,8 @@ type NSpec = {
   wings?: NWing[];
   bay?: { kind: "rect" | "oval"; d: number; y0: number };
   shape: string;
+  /** bitmiş ev: çit, kapılar, garaj, hobi yeri */
+  complete?: boolean;
 };
 const A = (n: number) => String(r1(n)).replace(".", ",");
 const NEW: NSpec[] = [
@@ -247,6 +252,8 @@ const NEW: NSpec[] = [
   { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: true, ext: 10, roof: 3, look: 1, bal: 1, wings: [{ side: "S", align: 0.27, w: 3.4, d: 2.6, r: ["caybahcesi", "calisma"] }], shape: "Çay bahçeli, tuğla-taş görünüm" },
   { g: { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.4], mirror: true, ext: 1, roof: 4, look: 4, bal: 2, bay: { kind: "oval", d: 3.2, y0: 0.3 }, wings: [{ side: "S", align: 0.2, w: 2.6, d: 2, r: ["kisbahcesi", "calisma"] }], shape: "Oval çıkmalı, kış bahçeli" },
   { g: { W: 13.4, D: 9, SAL: 3.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: false, ext: 6, roof: 0, look: 3, bal: 0, wings: [{ side: "M", align: 0.36, w: 2.4, d: 1.8, r: ["calisma", "calisma"], up: true }], shape: "Üst katı yana çıkıntılı (konsol)" },
+  // 121: bitmiş ev (krem sıva + ahşap üst kat, cam balkon, kemerli sundurma) + çitli arsa, kapılar, garaj, hobi yeri
+  { g: { W: 13.4, D: 9, SAL: 3.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: false, ext: 0, roof: 0, look: 0, bal: 1, complete: true, shape: "Bitmiş ev: çitli arsa, sürgülü kapılı garaj, hobi yeri" },
 ];
 
 function makeNew(n: number): PresetDef {
@@ -308,6 +315,7 @@ function makeNew(n: number): PresetDef {
     desc: `${same ? `Her kat ${A(a0)} m²` : `Alt ${A(a0)} · üst ${A(a1)} m²`} · Salon ${A(W - g.LW)}x${A(g.SAL)} · ${info.map((r) => `${A(r.w)}x${A(r.d)}`).join(" · ")}`,
     rooms: info,
     ext: `${n < 10 ? "2 daire, " : ""}${sp.shape} · ${ext.name} · ${roofDef.name}`,
+    complete: sp.complete,
     bay,
     spec,
     sty: { ...ext.sty, look: LOOKS[sp.look] },
@@ -382,5 +390,7 @@ export function buildPreset(p: PresetDef, plot: { rupca: true; tri: boolean } | 
   const r = generate(spec);
   if (p.bay) applyBay(r.full, p.bay);
   addGarden(r.full, p.garden);
-  return { full: r.full, spec, warnings: r.warnings };
+  const warnings = [...r.warnings];
+  if (p.complete) warnings.push(...completeSite(r.full, newId, plot.rupca).warnings);
+  return { full: r.full, spec, warnings };
 }
