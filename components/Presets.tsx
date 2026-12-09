@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { PRESETS, buildPreset, type PresetDef } from "@/lib/presets";
 import { planSvg } from "@/lib/planSvg";
 
-/** 20 hazır tasarım: kart seç → sihirbazda aç, serbest düzenle */
+/** 60 hazır tasarım: kart seç → sihirbazda aç, serbest düzenle */
 export default function Presets({ onBack, onClose, onPick }: { onBack: () => void; onClose: () => void; onPick: (p: PresetDef) => void }) {
   const [fl, setFl] = useState(0);
   const thumbs = useMemo(
@@ -17,7 +17,7 @@ export default function Presets({ onBack, onClose, onPick }: { onBack: () => voi
           <h2>🏠 Hazır tasarımlar</h2>
           <button onClick={onClose} aria-label="Kapat">✕</button>
         </div>
-        <p className="muted small">14 × 10 m, 2 kat, içten merdiven. Her katta 10 × 4 salon-mutfak, 3 oda, ayrı banyo ve WC, ebeveyn banyosu. İki dairenin girişi ayrı: merdiven girişin yanında, daire kapıları çelik. Üst katta 2 balkon. Birini seç, sonra istediğin gibi değiştir.</p>
+        <p className="muted small">14 × 10 m, 2 kat, içten merdiven. Her katta 10 × 4 salon-mutfak, 3 oda, ayrı banyo ve WC, ebeveyn banyosu. İki dairenin girişi ayrı: merdiven girişin yanında, daire kapıları çelik. Üst katta 2 balkon. Çatı, dış görünüm, sundurma ve balkon boyu tasarımdan tasarıma değişir. Birini seç, sonra istediğin gibi değiştir.</p>
         <div className="phbar">
           <button onClick={onBack}>◀ Geri</button>
           <span className="phseg">

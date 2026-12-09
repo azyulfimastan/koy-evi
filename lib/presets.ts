@@ -37,7 +37,19 @@ const EXTS: Ext[] = [
   { name: "Kış bahçeli, 2 direkli sundurma", sty: { porch: "col", pfull: false, proof: "shed", pcols: 2, pdeco: true }, wing: "kis", garden: "klasik" },
   { name: "Yan garajlı, kemerli sundurma", sty: { porch: "arch", pfull: false, proof: "shed", pcols: 0, pdeco: true }, wing: "garaj", garden: "agac" },
   { name: "Çay bahçeli, direkli sundurma", sty: { porch: "col", pfull: true, proof: "shed", pcols: 4, pdeco: true }, wing: "cay", garden: "cay" },
+  // 7-10: internetteki örneklerden (üst balkonu taşıyan sütunlu sundurma, sade giriş, yan garaj, kış bahçesi) esinlenen ek seçenekler
+  { name: "6 direkli uzun sundurma (üstü balkon)", sty: { porch: "col", pfull: true, proof: "flat", pcols: 6, pdeco: true }, garden: "genis" },
+  { name: "Sade giriş (sundurmasız)", sty: { porch: "none", pfull: false, proof: "flat", pcols: 0, pdeco: false }, garden: "agac" },
+  { name: "Yan garajlı, direkli sundurma", sty: { porch: "col", pfull: false, proof: "flat", pcols: 2, pdeco: true }, wing: "garaj", garden: "klasik" },
+  { name: "Kış bahçeli, kemerli geniş sundurma", sty: { porch: "arch", pfull: true, proof: "shed", pcols: 0, pdeco: true }, wing: "kis", garden: "cay" },
 ];
+/** 23-60. tasarımlar için çatı ve dış görünüm çeşitleri */
+const ROOFS: { k: WSpec["roof"]; pitch: number; name: string }[] = [
+  { k: "hip", pitch: 25, name: "Kırma çatı" }, { k: "gable", pitch: 30, name: "Beşik çatı" }, { k: "halfhip", pitch: 28, name: "Yarım kırma çatı" },
+  { k: "mansard", pitch: 30, name: "Mansart çatı" }, { k: "shed", pitch: 12, name: "Tek eğimli çatı" }, { k: "flat", pitch: 0, name: "Düz çatı" },
+];
+const LOOKS = ["ustahsap", "modern", "koyu", "tas", "koy"];
+const BALC_S: [number, number][] = [[3.6, 1.5], [5, 1.5], [6.4, 1.5]];
 
 /** bir katın hücreleri (sol-üst orijin, y aşağı = ön cephe).
     Önde: 10x4 salon + 4x4 ortak giriş/merdiven holü (her daire kapısı buraya açılır).
@@ -75,15 +87,25 @@ function floorCells(fi: number, o: { w: number[]; mirror: boolean }): LayoutCell
 }
 
 /** 21. ve 22. tasarım: yan odada çıkma (dikdörtgen / oval) */
-const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = { 20: { kind: "rect", ext: 0 }, 21: { kind: "oval", ext: 2 } };
+const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
+  20: { kind: "rect", ext: 0 }, 21: { kind: "oval", ext: 2 },
+  27: { kind: "rect", ext: 1 }, 33: { kind: "oval", ext: 7 }, 39: { kind: "rect", ext: 6 }, 45: { kind: "oval", ext: 0 }, 51: { kind: "rect", ext: 2 }, 57: { kind: "oval", ext: 7 },
+};
+export const PRESET_COUNT = 60;
 
 function makePreset(i: number): PresetDef {
-  const combo = COMBOS[i % 10];
+  const j = i - 22; // 22'den sonrakiler: çatı, görünüm, balkon ve sundurma çeşitleri
+  const more = j >= 0;
+  const gen = more ? Math.floor(j / 30) : 0;
+  const combo = more ? COMBOS[(j * 3 + 1) % 10] : COMBOS[i % 10];
   const bayDef = BAYS[i];
-  const ext = EXTS[bayDef ? bayDef.ext : i % 6];
+  const ext = EXTS[bayDef ? bayDef.ext : more ? (j + gen * 3) % 10 : i % 6];
   const mirror = bayDef ? false : i % 2 === 1;
+  const roofDef = more ? ROOFS[j % 6] : ROOFS[0];
+  const look = more ? LOOKS[(j + gen * 2) % 5] : undefined;
+  const balS = more ? BALC_S[(j + gen) % 3] : BALC_S[0];
     // oda sırası: kombinasyonun harflerini döndür
-  const rot = i % 3;
+  const rot = more ? (j + 1) % 3 : i % 3;
   const keys = [0, 1, 2].map((k) => combo[(k + rot) % 3]);
   const areas = keys.map((k) => SIZES[k][0] * SIZES[k][1]);
   const sum = areas[0] + areas[1] + areas[2];
@@ -123,13 +145,13 @@ function makePreset(i: number): PresetDef {
     rooms = [[wRoom("garaj", 3.6, 6)], [wRoom("depo", 3.6, 6)]];
   }
   const balconies: WBalcony[] = [
-    { id: newId(), floor: 1, side: "S", w: 3.6, d: 1.5 },
+    { id: newId(), floor: 1, side: "S", w: balS[0], d: balS[1] },
     { id: newId(), floor: 1, side: bayDef ? "W" : mirror ? "W" : "E", w: 3, d: 1.5 },
   ];
   const spec: WSpec = {
     ...base,
     plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, innerStair: true,
-    roof: "hip", pitch: 25, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
+    roof: roofDef.k, pitch: roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
     shape: "rect", wings, rooms, balconies,
     layout: [cells(0), cells(1)], layoutStair: stair, layoutEntryX: entryX, apartments: true,
   };
@@ -141,15 +163,15 @@ function makePreset(i: number): PresetDef {
     combo: keys.map(lab).join(" + "),
     desc: `Salon 10x4 · ${info.map((r) => `${nice(r.w)}x${nice(r.d)}`).join(" · ")}`,
     rooms: info,
-    ext: bayDef ? `${bayDef.kind === "oval" ? "Oval" : "Dikdörtgen"} çıkmalı oda, ${ext.name.toLowerCase()}` : ext.name,
+    ext: (bayDef ? `${bayDef.kind === "oval" ? "Oval" : "Dikdörtgen"} çıkmalı oda, ${ext.name.toLowerCase()}` : ext.name) + (more ? " · " + roofDef.name : ""),
     bay: bayDef ? { kind: bayDef.kind, out: BAY_OUT } : undefined,
     spec,
-    sty: ext.sty,
+    sty: look ? { ...ext.sty, look } : ext.sty,
     garden: ext.garden,
   };
 }
 
-export const PRESETS: PresetDef[] = Array.from({ length: 22 }, (_, i) => makePreset(i));
+export const PRESETS: PresetDef[] = Array.from({ length: PRESET_COUNT }, (_, i) => makePreset(i));
 
 /** bahçe: evin etrafına ağaç, çalı ve lamba */
 function addGarden(full: FullData, kind: GardenKind) {
