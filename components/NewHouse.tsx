@@ -59,7 +59,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
     );
 
   const cards: [Start, string, string][] = [
-    ["presets", "🏠 Hazır tasarımlar (121)", "2 kat, her katta salon + 3 oda (1-100: 14 × 10 m, 101-121: 120 m² kat; 121 bitmiş: çit, kapı, garaj, hobi yeri), sundurma, bahçe ve ekler. Birini seç, sonra değiştir."],
+    ["presets", "🏠 Hazır tasarımlar (122)", "2 kat, her katta salon + 3 oda (1-100: 14 × 10 m, 101-121: 120 m² kat; 121 bitmiş: çit, kapı, garaj, hobi yeri; 122: ortada hol, 14 × 10 m), sundurma, bahçe ve ekler. Birini seç, sonra değiştir."],
     ["rooms", "📐 Oda oda ben söyleyeyim", "Kat, oda, m², şekil, balkon, çatı ve dış görünüm: hepsi tek yerde. Sonra serbest düzenle."],
     ["empty", "✏️ Boş arsa", "Arsa, yollar ve komşular hazır; evi kendin çiz."],
   ];

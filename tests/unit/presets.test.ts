@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { PRESETS, buildPreset } from "../../lib/presets";
 
 test("121 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
-  assert.equal(PRESETS.length, 121);
-  for (const p of PRESETS) {
+  assert.equal(PRESETS.length, 122);
+  for (const p of PRESETS.slice(0, 121)) {
     const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
     assert.deepEqual(warnings, [], `${p.name}: ${warnings.join(" | ")}`);
     assert.equal(full.floors.length, 2, p.name);
@@ -32,11 +32,11 @@ test("121 hazır tasarım: 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu
 
 test("tasarımlar birbirinden farklı", () => {
   const keys = new Set(PRESETS.map((p) => `${p.combo}|${p.ext}|${p.desc}|${JSON.stringify(p.spec.layout)}`));
-  assert.equal(keys.size, 121);
+  assert.equal(keys.size, 122);
 });
 
 test("101-110: iki daire, alt ve üst kat aynı ve her kat 120 m²; 111-120: her kat 120-125 m²", () => {
-  PRESETS.slice(100).forEach((p, k) => {
+  PRESETS.slice(100, 121).forEach((p, k) => {
     assert.ok(p.area, p.name);
     const { a0, a1 } = p.area!;
     if (k < 10) {
@@ -53,4 +53,29 @@ test("101-110: iki daire, alt ve üst kat aynı ve her kat 120 m²; 111-120: her
       assert.ok(beds >= 3, `${p.name} kat ${i}: yatak odası ${beds}`);
     });
   });
+});
+
+test("122: ortada açık L biçimli hol, 3 yatak odası, banyo + WC + duş, önde salon + giriş holü + U merdiven, uyarısız", () => {
+  const p = PRESETS[121];
+  assert.equal(p.id, 122);
+  const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
+  assert.deepEqual(warnings, []);
+  assert.equal(full.floors.length, 2);
+  full.floors.forEach((fl, i) => {
+    const names = fl.rooms.map((r) => r.name);
+    const n = (x: string) => names.filter((q) => q === x).length;
+    assert.equal(n("Hol"), 1, `kat ${i}: hol tek oda`);
+    assert.equal(n("Salon ve mutfak"), 1);
+    assert.equal(n("Banyo"), 1);
+    assert.equal(n("WC"), 1);
+    assert.equal(n("Ebeveyn yatak odası"), 1);
+    assert.equal(names.filter((q) => q.startsWith("Yatak odası")).length, 2);
+    // hol parçaları arasında duvar yok: x=5,3 hattında 4,1-6,1 ve x=9,7 hattında 3,7-6,1 arası açık
+    const wallAt = (x: number, y: number) => fl.walls.some((w) => Math.abs(w.a.x - x) < 0.02 && Math.abs(w.b.x - x) < 0.02 && Math.min(w.a.y, w.b.y) < y && Math.max(w.a.y, w.b.y) > y);
+    assert.ok(!wallAt(5.3, 5.1) && !wallAt(9.7, 4.9), `kat ${i}: hol açık`);
+    assert.ok(wallAt(5.3, 2), `kat ${i}: ebeveyn-yatak duvarı`);
+  });
+  assert.ok(full.floors[0].stairs.some((q) => !q.ext), "iç merdiven");
+  assert.ok(full.floors[0].openings.some((o) => o.kind === "door" && o.style === "steel"), "giriş kapısı");
+  assert.equal(full.floors[1].balconies?.length, 2);
 });

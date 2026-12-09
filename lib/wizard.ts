@@ -59,7 +59,7 @@ export type WSpec = {
   holX?: number;
 };
 /** elle verilen hücre (ana blok koordinatı, m) */
-export type LayoutCell = { x0: number; y0: number; x1: number; y1: number; type: RoomType | "hol"; name?: string; hub?: boolean; turn?: 0 | 1 | 2 | 3 };
+export type LayoutCell = { x0: number; y0: number; x1: number; y1: number; type: RoomType | "hol"; name?: string; hub?: boolean; turn?: 0 | 1 | 2 | 3; /** aynı değerli bitişik hücreler tek açık oda olur (aralarında duvar ve kapı yok; L/T biçimli hol için) */ open?: string };
 /** koridor genişliği (m) */
 export const COR_W = 1.4;
 
@@ -149,7 +149,7 @@ export function shapePreset(kind: "L" | "T" | "U", s: WSpec): { houseW: number; 
 }
 
 type Block = { x: number; y: number; w: number; d: number };
-type Cell = { src?: string; turn?: number; x0: number; y0: number; x1: number; y1: number; b: number; name: string; type: RoomType | "hol"; want: number; hub?: boolean };
+type Cell = { src?: string; turn?: number; open?: string; x0: number; y0: number; x1: number; y1: number; b: number; name: string; type: RoomType | "hol"; want: number; hub?: boolean };
 type Piece = { e0: number; e1: number; wall: Wall; ext: boolean };
 
 const edgeOf = (b: Block, side: Side) =>
@@ -278,7 +278,7 @@ export function generate(s: WSpec): WResult {
         for (const c of s.layout[fi]) {
           const base = c.name ?? (c.type === "hol" ? "Hol" : RT[c.type].name);
           const k = (used[base] = (used[base] ?? 0) + 1);
-          cells.push({ x0: blk.x + c.x0, y0: blk.y + c.y0, x1: blk.x + c.x1, y1: blk.y + c.y1, b: 0, name: k === 1 ? base : `${base} ${k}`, type: c.type, want: (c.x1 - c.x0) * (c.y1 - c.y0), hub: c.hub, turn: c.turn });
+          cells.push({ x0: blk.x + c.x0, y0: blk.y + c.y0, x1: blk.x + c.x1, y1: blk.y + c.y1, b: 0, name: k === 1 ? base : `${base} ${k}`, type: c.type, want: (c.x1 - c.x0) * (c.y1 - c.y0), hub: c.hub, turn: c.turn, open: c.open });
         }
         return;
       }
@@ -422,8 +422,21 @@ export function generate(s: WSpec): WResult {
       }
       return out;
     };
-    hz.forEach((iv, k) => merge(iv).forEach(([a, b]) => mk(a, k / 100, b, k / 100, Ti)));
-    vt.forEach((iv, k) => merge(iv).forEach(([a, b]) => mk(k / 100, a, k / 100, b, Ti)));
+    // açık oda (open): aynı gruptaki bitişik hücrelerin ortak kenarında duvar yok
+    const holeH = new Map<number, [number, number][]>(), holeV = new Map<number, [number, number][]>();
+    for (const a of cells) for (const b of cells) {
+      if (a === b || !a.open || a.open !== b.open || a.b !== b.b) continue;
+      const ox0 = Math.max(a.x0, b.x0), ox1 = Math.min(a.x1, b.x1), oy0 = Math.max(a.y0, b.y0), oy1 = Math.min(a.y1, b.y1);
+      if (Math.abs(a.x1 - b.x0) < 0.02 && oy1 - oy0 > 0.02) (holeV.get(key(a.x1)) ?? holeV.set(key(a.x1), []).get(key(a.x1))!).push([oy0, oy1]);
+      else if (Math.abs(a.y1 - b.y0) < 0.02 && ox1 - ox0 > 0.02) (holeH.get(key(a.y1)) ?? holeH.set(key(a.y1), []).get(key(a.y1))!).push([ox0, ox1]);
+    }
+    const sub = (iv: [number, number][], hl?: [number, number][]) => {
+      let out = iv;
+      for (const [lo, hi] of hl ?? []) out = out.flatMap(([a, b]) => (hi <= a + 0.005 || lo >= b - 0.005 ? [[a, b] as [number, number]] : ([[a, Math.min(b, lo)], [Math.max(a, hi), b]] as [number, number][]).filter(([p, q]) => q - p > 0.02)));
+      return out;
+    };
+    hz.forEach((iv, k) => sub(merge(iv), holeH.get(k)).forEach(([a, b]) => mk(a, k / 100, b, k / 100, Ti)));
+    vt.forEach((iv, k) => sub(merge(iv), holeV.get(k)).forEach(([a, b]) => mk(k / 100, a, k / 100, b, Ti)));
 
     // ---- açıklıklar ----
     const openings: Opening[] = [];
@@ -452,8 +465,11 @@ export function generate(s: WSpec): WResult {
     const seen = new Set<Cell>([hubCell]);
     const q: Cell[] = [hubCell];
     while (q.length) {
-      const a = q.shift()!;
-      for (const b of cells) {
+      const a0 = q.shift()!;
+      // açık oda (open): aynı gruptaki parçalar tek düğüm; aralarında kapı yok, komşulara hepsinden kapı aranır
+      const srcs = a0.open ? cells.filter((c) => c.open === a0.open) : [a0];
+      srcs.forEach((c) => seen.add(c));
+      for (const a of srcs) for (const b of cells) {
         if (seen.has(b)) continue;
         if (aptHall && corCell && a === aptHall && b !== corCell) continue; // merdiven holünden yalnız daire kapısı
         if (s.layout && aptHall && a === aptHall && b.type !== "salon" && b.type !== "salonmutfak") continue; // ortak merdiven holünden yalnız daire kapısı (salona)
@@ -590,7 +606,9 @@ export function generate(s: WSpec): WResult {
       }
     }
     // odalar
-    const rooms: Room[] = cells.map((c) => {
+    const bigOpen = new Map<string, Cell>();
+    for (const c of cells) if (c.open) { const o = bigOpen.get(c.open); if (!o || (c.x1 - c.x0) * (c.y1 - c.y0) > (o.x1 - o.x0) * (o.y1 - o.y0)) bigOpen.set(c.open, c); }
+    const rooms: Room[] = cells.filter((c) => !c.open || bigOpen.get(c.open) === c).map((c) => {
       const t = c.type === "hol" ? { color: "#eadfcf", floor: "marble" } : RT[c.type];
       const id = uid();
       if (c.src) roomSrc[id] = c.src;

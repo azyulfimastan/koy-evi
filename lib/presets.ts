@@ -125,9 +125,10 @@ const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
   27: { kind: "rect", ext: 1 }, 33: { kind: "oval", ext: 7 }, 39: { kind: "rect", ext: 6 }, 45: { kind: "oval", ext: 0 }, 51: { kind: "rect", ext: 2 }, 57: { kind: "oval", ext: 7 },
   63: { kind: "oval", ext: 3 }, 69: { kind: "rect", ext: 8 }, 75: { kind: "oval", ext: 4 }, 81: { kind: "rect", ext: 9 }, 87: { kind: "oval", ext: 5 }, 93: { kind: "rect", ext: 3 }, 99: { kind: "oval", ext: 1 },
 };
-export const PRESET_COUNT = 121;
+export const PRESET_COUNT = 122;
 
 function makePreset(i: number): PresetDef {
+  if (i === 121) return make122();
   if (i >= 100) return makeNew(i - 100);
   const j = i - 22; // 22'den sonrakiler: çatı, görünüm, balkon ve sundurma çeşitleri
   const more = j >= 0;
@@ -321,6 +322,49 @@ function makeNew(n: number): PresetDef {
     sty: { ...ext.sty, look: LOOKS[sp.look] },
     garden: ext.garden,
     area: { a0, a1 },
+  };
+}
+
+/* 122: ortada büyük L biçimli hol; arkada 3 yatak odası, hole açılan banyo + WC + duş; önde 10 × 4 salon-mutfak,
+   sağ önde giriş holü + ayrı U merdiven kovası. 14 × 10 m, iki kat (alt ve üst kat aynı düzen). */
+function plan122(fi: number): LayoutCell[] {
+  const hol = (x0: number, y0: number, x1: number, y1: number, hub = false): LayoutCell => ({ x0, y0, x1, y1, type: "hol", name: hub ? "Hol" : "Hol (kol)", open: "hol", hub: hub || undefined });
+  return [
+    { x0: 0, y0: 0, x1: 5.3, y1: 4.1, type: "yatak", name: "Ebeveyn yatak odası" },
+    { x0: 5.3, y0: 0, x1: 9.7, y1: 2.9, type: "yatak", name: "Yatak odası" },
+    { x0: 9.7, y0: 0, x1: 14, y1: 3.7, type: "yatak", name: "Yatak odası 2" },
+    { x0: 0, y0: 4.1, x1: 3.9, y1: 6.1, type: "banyo", name: "Banyo" },
+    hol(3.9, 4.1, 5.3, 6.1), hol(5.3, 2.9, 9.7, 6.1, true), hol(9.7, 3.7, 11.6, 6.1),
+    { x0: 11.6, y0: 3.7, x1: 14, y1: 4.9, type: "wc", name: "WC" },
+    { x0: 11.6, y0: 4.9, x1: 14, y1: 6.1, type: "banyo", name: "Duş" },
+    // giriş holü salondan önce: dış kapı oraya konur
+    { x0: 9.7, y0: 6.1, x1: 11.6, y1: 10, type: "hol", name: fi === 0 ? "Giriş" : "Kat holü" },
+    { x0: 11.6, y0: 6.1, x1: 14, y1: 10, type: "hol", name: fi === 0 ? "Merdiven" : "Sahanlık" },
+    { x0: 0, y0: 6.1, x1: 9.7, y1: 10, type: "salonmutfak", name: "Salon ve mutfak" },
+  ];
+}
+function make122(): PresetDef {
+  const ext = EXTS[11];
+  const base = wizardSpec();
+  const spec: WSpec = {
+    ...base,
+    plotW: 30, plotD: 40, autoSize: false, houseW: 14, houseD: 10, floors: 2, corridor: false, innerStair: true, apartments: false,
+    roof: "hip", pitch: 25, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: true,
+    shape: "rect", wings: [], rooms: [[], []],
+    balconies: [{ id: newId(), floor: 1, side: "S", w: 5, d: 1.5 }, { id: newId(), floor: 1, side: "W", w: 3, d: 1.5 }],
+    layout: [plan122(0), plan122(1)], layoutStair: { x: 12.8, y: 8.05, rot: 0, mirror: false },
+  };
+  return {
+    id: 122,
+    name: "Tasarım 122",
+    combo: "5,3x4,1 + 4,4x2,9 + 4,3x3,7",
+    desc: "Ortada büyük hol · Salon 9,7x3,9 · 3 yatak odası · banyo + WC + duş · önde giriş holü ve U merdiven",
+    rooms: [{ name: "Ebeveyn", w: 5.3, d: 4.1 }, { name: "Yatak odası", w: 4.4, d: 2.9 }, { name: "Yatak odası", w: 4.3, d: 3.7 }],
+    ext: `Ortada L biçimli büyük hol, ayrı merdiven kovası · ${ext.name} · Kırma çatı`,
+    spec,
+    sty: { ...ext.sty, look: LOOKS[3] },
+    garden: ext.garden,
+    area: { a0: 140, a1: 140 },
   };
 }
 
