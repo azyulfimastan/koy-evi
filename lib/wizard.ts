@@ -59,7 +59,7 @@ export type WSpec = {
   holX?: number;
 };
 /** elle verilen hücre (ana blok koordinatı, m) */
-export type LayoutCell = { x0: number; y0: number; x1: number; y1: number; type: RoomType | "hol"; name?: string; hub?: boolean; turn?: 0 | 1 | 2 | 3; /** aynı değerli bitişik hücreler tek açık oda olur (aralarında duvar ve kapı yok; L/T biçimli hol için) */ open?: string };
+export type LayoutCell = { x0: number; y0: number; x1: number; y1: number; type: RoomType | "hol"; name?: string; hub?: boolean; turn?: 0 | 1 | 2 | 3; /** aynı değerli bitişik hücreler tek açık oda olur (aralarında duvar ve kapı yok; L/T biçimli hol için) */ open?: string; /** aynı değerli iki bitişik hücre arasına ek bir kapı konur */ link?: string };
 /** koridor genişliği (m) */
 export const COR_W = 1.4;
 
@@ -149,7 +149,7 @@ export function shapePreset(kind: "L" | "T" | "U", s: WSpec): { houseW: number; 
 }
 
 type Block = { x: number; y: number; w: number; d: number };
-type Cell = { src?: string; turn?: number; open?: string; x0: number; y0: number; x1: number; y1: number; b: number; name: string; type: RoomType | "hol"; want: number; hub?: boolean };
+type Cell = { src?: string; turn?: number; open?: string; link?: string; x0: number; y0: number; x1: number; y1: number; b: number; name: string; type: RoomType | "hol"; want: number; hub?: boolean };
 type Piece = { e0: number; e1: number; wall: Wall; ext: boolean };
 
 const edgeOf = (b: Block, side: Side) =>
@@ -278,7 +278,7 @@ export function generate(s: WSpec): WResult {
         for (const c of s.layout[fi]) {
           const base = c.name ?? (c.type === "hol" ? "Hol" : RT[c.type].name);
           const k = (used[base] = (used[base] ?? 0) + 1);
-          cells.push({ x0: blk.x + c.x0, y0: blk.y + c.y0, x1: blk.x + c.x1, y1: blk.y + c.y1, b: 0, name: k === 1 ? base : `${base} ${k}`, type: c.type, want: (c.x1 - c.x0) * (c.y1 - c.y0), hub: c.hub, turn: c.turn, open: c.open });
+          cells.push({ x0: blk.x + c.x0, y0: blk.y + c.y0, x1: blk.x + c.x1, y1: blk.y + c.y1, b: 0, name: k === 1 ? base : `${base} ${k}`, type: c.type, want: (c.x1 - c.x0) * (c.y1 - c.y0), hub: c.hub, turn: c.turn, open: c.open, link: c.link });
         }
         return;
       }
@@ -485,6 +485,10 @@ export function generate(s: WSpec): WResult {
         else if (aptHall && a === aptHall) { const od = openings[openings.length - 1]; od.style = "steel2"; od.w = 1.0; } // daire kapısı: çelik panelli
       }
     }
+    // ek kapılar (link): iki hücre arasına BFS kapısından ayrı bir kapı daha
+    const links = new Map<string, Cell[]>();
+    for (const c of cells) if (c.link) links.set(c.link, [...(links.get(c.link) ?? []), c]);
+    links.forEach((pair) => { if (pair.length === 2) { const sh = shared(pair[0], pair[1]); if (!sh || !doorAt(sh)) warnings.push(`${floorName(fi)}: ${pair[0].name} ile ${pair[1].name} arasına ek kapı konamadı.`); } });
     for (const c of cells) if (!seen.has(c)) warnings.push(`${floorName(fi)}: ${c.name} hiçbir odaya bitişik değil, kapısı yok.`);
 
     // hücrenin dış cephe parçalarıyla kesişimi: [{side, piece, lo, hi}]
@@ -582,7 +586,7 @@ export function generate(s: WSpec): WResult {
     // pencereler
     for (const c of cells) {
       const wet = c.type === "banyo" || c.type === "ebeveyn" || c.type === "wc" || c.type === "depo";
-      if (c.type === "hol" && fi === 0) continue;
+      if (c.type === "hol" && fi === 0 && !c.open) continue;
       if (c.type === "sundurma") continue; // alçak duvar, pencere yok
       if (c.type === "garaj") {
         const ex = cellExt(c).sort((a, b) => b.hi - b.lo - (a.hi - a.lo));
@@ -598,7 +602,7 @@ export function generate(s: WSpec): WResult {
         for (let k = 0; k < n; k++) {
           const frac = n === 1 ? 0.5 : (k + 1) / 3;
           const pos = posIn(e.pc, e.lo + frac * L);
-          const ww = wet ? 0.6 : glass ? Math.min(2.0, L / n - 0.4) : Math.min(1.3, L - 0.8);
+          const ww = wet ? 0.6 : glass ? Math.min(2.0, L / n - 0.4) : c.open ? Math.min(1.3, L - 0.3) : Math.min(1.3, L - 0.8);
           if (ww < 0.5) continue;
           if (reserved.some((r) => r.wall === e.pc.wall.id && Math.abs(r.pos - pos) < r.half + ww / 2 + 0.1)) continue;
           O(e.pc.wall, pos, ww, wet ? 0.6 : glass ? 2.0 : 1.4, wet ? 1.5 : glass ? 0.2 : 0.9, "window");
