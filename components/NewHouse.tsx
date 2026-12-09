@@ -8,6 +8,9 @@ import { emptyOurs } from "@/lib/templates";
 import { getWho } from "@/lib/who";
 import type { FullData } from "@/lib/types";
 
+/** Rupça arsasında yollar, komşular ve ağaçlar da gelsin */
+export const rupcaFinish = (tri: boolean) => (f: FullData): FullData => ({ ...f, env: { ...f.env, objs: [...emptyOurs(tri).env.objs, ...f.env.objs] } });
+
 type Start = "quick" | "rooms" | "empty" | "presets";
 
 /** Tek yeni ev penceresi: 1) arsa  2) nereden başlayalım  3) seçilen yolun ayarları → oluştur */
@@ -53,8 +56,7 @@ export default function NewHouse({ onClose, onCreated }: { onClose: () => void; 
         embed={{
           name, onBack: () => { if (go === "presets") setPre(null); else setGo(null); }, preset: go === "presets" ? pre ?? undefined : undefined,
           plot: rupca ? { rupca: true, tri } : { rupca: false, w: num(pw, 30), d: num(pd, 40) },
-          // Rupça arsasında yollar, komşular ve ağaçlar da gelsin
-          finish: rupca ? (f) => ({ ...f, env: { ...f.env, objs: [...emptyOurs(tri).env.objs, ...f.env.objs] } }) : undefined,
+          finish: rupca ? rupcaFinish(tri) : undefined,
         }} />
     );
 

@@ -13,7 +13,11 @@ import { ROOM_PRESETS, WizPlan, useWizEdit, type WTool } from "./WizEdit";
 
 /** sihirbazın kaldığı yer (bu cihazda) */
 const WKEY = "kte_wiz_v10";
-type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null };
+export type Saved = { s: WSpec; step: number; sty?: unknown; ed?: FullData | null; draft?: { ed: FullData; key: string } | null; locked?: FullData | null };
+/** ev oluşturulunca sihirbaz durumu saklanır; editörden "Sihirbaza dön" ile aynı ekrana dönülür */
+export const WIZ_PROJ = (id: string) => `kte_wizproj_${id}`;
+export type WizResume = { saved: Saved; plot: Embed["plot"]; name: string };
+export const loadWizResume = (id: string): WizResume | null => { try { const v = localStorage.getItem(WIZ_PROJ(id)); return v ? (JSON.parse(v) as WizResume) : null; } catch { return null; } };
 const loadW = (): Saved | null => { try { const v = localStorage.getItem(WKEY); return v ? (JSON.parse(v) as Saved) : null; } catch { return null; } };
 import RoomEdit from "./editor/RoomEdit";
 import { houseBox, scaleHouse } from "@/lib/houseSize";
@@ -21,6 +25,7 @@ import { styleHouse, type StyleOpts } from "@/lib/modernHouses";
 import { addPorch } from "@/lib/quickHouse";
 import { addAwning } from "@/lib/awning";
 import { buildPreset, type PresetDef } from "@/lib/presets";
+import { getWho } from "@/lib/who";
 
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
 const n2 = (v: string) => parseFloat(v.replace(",", "."));
@@ -75,16 +80,17 @@ const PRESETS: { name: string; types: RoomType[] }[] = [
 const mkRoom = (type: RoomType): WRoom => ({ id: newId(), type, w: RT[type].w, d: RT[type].d });
 
 /** Yeni ev penceresinden gelince: arsa ve ad orada seçildi */
-export type Embed = { preset?: PresetDef; name: string; plot: { rupca: true; tri: boolean } | { rupca: false; w: number; d: number }; finish?: (f: FullData) => FullData; onBack: () => void };
+export type Embed = { preset?: PresetDef; /** editörden dönüş: kayıtlı sihirbaz durumu ve güncellenecek ev */ resume?: Saved; projectId?: string; name: string; plot: { rupca: true; tri: boolean } | { rupca: false; w: number; d: number }; finish?: (f: FullData) => FullData; onBack: () => void };
 
 export default function Wizard({ onClose, onCreated, initName, embed }: { onClose: () => void; onCreated: (id: string) => void; initName?: string; embed?: Embed }) {
   const saved0 = useRef<Saved | null | undefined>(undefined);
-  if (saved0.current === undefined) saved0.current = embed && !embed.preset && typeof window !== "undefined" ? loadW() : null;
+  if (saved0.current === undefined) saved0.current = embed?.resume ?? (embed && !embed.preset && typeof window !== "undefined" ? loadW() : null);
   const pre0 = useRef<ReturnType<typeof buildPreset> | null | undefined>(undefined);
   if (pre0.current === undefined) pre0.current = embed?.preset ? buildPreset(embed.preset, embed.plot) : null;
   const [s, setS] = useState<WSpec>(() => {
     const sv = saved0.current;
     if (pre0.current) return pre0.current.spec;
+    if (embed?.resume && sv?.s) return sv.s;
     if (sv?.s && embed?.plot.rupca) return { ...sv.s, ourPlot: true, rupca: true, tri: embed.plot.tri };
     const d = wizardSpec();
     if (!embed) return d;
@@ -92,7 +98,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   });
   const sRef = useRef(s);
   sRef.current = s;
-  const [step, setStep] = useState(() => (pre0.current ? STEPS.length - 1 : saved0.current?.step ?? 0));
+  const [step, setStep] = useState(() => (pre0.current || embed?.resume ? STEPS.length - 1 : saved0.current?.step ?? 0));
   const [name, setName] = useState(initName ?? "");
   const [fl, setFl] = useState(0);
   const [mode, setMode] = useState<"2d" | "3d">("2d");
@@ -159,7 +165,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const [restored, setRestored] = useState(!!saved0.current);
   useEffect(() => { const e0 = saved0.current?.ed; if (e0) { we.resume(e0); setMode("2d"); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!embed) return;
+    if (!embed || embed.projectId) return; // editörden dönüşte yeni-ev taslağını ezme
     const t = window.setTimeout(() => { try { localStorage.setItem(WKEY, JSON.stringify({ s, step, sty, ed, draft, locked })); } catch { /* yer yoksa yok say */ } }, 300);
     return () => window.clearTimeout(t);
   }, [s, step, sty, ed, draft, locked, embed]);
@@ -246,11 +252,22 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   async function create() {
     setBusy(true);
     setErr("");
-    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data: embed?.finish ? embed.finish(ed ?? fullV) : ed ?? fullV }) });
+    const data = embed?.finish ? embed.finish(ed ?? fullV) : ed ?? fullV;
+    if (embed?.projectId) {
+      // editörden dönüş: aynı evi güncelle (eski hâli sürüm geçmişinde kalır)
+      const r = await fetch("/api/projects/" + embed.projectId, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data, by: getWho(), force: true }) });
+      setBusy(false);
+      if (!r.ok) return setErr("Ev güncellenemedi, tekrar dene.");
+      try { localStorage.setItem(WIZ_PROJ(embed.projectId), JSON.stringify({ saved: { s, step: STEPS.length - 1, sty, ed, draft, locked }, plot: embed.plot, name: embed.name })); } catch { /* yer yoksa yok say */ }
+      onCreated(embed.projectId);
+      return;
+    }
+    const r = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: (embed ? embed.name : name) || "Sihirbaz evi", data }) });
     setBusy(false);
     if (!r.ok) return setErr("Ev oluşturulamadı, tekrar dene.");
     const p = await r.json();
     try { localStorage.removeItem(WKEY); } catch { /* yok say */ }
+    if (embed) { try { localStorage.setItem(WIZ_PROJ(p.id), JSON.stringify({ saved: { s, step: STEPS.length - 1, sty, ed, draft, locked }, plot: embed.plot, name: embed.name || "Sihirbaz evi" })); } catch { /* yer yoksa yok say */ } }
     onCreated(p.id);
   }
 
@@ -810,7 +827,7 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {step < STEPS.length - 1 ? (
               <button className="go" onClick={() => setStep((x) => x + 1)}>İleri ▶</button>
             ) : (
-              <button className="go" onClick={() => create()} disabled={busy}>{busy ? "Oluşturuluyor…" : "✅ Evi oluştur ve aç"}</button>
+              <button className="go" onClick={() => create()} disabled={busy}>{busy ? (embed?.projectId ? "Güncelleniyor…" : "Oluşturuluyor…") : embed?.projectId ? "✅ Evi güncelle ve aç" : "✅ Evi oluştur ve aç"}</button>
             )}
           </div>
         </div>

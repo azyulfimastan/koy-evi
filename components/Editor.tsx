@@ -45,7 +45,7 @@ import { ROOM_COLORS, TOOL_HINT, WALL_COLOR, cloneF, defaults, near, type Saved,
 import { drawPlan } from "./editor/drawPlan";
 import { MatRow, NumField } from "./editor/fields";
 
-export default function Editor({ id, onBack }: { id: string; onBack: () => void }) {
+export default function Editor({ id, onBack, onWizard }: { id: string; onBack: () => void; /** sihirbazla oluşturulan evlerde: sihirbaz ekranına dön */ onWizard?: () => void }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
 
@@ -3283,6 +3283,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       <div className="bar">
         <button onClick={goBack} disabled={leaving}>{leaving ? "Kaydediliyor…" : "← Evlerim"}</button>
         <input className="nm" value={name} onChange={(e) => setName(e.target.value)} aria-label="Ev adı" />
+        {onWizard && <button className="wizb" onClick={async () => { if (!window.confirm("Sihirbaza dönüp evi güncellersen, editörde elle yaptığın değişiklikler silinir (eski hâli 💾 Yedek'te kalır). Devam edilsin mi?")) return; if (dirty.current) await putNow(); onWizard(); }} title="Sihirbaz ekranına dön, planı ve görünümü değiştir">🧙<span className="lg"> Sihirbaza dön</span></button>}
         <span className={"stat " + saved}><span className="lg">{stat}</span><span className="sm">{saved === "saving" ? "…" : saved === "error" ? "⚠️" : "✓"}</span></span>
         <button className="fam" onClick={() => setShowFam(true)} title="Aile görüşleri ve notları">💬<span className="lg"> Aile</span>{votes.length > 0 && <span className="cnt">{votes.length}</span>}</button>
         <button className="bak" onClick={() => setShowBak(true)} title="Yedek ve sürüm geçmişi">💾<span className="lg"> Yedek</span></button>
