@@ -1377,6 +1377,133 @@ function colorMat(color: string, clip: THREE.Plane[]) {
   return mt;
 }
 
+
+/* ---- halı dokusu: tuvalde çizilen işlemeli, dokuma görünümlü halı (renk + ölçüye göre önbellekte) ---- */
+const rugTexCache = new Map<string, { map: THREE.Texture; bump: THREE.Texture } | null>();
+function rugTextures(color: string, w: number, d: number): { map: THREE.Texture; bump: THREE.Texture } | null {
+  if (typeof document === "undefined") return null;
+  const key = `${color}|${w.toFixed(1)}|${d.toFixed(1)}`;
+  if (rugTexCache.has(key)) return rugTexCache.get(key)!;
+  const ppm = Math.min(230, 1000 / Math.max(w, d));
+  const W = Math.max(64, Math.round(w * ppm)), H = Math.max(64, Math.round(d * ppm));
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const bv = document.createElement("canvas"); bv.width = W; bv.height = H;
+  const c = cv.getContext("2d"), b = bv.getContext("2d");
+  if (!c || !b) { rugTexCache.set(key, null); return null; }
+  let seed = 7; for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const base = new THREE.Color(color), hsl = { h: 0, s: 0, l: 0 }; base.getHSL(hsl);
+  const hex = (h: number, sat: number, l: number) => "#" + new THREE.Color().setHSL(((h % 1) + 1) % 1, Math.min(1, Math.max(0, sat)), Math.min(1, Math.max(0, l))).getHexString();
+  const field = hex(hsl.h, Math.max(0.45, hsl.s), Math.min(0.42, Math.max(0.3, hsl.l)));
+  const dark = hex(hsl.h, Math.max(0.45, hsl.s), 0.17);
+  const mid = hex(hsl.h, Math.max(0.4, hsl.s) * 0.9, 0.5);
+  const light = hex(hsl.h, 0.45, 0.76);
+  const cream = "#efe3c6", gold = "#d6aa4f";
+  const accent = hex(hsl.h + 0.5, 0.5, 0.36);
+  const accent2 = hex(hsl.h + 0.08, 0.6, 0.45);
+  const m = Math.min(W, H);
+  const bw = Math.max(10, Math.min(0.2 * ppm * 1.4, m * 0.15));  // ana bordür kalınlığı
+  const line = Math.max(2, bw * 0.12);
+  // 1) bordürler (dıştan içe)
+  const rect = (x: number, y: number, ww: number, hh: number, col: string) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
+  rect(0, 0, W, H, dark);
+  let o = line * 0.8;
+  rect(o, o, W - 2 * o, H - 2 * o, gold); o += line * 0.7;
+  rect(o, o, W - 2 * o, H - 2 * o, dark); o += line;
+  const bx = o; // ana bordür başlangıcı
+  rect(bx, bx, W - 2 * bx, H - 2 * bx, accent);
+  const fx = bx + bw; // alan başlangıcı (bordür sonrası)
+  rect(fx - line * 1.4, fx - line * 1.4, W - 2 * (fx - line * 1.4), H - 2 * (fx - line * 1.4), cream);
+  rect(fx - line * 0.6, fx - line * 0.6, W - 2 * (fx - line * 0.6), H - 2 * (fx - line * 0.6), dark);
+  rect(fx, fx, W - 2 * fx, H - 2 * fx, field);
+  const FW = W - 2 * fx, FH = H - 2 * fx;
+  // 2) bordür motifleri: değişen baklava + çiçek
+  const step = bw * 1.0;
+  const diamond = (cx: number, cy: number, rx: number, ry: number, col: string) => { c.fillStyle = col; c.beginPath(); c.moveTo(cx, cy - ry); c.lineTo(cx + rx, cy); c.lineTo(cx, cy + ry); c.lineTo(cx - rx, cy); c.closePath(); c.fill(); };
+  const motif = (cx: number, cy: number, i: number) => {
+    const r = bw * 0.36;
+    diamond(cx, cy, r, r, i % 2 ? cream : light);
+    diamond(cx, cy, r * 0.55, r * 0.55, i % 2 ? accent2 : dark);
+    c.fillStyle = gold; c.beginPath(); c.arc(cx, cy, Math.max(1, r * 0.16), 0, Math.PI * 2); c.fill();
+  };
+  const x0b = bx + bw / 2, x1b = W - bx - bw / 2;
+  const nX = Math.max(2, Math.round((x1b - x0b) / step)), nY = Math.max(2, Math.round((H - 2 * bx - bw) / step));
+  for (let i = 0; i <= nX; i++) { const x = x0b + ((x1b - x0b) * i) / nX; motif(x, bx + bw / 2, i); motif(x, H - bx - bw / 2, i); }
+  for (let j = 1; j < nY; j++) { const y = bx + bw / 2 + ((H - 2 * bx - bw) * j) / nY; motif(bx + bw / 2, y, j); motif(W - bx - bw / 2, y, j); }
+  // 3) alan: ince kafes (küçük baklavalar) – iç kısım çok kalabalık olmasın
+  c.save(); c.beginPath(); c.rect(fx, fx, FW, FH); c.clip();
+  if (FW > 60 && FH > 60) {
+    const gs = Math.max(14, Math.min(FW, FH) / 7);
+    for (let yy = -gs, r = 0; yy < FH + gs; yy += gs / 2, r++) for (let xx = (r % 2 ? gs / 2 : 0) - gs; xx < FW + gs; xx += gs) {
+      const cx = fx + xx, cy = fx + yy;
+      diamond(cx, cy, gs * 0.2, gs * 0.2, hex(hsl.h, 0.45, 0.4));
+      diamond(cx, cy, gs * 0.08, gs * 0.08, light);
+    }
+    // köşe üçgenleri
+    const q = Math.min(FW, FH) * 0.34;
+    c.fillStyle = dark;
+    for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const ox = fx + sx * FW, oy = fx + sy * FH, dx = sx ? -1 : 1, dy = sy ? -1 : 1;
+      c.beginPath(); c.moveTo(ox, oy); c.lineTo(ox + dx * q * 1.25, oy); c.lineTo(ox, oy + dy * q * 1.25); c.closePath(); c.fill();
+      c.fillStyle = gold; c.beginPath(); c.moveTo(ox + dx * q * 0.05, oy + dy * q * 0.05); c.lineTo(ox + dx * q * 0.9, oy + dy * q * 0.05); c.lineTo(ox + dx * q * 0.05, oy + dy * q * 0.9); c.closePath(); c.lineWidth = Math.max(1, line * 0.5); c.strokeStyle = gold; c.stroke();
+      c.fillStyle = dark;
+    }
+    // merkez madalyon: iç içe baklavalar + çiçek
+    const mx = fx + FW / 2, my = fx + FH / 2, a = FW * 0.42, bb = FH * 0.44;
+    const cols = [dark, gold, light, accent, cream, field, accent2, dark, cream];
+    for (let k = 0; k < cols.length; k++) { const t = 1 - k * 0.105; diamond(mx, my, a * t, bb * t, cols[k]); }
+    // uç sarkıtları
+    const pr = Math.min(a, bb) * 0.14;
+    diamond(mx, my - bb * 1.06, pr * 0.8, pr, gold); diamond(mx, my + bb * 1.06, pr * 0.8, pr, gold);
+    diamond(mx - a * 1.06, my, pr, pr * 0.8, gold); diamond(mx + a * 1.06, my, pr, pr * 0.8, gold);
+    // merkez çiçek: 8 yapraklı
+    const fr = Math.min(a, bb) * 0.2;
+    for (let k = 0; k < 8; k++) {
+      const ang = (k * Math.PI) / 4; c.save(); c.translate(mx, my); c.rotate(ang);
+      c.fillStyle = k % 2 ? gold : cream; c.beginPath(); c.ellipse(0, -fr * 0.62, fr * 0.2, fr * 0.5, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    }
+    c.fillStyle = dark; c.beginPath(); c.arc(mx, my, fr * 0.22, 0, Math.PI * 2); c.fill();
+  } else {
+    diamond(fx + FW / 2, fx + FH / 2, FW * 0.34, FH * 0.38, light);
+  }
+  c.restore();
+  // 4) dokuma ipliği: ince çizgiler + benekler + yıpranma
+  c.globalAlpha = 0.09; c.fillStyle = "#000";
+  for (let y = 0; y < H; y += 2) c.fillRect(0, y, W, 1);
+  c.globalAlpha = 0.06;
+  for (let x = 0; x < W; x += 2) c.fillRect(x, 0, 1, H);
+  const dots = Math.min(26000, Math.round((W * H) / 10));
+  for (let i = 0; i < dots; i++) { c.globalAlpha = 0.05 + rnd() * 0.07; c.fillStyle = rnd() < 0.5 ? "#000" : "#fff"; c.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1); }
+  for (let i = 0; i < 5; i++) {
+    const gx = rnd() * W, gy = rnd() * H, gr = m * (0.25 + rnd() * 0.35);
+    const g = c.createRadialGradient(gx, gy, 0, gx, gy, gr); const lighter = rnd() < 0.5;
+    g.addColorStop(0, lighter ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.12)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    c.globalAlpha = 1; c.fillStyle = g; c.fillRect(0, 0, W, H);
+  }
+  c.globalAlpha = 1;
+  // kenar kararması (yüzey kıvrımı hissi)
+  const vg = c.createLinearGradient(0, 0, 0, H); vg.addColorStop(0, "rgba(0,0,0,0.12)"); vg.addColorStop(0.08, "rgba(0,0,0,0)"); vg.addColorStop(0.92, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.12)");
+  c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  // kabartma haritası: dokuma ızgarası + desen sınırları
+  b.fillStyle = "#808080"; b.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += 2) for (let x = (y / 2) % 2 ? 0 : 2; x < W; x += 4) { b.fillStyle = "#a0a0a0"; b.fillRect(x, y, 2, 2); }
+  b.globalAlpha = 0.5; b.drawImage(cv, 0, 0); b.globalAlpha = 1;
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const bump = new THREE.CanvasTexture(bv); bump.anisotropy = 4;
+  const res = { map, bump };
+  rugTexCache.set(key, res);
+  return res;
+}
+const rugMatCache = new Map<string, THREE.MeshStandardMaterial>();
+function rugMat(color: string, w: number, d: number, clip: THREE.Plane[]): THREE.MeshStandardMaterial | null {
+  const t = rugTextures(color, w, d); if (!t) return null;
+  const key = `${color}|${w.toFixed(1)}|${d.toFixed(1)}${clip.length ? ":c" : ""}`;
+  let mt = rugMatCache.get(key);
+  if (!mt) { mt = new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1.1, roughness: 1, metalness: 0, clippingPlanes: clip }); rugMatCache.set(key, mt); }
+  else mt.clippingPlanes = clip;
+  return mt;
+}
+
 const photoCache = new Map<string, Promise<THREE.Texture | null>>();
 function photoTex(url: string): Promise<THREE.Texture | null> {
   let p = photoCache.get(url);
@@ -1482,29 +1609,26 @@ function buildItem(it: Item, base: number, m: Mats, g: THREE.Group) {
       break;
     }
     case "rug": {
-      // desenli halı: dış şerit, krem çizgi, ana zemin, ortada madalyon, uçlarda püskül
+      // dokuma desenli halı: ince kalın gövde + işlemeli doku (tuval), uçlarda püskül
       const rh = Math.max(0.012, h);
-      const lite = colorMat("#" + new THREE.Color(it.color).lerp(new THREE.Color("#ffffff"), 0.55).getHexString(), m.clip);
       const cream = colorMat("#efe4cd", m.clip);
-      const deep = shade(it.color, 0.55);
-      box(-W2, W2, -D2, D2, 0, rh, deep, 0.006);
-      box(-W2 + 0.07, W2 - 0.07, -D2 + 0.07, D2 - 0.07, 0.001, rh + 0.0015, cream, 0.004);
-      box(-W2 + 0.1, W2 - 0.1, -D2 + 0.1, D2 - 0.1, 0.002, rh + 0.003, main, 0.004);
-      const mr = Math.min(W2, D2) - 0.22;
-      if (mr > 0.22) {
-        cyl(Math.min(W2 - 0.2, D2 * 1.1), rh + 0.002, rh + 0.0045, lite, 0, 0, Math.min(D2 - 0.2, D2), 36);
-        cyl(Math.min(W2 - 0.2, D2 * 1.1) * 0.72, rh + 0.0045, rh + 0.006, main, 0, 0, Math.min(D2 - 0.2, D2) * 0.72, 36);
-        cyl(Math.min(W2 - 0.2, D2 * 1.1) * 0.3, rh + 0.006, rh + 0.0075, cream, 0, 0, Math.min(D2 - 0.2, D2) * 0.3, 24);
+      const tm = rugMat(it.color, w, d, m.clip);
+      box(-W2 + 0.002, W2 - 0.002, -D2 + 0.002, D2 - 0.002, 0, rh, shade(it.color, 0.5), 0.004);
+      if (tm) {
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.004, d - 0.004), tm);
+        pl.rotation.x = -Math.PI / 2; pl.position.y = rh + 0.0008; pl.receiveShadow = true; ig.add(pl);
       } else {
-        for (let i = -1; i <= 1; i += 2) box(-W2 + 0.14, W2 - 0.14, i * D2 * 0.35 - 0.02, i * D2 * 0.35 + 0.02, rh + 0.003, rh + 0.0045, cream, 0.002);
+        box(-W2 + 0.07, W2 - 0.07, -D2 + 0.07, D2 - 0.07, 0.001, rh + 0.0015, cream, 0.004);
+        box(-W2 + 0.1, W2 - 0.1, -D2 + 0.1, D2 - 0.1, 0.002, rh + 0.003, main, 0.004);
       }
-      // püskül: kısa kenarlarda
-      const nF = Math.max(4, Math.round(Math.min(w, d) / 0.07));
+      // püskül: kısa kenarlarda, hafif düzensiz boy
+      const nF = Math.max(6, Math.round(Math.min(w, d) / 0.045));
       const long = w >= d;
       for (let i = 0; i < nF; i++) {
         const t = -0.5 + (i + 0.5) / nF;
-        if (long) { const z = t * d; box(-W2 - 0.04, -W2, z - 0.012, z + 0.012, 0, 0.006, cream, 0.001); box(W2, W2 + 0.04, z - 0.012, z + 0.012, 0, 0.006, cream, 0.001); }
-        else { const x = t * w; box(x - 0.012, x + 0.012, -D2 - 0.04, -D2, 0, 0.006, cream, 0.001); box(x - 0.012, x + 0.012, D2, D2 + 0.04, 0, 0.006, cream, 0.001); }
+        const L = 0.05 + ((i * 7919) % 13) * 0.003;
+        if (long) { const z = t * d; box(-W2 - L, -W2 + 0.003, z - 0.007, z + 0.007, 0, 0.005, cream, 0.001); box(W2 - 0.003, W2 + L, z - 0.007, z + 0.007, 0, 0.005, cream, 0.001); }
+        else { const x = t * w; box(x - 0.007, x + 0.007, -D2 - L, -D2 + 0.003, 0, 0.005, cream, 0.001); box(x - 0.007, x + 0.007, D2 - 0.003, D2 + L, 0, 0.005, cream, 0.001); }
       }
       break;
     }
