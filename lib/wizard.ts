@@ -2,6 +2,7 @@ import { OUR_PLOT, OUR_PLOT2, OUR_PLOT3, OUR_SURROUND, PLOT_R_FULL, PLOT_R_MAIN,
 import type { FullData, Floor, Wall, Opening, Item, Room } from "./types";
 import { normalizeFull, defaultBuild } from "./types";
 import { placeExtStair } from "./stairs";
+import { dressRooms, furnishFloor } from "./furnish";
 
 /* Sihirbaz: girilen rakamlardan (oda, kat, balkon, çatı) otomatik ev üretir. */
 export type RoomType = "salon" | "salonmutfak" | "mutfak" | "yatak" | "cocuk" | "banyo" | "wc" | "calisma" | "depo" | "sundurma" | "kisbahcesi" | "caybahcesi" | "garaj" | "hol" | "ebeveyn" | "giyinme";
@@ -253,6 +254,7 @@ export function generate(s: WSpec): WResult {
 
   const floors: Floor[] = [];
   const report: WResult["rooms"] = [];
+  const roomTurn: Record<string, number | undefined> = {};
   const roomSrc: Record<string, string> = {}; // plan odası id → sihirbaz odası id
   const T = 0.3, Ti = 0.15, Ts = 0.2;
 
@@ -623,6 +625,7 @@ export function generate(s: WSpec): WResult {
       const t = c.type === "hol" ? { color: "#eadfcf", floor: "marble" } : RT[c.type];
       const id = uid();
       if (c.src) roomSrc[id] = c.src;
+      if (c.turn !== undefined) roomTurn[id] = c.turn;
       return { id, name: c.name, seed: { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 }, color: t.color, floor: t.floor };
     });
     for (const c of cells) report.push({ floor: fi, name: c.name, w: c.x1 - c.x0, d: c.y1 - c.y0, a: (c.x1 - c.x0) * (c.y1 - c.y0), want: c.want });
@@ -631,7 +634,7 @@ export function generate(s: WSpec): WResult {
     const items: Item[] = [];
     const I = (key: string, name: string, shape: Item["shape"], x: number, y: number, rot: number, w: number, d: number, h: number, color: string, elev = 0) =>
       items.push({ id: uid(), key, name, shape, x, y, rot, w, d, h, elev, color });
-    if (s.furnish) {
+    if (s.furnish && false) {
       for (const c of cells) {
         const cw = c.x1 - c.x0, cd = c.y1 - c.y0, cx = (c.x0 + c.x1) / 2;
         const m = 0.2;
@@ -790,6 +793,10 @@ export function generate(s: WSpec): WResult {
     },
   };
   const full = normalizeFull(raw);
+  if (s.furnish) {
+    // gerçekçi eşyalama (lib/furnish.ts): gerçek ölçülü mutfak, salon, yatak odası, banyo, giriş
+    full.floors = full.floors.map((fl) => { const r = furnishFloor(fl, uid, roomTurn); return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; });
+  }
   return { full, warnings, rooms: report, houseW: Wt, houseD: Dt, roomSrc };
 }
 

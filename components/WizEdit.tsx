@@ -1056,21 +1056,104 @@ export function WizPlan({ st, fi }: { st: WizEditState; fi: number }) {
         </g>
       ))}
       {cs.filter((r) => r.e).map((r) => { const w = fl.walls.find((q) => q.id === r.w); return w ? <circle key={r.w + r.e} pointerEvents="none" cx={X(w[r.e!].x)} cy={Y(w[r.e!].y)} r={7} fill="rgba(45,125,210,.35)" stroke="#2d7dd2" strokeWidth={2.5} /> : null; })}
-      {st.dims && fl.walls.map((w) => {
-        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
-        if (L * s < 38) return null;
-        const nx = -(w.b.y - w.a.y) / L, ny = (w.b.x - w.a.x) / L, off = (w.t * s) / 2 + 9;
-        const mx = (X(w.a.x) + X(w.b.x)) / 2, my = (Y(w.a.y) + Y(w.b.y)) / 2;
-        const ang = (Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI;
-        const a2 = ang > 90 || ang < -90 ? ang + 180 : ang;
-        const tx = mx + nx * off, ty = my + ny * off + 3, tr = `rotate(${a2} ${tx} ${ty})`;
-        return (
-          <g key={"d" + w.id} style={{ cursor: "text" }} onPointerDown={(e) => { e.stopPropagation(); setSel(null); setMulti([]); st.setSelW(w.id); setFocusId(w.id); }}>
-            <rect x={tx - 22} y={ty - 11} width={44} height={16} fill="transparent" transform={tr} />
-            <text className="wedlbl wdim" x={tx} y={ty} fontSize={9.5} textAnchor="middle" fill={st.selW === w.id ? "#c2410c" : "#6a6454"} transform={tr}>{fm(L)}</text>
-          </g>
-        );
-      })}
+      {st.dims && (() => {
+        // teknik resim gibi: dış cephe boyunca ölçü çizgileri (uzatma çizgisi + ok + yazı), içeride sadece seçili duvarın ölçüsü
+        const wl = (w: { a: { x: number; y: number }; b: { x: number; y: number } }) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+        const tot = fl.walls.reduce((a, w) => a + wl(w), 0) || 1;
+        const axis = fl.walls.filter((w) => Math.abs(w.b.x - w.a.x) < 0.02 || Math.abs(w.b.y - w.a.y) < 0.02).reduce((a, w) => a + wl(w), 0);
+        const selW = fl.walls.find((q) => q.id === st.selW);
+        const selDim = selW && (() => {
+          const w = selW, L = wl(w);
+          const nx = -(w.b.y - w.a.y) / L, ny = (w.b.x - w.a.x) / L, off = (w.t * s) / 2 + 12;
+          const mx = (X(w.a.x) + X(w.b.x)) / 2, my = (Y(w.a.y) + Y(w.b.y)) / 2;
+          const ang = (Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI;
+          const a2 = ang > 90 || ang < -90 ? ang + 180 : ang;
+          const tx = mx + nx * off, ty = my + ny * off + 4;
+          return <text key="seld" className="wedlbl wdim" x={tx} y={ty} fontSize={12} fontWeight={700} textAnchor="middle" fill="#c2410c" transform={`rotate(${a2} ${tx} ${ty})`}>{fm(L)}</text>;
+        })();
+        if (axis / tot < 0.6) {
+          // döndürülmüş ev: eski usul, her duvarda
+          return <g>{fl.walls.map((w) => {
+            const L = wl(w);
+            if (L * s < 38) return null;
+            const nx = -(w.b.y - w.a.y) / L, ny = (w.b.x - w.a.x) / L, off = (w.t * s) / 2 + 9;
+            const mx = (X(w.a.x) + X(w.b.x)) / 2, my = (Y(w.a.y) + Y(w.b.y)) / 2;
+            const ang = (Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI;
+            const a2 = ang > 90 || ang < -90 ? ang + 180 : ang;
+            const tx = mx + nx * off, ty = my + ny * off + 3, tr = `rotate(${a2} ${tx} ${ty})`;
+            return <text key={"d" + w.id} className="wedlbl wdim" x={tx} y={ty} fontSize={9.5} textAnchor="middle" fill={st.selW === w.id ? "#c2410c" : "#6a6454"} transform={tr}>{fm(L)}</text>;
+          })}</g>;
+        }
+        const pts = fl.walls.flatMap((w) => [w.a, w.b]);
+        if (!pts.length) return null;
+        const minX = Math.min(...pts.map((q) => q.x)), maxX = Math.max(...pts.map((q) => q.x));
+        const minY = Math.min(...pts.map((q) => q.y)), maxY = Math.max(...pts.map((q) => q.y));
+        const tol = 0.06;
+        const cuts = (horiz: boolean, edge: number, lo: number, hi: number) => {
+          // kenara değen dik duvarların kesim noktaları
+          const v: number[] = [lo, hi];
+          for (const w of fl.walls) {
+            const vert = Math.abs(w.b.x - w.a.x) < 0.02, hor = Math.abs(w.b.y - w.a.y) < 0.02;
+            if (horiz && vert && Math.min(w.a.y, w.b.y) - tol <= edge && Math.max(w.a.y, w.b.y) + tol >= edge && (Math.abs(w.a.y - edge) < tol || Math.abs(w.b.y - edge) < tol)) v.push(w.a.x);
+            if (!horiz && hor && (Math.abs(w.a.x - edge) < tol || Math.abs(w.b.x - edge) < tol)) v.push(w.a.y);
+          }
+          v.sort((a, b) => a - b);
+          return v.filter((x, k) => k === 0 || x - v[k - 1] > 0.05 && x >= lo - 0.01 && x <= hi + 0.01);
+        };
+        const colr = "#4a5a6a";
+        type Side = "T" | "B" | "L" | "R";
+        const chains: Record<Side, number[]> = {
+          T: cuts(true, minY, minX, maxX), B: cuts(true, maxY, minX, maxX),
+          L: cuts(false, minX, minY, maxY), R: cuts(false, maxX, minY, maxY),
+        };
+        const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, k) => Math.abs(x - b[k]) < 0.06);
+        const sides: Side[] = ["T", "L"];
+        if (!same(chains.B, chains.T) && chains.B.length > 2) sides.push("B");
+        if (!same(chains.R, chains.L) && chains.R.length > 2) sides.push("R");
+        const balD = Math.max(0, ...(fl.balconies ?? []).map((b) => b.d || 0));
+        const els: React.ReactNode[] = [];
+        const arrow = (x: number, y: number, dx: number, dy: number, k: string) => {
+          // ok ucu (x,y), yönü (dx,dy) ölçü çizgisi boyunca dışa doğru
+          const px = -dy, py = dx;
+          return <polygon key={k} points={`${x},${y} ${x + dx * 8 + px * 2.6},${y + dy * 8 + py * 2.6} ${x + dx * 8 - px * 2.6},${y + dy * 8 - py * 2.6}`} fill={colr} />;
+        };
+        const dimLine = (side: Side, a: number, b: number, lvl: number, key: string, bold: boolean) => {
+          const horiz = side === "T" || side === "B";
+          const sgn = side === "T" || side === "L" ? -1 : 1; // dışa yön
+          const edge = side === "T" ? minY : side === "B" ? maxY : side === "L" ? minX : maxX;
+          // dışa taşan balkon / dış merdiven varsa ölçü çizgisi onların ötesine kayar
+          const stOut = Math.max(0, ...fl.stairs.map((q) => (side === "B" ? q.y + 1.3 - maxY : side === "T" ? minY - (q.y - 1.3) : side === "R" ? q.x + 1.3 - maxX : minX - (q.x - 1.3))));
+          const extra = Math.max(side === "B" ? balD : 0, stOut > 0.3 && stOut < 3 ? stOut : 0) * s;
+          const od = 26 + lvl * 26 + extra; // px
+          const L = b - a;
+          const e0 = (horiz ? Y(edge) : X(edge)) + sgn * 5; // uzatma çizgisi başlangıcı
+          const ln = (horiz ? Y(edge) : X(edge)) + sgn * od; // ölçü çizgisi
+          const pa = horiz ? X(a) : Y(a), pb = horiz ? X(b) : Y(b);
+          const P = (u: number, v: number) => (horiz ? { x: u, y: v } : { x: v, y: u });
+          const A = P(pa, ln), B = P(pb, ln);
+          const ext = (u: number, k: string) => { const q0 = P(u, e0), q1 = P(u, ln + sgn * 5); return <line key={k} x1={q0.x} y1={q0.y} x2={q1.x} y2={q1.y} stroke={colr} strokeWidth={0.8} />; };
+          const dir = horiz ? { x: 1, y: 0 } : { x: 0, y: 1 };
+          const mid = P((pa + pb) / 2, ln);
+          const label = fm(L);
+          const fits = Math.abs(pb - pa) >= 30;
+          return (
+            <g key={key} pointerEvents="none">
+              {ext(pa, "e0")}{ext(pb, "e1")}
+              <line x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={colr} strokeWidth={0.9} />
+              {arrow(A.x, A.y, dir.x, dir.y, "a0")}{arrow(B.x, B.y, -dir.x, -dir.y, "a1")}
+              {fits && (horiz
+                ? <text className="wedlbl wdim" x={mid.x} y={mid.y - 4} fontSize={bold ? 12 : 11} fontWeight={bold ? 700 : 500} textAnchor="middle" fill={colr}>{label}</text>
+                : <text className="wedlbl wdim" x={mid.x - 4} y={mid.y} fontSize={bold ? 12 : 11} fontWeight={bold ? 700 : 500} textAnchor="middle" fill={colr} transform={`rotate(-90 ${mid.x - 4} ${mid.y})`}>{label}</text>)}
+            </g>
+          );
+        };
+        for (const sd of sides) {
+          const c = chains[sd];
+          if (c.length > 2) for (let k = 0; k + 1 < c.length; k++) els.push(dimLine(sd, c[k], c[k + 1], 0, `${sd}c${k}`, false));
+          els.push(dimLine(sd, c[0], c[c.length - 1], c.length > 2 ? 1 : 0, `${sd}t`, true));
+        }
+        return <g>{els}{selDim}</g>;
+      })()}
       {hov && (tool === "poly" || tool === "line" || tool === "circle" || tool === "rect") && snapK.current && (() => {
         const h = { x: X(hov.x), y: Y(hov.y) }, k = snapK.current;
         return (

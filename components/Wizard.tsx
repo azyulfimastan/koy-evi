@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { planFrame, planSvg } from "@/lib/planSvg";
 import { inRegion, rasterize, regionAt } from "@/lib/rooms";
 import { RT, autoHouse, wizardSpec, floorName, generate, newId, shapePreset, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "@/lib/wizard";
+import { dressRooms, furnishFloor } from "@/lib/furnish";
 import { floorBases, type V3 } from "@/lib/scene3d";
 import type { Pick3 } from "./View3D";
 import { ROOM_PRESETS as RP2 } from "./WizEdit";
@@ -174,7 +175,9 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const [sty, setSty] = useState<Sty>(() => { const v = { ...STY0, ...((pre0.current && embed?.preset ? embed.preset.sty : saved0.current?.sty) as Partial<Sty> ?? {}) }; if (typeof v.porch !== "string") v.porch = "arch"; v.site = { ...SITE0, ...(v.site ?? {}), garage: { ...SITE0.garage, ...(v.site?.garage ?? {}) }, hobi: { ...SITE0.hobi, ...(v.site?.hobi ?? {}) } }; return v; });
   /** sihirbaz evi + görünüm seçimleri */
   const fullV0 = useMemo(() => {
-    const base0 = locked ? { ...locked, roof: { ...locked.roof, kind: s.roof, pitch: s.pitch } } : res.full;
+    let base0 = locked ? { ...locked, roof: { ...locked.roof, kind: s.roof, pitch: s.pitch } } : res.full;
+    // kilitli (hazır / serbest düzenlenmiş) planda da gerçekçi eşyalama: boş odalar doldurulur
+    if (locked && s.furnish) base0 = { ...base0, floors: base0.floors.map((fl) => { const r = furnishFloor(fl, newId); return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; }) };
     if (!sty.on) return base0;
     try {
       const f = styleHouse(JSON.parse(JSON.stringify(base0)), { look: sty.look, windows: sty.windows, rail: sty.rail, fence: sty.fence, gate: sty.gate, cantilever: (locked ?? res.full).floors.length > 1 ? sty.cantilever : 0, roof: "keep", furnish: false });
