@@ -778,3 +778,10 @@ button.ghost { border-color: transparent; background: transparent; font-size: 17
 .phcard b{font-size:14px}.phcard span{font-size:12px;color:#4d473b}.phcard .muted{color:#7a7266}
 .phsvg{background:#fffdf6;border-radius:8px;border:1px solid var(--line)}
 @media (max-width:600px){.phbox{padding:10px}.phgrid{grid-template-columns:1fr 1fr;gap:6px}.phcard b{font-size:12px}.phcard span{font-size:11px}}
+
+.multisvg{position:absolute;left:0;top:0;pointer-events:none;z-index:4}
+.multisvg line{stroke:#e8590c;stroke-width:5;stroke-linecap:round;opacity:.85}
+.multisvg circle{fill:rgba(232,89,12,.25);stroke:#e8590c;stroke-width:2.5}
+.multibar{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:#fff;border:1.5px solid #e8590c;border-radius:12px;padding:6px 10px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.multibar b{font-size:13px}
+.cmark{cursor:grab}

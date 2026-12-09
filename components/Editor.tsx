@@ -78,6 +78,14 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   type Corner = { pt: Pt; src: "plot" | "wall" };
   const [marq, setMarq] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [corners, setCorners] = useState<Corner[]>([]);
+  /** Sürükle-seç ile toplu seçim (2D) */
+  type Multi = { walls: string[]; items: string[]; stairs: string[]; env: string[] };
+  const [multi, setMulti] = useState<Multi | null>(null);
+  const [boxSel, setBoxSel] = useState(false); // "Kutuyla seç" modu: oda üstünden de sürükle-seç
+  const boxRef = useRef(false);
+  boxRef.current = boxSel;
+  const multiRef = useRef<Multi | null>(null);
+  multiRef.current = multi;
   const [cornerSel, setCornerSel] = useState<number>(-1);
   const [cornerEdit, setCornerEdit] = useState<null | { c: Corner; first?: Pt; ang: string; l1: string; l2: string; hasAng: boolean; hasL2: boolean }>(null);
   const [lenEdit, setLenEdit] = useState<{ kind: "wall" | "draw"; id?: string; x: number; y: number; v: string } | null>(null);
@@ -942,6 +950,52 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     const P = (x: number, y: number) => ({ x: round3(a.x + x * co - y * si), y: round3(a.y + x * si + y * co) });
     return { pts: [P(0, 0), P(lx, 0), P(lx, ly), P(0, ly)], w: Math.abs(lx), d: Math.abs(ly) };
   }
+  /** Dikdörtgen/şekil çizerken: duvar uçlarına ve duvar çizgilerine yapış (hizala) */
+  function rectSnap(raw: Pt, th: number): Pt {
+    const d0 = dataRef.current;
+    let q = sn(raw);
+    const R = 11 / viewRef.current.s;
+    let bp: Pt | null = null, bd = R;
+    for (const w of d0.walls) for (const e of [w.a, w.b]) { const dd = dist(e, raw); if (dd < bd) { bd = dd; bp = e; } }
+    if (bp) return { x: bp.x, y: bp.y };
+    const ax = Math.abs(Math.sin(th * 2)) < 0.02; // ev ekseni dik mi
+    if (ax) {
+      let x = q.x, y = q.y, bx = R, by = R;
+      for (const w of d0.walls) {
+        for (const e of [w.a, w.b]) { if (Math.abs(raw.x - e.x) < bx) { bx = Math.abs(raw.x - e.x); x = e.x; } if (Math.abs(raw.y - e.y) < by) { by = Math.abs(raw.y - e.y); y = e.y; } }
+        const hor = Math.abs(w.a.y - w.b.y) < 0.01, ver = Math.abs(w.a.x - w.b.x) < 0.01;
+        if (hor && Math.abs(raw.y - w.a.y) < by && raw.x > Math.min(w.a.x, w.b.x) - R && raw.x < Math.max(w.a.x, w.b.x) + R) { by = Math.abs(raw.y - w.a.y); y = w.a.y; }
+        if (ver && Math.abs(raw.x - w.a.x) < bx && raw.y > Math.min(w.a.y, w.b.y) - R && raw.y < Math.max(w.a.y, w.b.y) + R) { bx = Math.abs(raw.x - w.a.x); x = w.a.x; }
+      }
+      q = { x: round3(x), y: round3(y) };
+    }
+    return q;
+  }
+  /** Yeni çokgenin kenarlarından, zaten duvar olan kısımları çıkar (üst üste ikinci duvar çizilmesin) */
+  function uncoveredSides(pts: Pt[]): { a: Pt; b: Pt }[] {
+    const out: { a: Pt; b: Pt }[] = [];
+    const walls = dataRef.current.walls;
+    pts.forEach((p0, k) => {
+      const q0 = pts[(k + 1) % pts.length];
+      const L = dist(p0, q0);
+      if (L < 0.05) return;
+      const ux = (q0.x - p0.x) / L, uy = (q0.y - p0.y) / L;
+      const cov: [number, number][] = [];
+      for (const w of walls) {
+        const dA = Math.abs((w.a.x - p0.x) * uy - (w.a.y - p0.y) * ux), dB = Math.abs((w.b.x - p0.x) * uy - (w.b.y - p0.y) * ux);
+        if (dA > 0.04 || dB > 0.04) continue; // aynı doğrultuda değil
+        const t1 = (w.a.x - p0.x) * ux + (w.a.y - p0.y) * uy, t2 = (w.b.x - p0.x) * ux + (w.b.y - p0.y) * uy;
+        const lo = Math.max(0, Math.min(t1, t2)), hi = Math.min(L, Math.max(t1, t2));
+        if (hi - lo > 0.01) cov.push([lo, hi]);
+      }
+      cov.sort((a, b) => a[0] - b[0]);
+      let cur = 0;
+      const seg = (t0: number, t1: number) => { if (t1 - t0 > 0.05) out.push({ a: { x: round3(p0.x + ux * t0), y: round3(p0.y + uy * t0) }, b: { x: round3(p0.x + ux * t1), y: round3(p0.y + uy * t1) } }); };
+      for (const [lo, hi] of cov) { if (lo > cur) seg(cur, lo); cur = Math.max(cur, hi); }
+      if (cur < L) seg(cur, L);
+    });
+    return out;
+  }
   /** Dikdörtgen aracıyla çizilen duvarlar (kesince ev dışında kalan parçaları silinir) */
   const rectNew = useRef(new Set<string>());
   function cutAll() {
@@ -985,9 +1039,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     setHover(null);
     if (!pts || pts.length < 3) { if (pts?.length) setNote("En az 3 köşe gerekli."); return; }
     const cur = dataRef.current;
-    const ids = pts.map(() => uid());
+    const sides = uncoveredSides(pts);
+    if (!sides.length) { setNote("Bu şeklin kenarları zaten duvar."); return; }
+    const ids = sides.map(() => uid());
     ids.forEach((id) => rectNew.current.add(id));
-    apply({ ...cur, walls: [...cur.walls, ...pts.map((a, k) => ({ id: ids[k], a, b: pts[(k + 1) % pts.length], t: fullRef.current.defT, color: WALL_COLOR }))] });
+    apply({ ...cur, walls: [...cur.walls, ...sides.map((sd, k) => ({ id: ids[k], a: sd.a, b: sd.b, t: fullRef.current.defT, color: WALL_COLOR }))] });
     setNote(`${pts.length} köşeli şekil eklendi. Bitince “✂️ Duvarları kes”: kesişen duvarlar bölünür, yeni odalar bulunur.`);
   }
   /** 2D görünümü eve yaklaştır ve evi düz (eksenine hizalı) göster */
@@ -1048,6 +1104,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     | { kind: "bmove"; id: string; start: Pt; pos0: number; before: FullData; moved: boolean }
     | { kind: "smove"; id: string; start: Pt; x0: number; y0: number; before: FullData; moved: boolean }
     | { kind: "marq"; sx: number; sy: number; moved: boolean; click?: () => void }
+    | { kind: "cmove"; i: number; src: "plot" | "wall"; from: Pt; before: FullData; moved: boolean; sx: number; sy: number }
     | { kind: "pinch"; d: number; s: number; cx: number; cy: number }
     | { kind: "rot"; sx: number; r0: number }
     | { kind: "rdraw"; s: Pt; th: number; moved: boolean }
@@ -1090,6 +1147,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   }
 
   function onDown(e: React.PointerEvent) {
+    if (multiRef.current) setMulti(null);
     (e.target as Element).setPointerCapture(e.pointerId);
     const p = local(e);
     ptrs.current.set(e.pointerId, p);
@@ -1195,7 +1253,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     }
 
     if (t === "rect" && e.button === 0) {
-      drag.current = { kind: "rdraw", s: sn(w), th: frameAngle({ walls: mainWalls(d) }), moved: false };
+      drag.current = { kind: "rdraw", s: rectSnap(w, frameAngle({ walls: mainWalls(d) })), th: frameAngle({ walls: mainWalls(d) }), moved: false };
       return;
     }
 
@@ -1378,6 +1436,11 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     }
 
     // ---- select ----
+    if (boxRef.current && e.button === 0) {
+      setSel(null);
+      drag.current = { kind: "marq", sx: p.x, sy: p.y, moved: false, click: () => { setCorners([]); setCornerSel(-1); } };
+      return;
+    }
     const s = selRef.current;
     if (s?.k === "wall") {
       const wl = d.walls.find((x) => x.id === s.id);
@@ -1528,6 +1591,20 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     } else if (d.kind === "marq") {
       if (Math.hypot(p.x - d.sx, p.y - d.sy) > 6) d.moved = true;
       if (d.moved) setMarq({ x0: d.sx, y0: d.sy, x1: p.x, y1: p.y });
+    } else if (d.kind === "cmove") {
+      if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) < 5) return;
+      d.moved = true;
+      const cur = dataRef.current;
+      // yakındaki başka köşelere yapış, yoksa ızgaraya
+      const R = 12 / viewRef.current.s;
+      let to = sn(wpt);
+      let bd = R;
+      [...cur.plot.points, ...cur.walls.flatMap((w) => [w.a, w.b])].forEach((c) => { if (near(c, d.from, 1e-6)) return; const dd = dist(c, wpt); if (dd < bd) { bd = dd; to = { x: c.x, y: c.y }; } });
+      if (near(to, d.from, 1e-6)) return;
+      const from = d.from;
+      setData({ ...cur, walls: moveEndpoints(cur, from, to), plot: { ...cur.plot, points: cur.plot.points.map((q) => (near(q, from, 1e-6) ? { ...to } : q)) } });
+      d.from = to;
+      setCorners((cs) => cs.map((c, k) => (k === d.i ? { ...c, pt: { ...to } } : c)));
     } else if (d.kind === "pv") {
       const cur = dataRef.current;
       const pts = cur.plot.points.map((q) => ({ ...q }));
@@ -1573,7 +1650,7 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       });
       setData({ ...cur, walls: walls2 });
     } else if (d.kind === "rdraw") {
-      const q = rectPts(d.s, sn(wpt), d.th);
+      const q = rectPts(d.s, rectSnap(wpt, d.th), d.th);
       if (!d.moved && Math.hypot(wpt.x - d.s.x, wpt.y - d.s.y) * viewRef.current.s < 6) return;
       d.moved = true;
       setGhost2({ pts: q.pts, label: `${fmt(q.w)} × ${fmt(q.d)} m`, ok: q.w >= 0.5 && q.d >= 0.5 });
@@ -1731,6 +1808,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       if (!d.moved) d.click?.();
       return;
     }
+    if (d.kind === "cmove") {
+      if (!d.moved) {
+        const now = performance.now(), lt = lastTap.current;
+        if (lt && lt.id === "cm" + d.i && now - lt.t < 450) { lastTap.current = null; openCorner(d.i); }
+        else lastTap.current = { id: "cm" + d.i, t: now };
+        return;
+      }
+      if (JSON.stringify(fullRef.current) !== JSON.stringify(d.before)) commit(d.before);
+      setNote("Köşe taşındı. Beğenmezsen Geri al.");
+      return;
+    }
     if (d.kind === "marq") {
       setMarq(null);
       if (!d.moved) { d.click?.(); return; }
@@ -1741,10 +1829,17 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       const inside = (pt: Pt) => { const sp = toScreen(pt); return sp.x >= x0 && sp.x <= x1 && sp.y >= y0 && sp.y <= y1; };
       cur.walls.forEach((w) => [w.a, w.b].forEach((pt) => { if (inside(pt) && !found.some((c) => near(c.pt, pt, 1e-6))) found.push({ pt: { ...pt }, src: "wall" }); }));
       cur.plot.points.forEach((pt) => { if (inside(pt) && !found.some((c) => near(c.pt, pt, 1e-6))) found.push({ pt: { ...pt }, src: "plot" }); });
-      setCorners(found);
+      // kutunun içinde kalan duvar / eşya / merdiven / çevre nesneleri: toplu seçim
+      const mw = cur.walls.filter((w) => inside(w.a) && inside(w.b)).map((w) => w.id);
+      const mi = simpleRef.current ? [] : cur.items.filter((it) => inside({ x: it.x, y: it.y })).map((it) => it.id);
+      const ms = cur.stairs.filter((st) => inside({ x: st.x, y: st.y })).map((st) => st.id);
+      const me = simpleRef.current ? [] : cur.env.objs.filter((o) => inside({ x: o.x, y: o.y })).map((o) => o.id);
+      const total = mw.length + mi.length + ms.length + me.length;
+      setCorners(found.length <= 10 ? found : []);
       setCornerSel(found.length === 1 ? 0 : -1);
       setSel(null);
-      setNote(found.length ? (found.length === 1 ? "Köşe seçildi. Açı ve ölçü için köşeye çift tıkla." : found.length + " köşe bulundu. Birini seç, çift tıkla.") : "Pencerede köşe yok.");
+      setMulti(total ? { walls: mw, items: mi, stairs: ms, env: me } : null);
+      setNote(total ? `${total} öğe seçildi. “🗑 Seçileni sil” ya da Delete tuşu. Köşeyi tutup sürükleyerek taşıyabilirsin.` : found.length ? (found.length === 1 ? "Köşe seçildi. Tutup sürükle: taşı. Çift tıkla: açı ve ölçü." : found.length + " köşe bulundu. Tutup sürükle: taşı. Çift tıkla: açı ve ölçü.") : "Pencerede bir şey yok.");
       return;
     }
     if (d.kind === "wmove" && !d.moved) {
@@ -1763,13 +1858,15 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
     if (d.kind === "rdraw") {
       setGhost2(null);
       if (!d.moved) return;
-      const q = rectPts(d.s, sn(toWorld(local(e).x, local(e).y)), d.th);
+      const q = rectPts(d.s, rectSnap(toWorld(local(e).x, local(e).y), d.th), d.th);
       if (q.w < 0.5 || q.d < 0.5) { setNote("Çok küçük; biraz daha büyük sürükle."); return; }
       const cur = dataRef.current;
-      const ids = q.pts.map(() => uid());
+      const sides = uncoveredSides(q.pts); // evin kendi duvarı varsa tekrar duvar eklenmez
+      if (!sides.length) { setNote("Bu dikdörtgenin dört kenarı zaten duvar."); return; }
+      const ids = sides.map(() => uid());
       ids.forEach((id) => rectNew.current.add(id));
-      apply({ ...cur, walls: [...cur.walls, ...q.pts.map((a, k) => ({ id: ids[k], a, b: q.pts[(k + 1) % 4], t: fullRef.current.defT, color: WALL_COLOR }))] });
-      setNote(`Dikdörtgen eklendi (${fmt(q.w)} × ${fmt(q.d)} m). Bitince “✂️ Duvarları kes”.`);
+      apply({ ...cur, walls: [...cur.walls, ...sides.map((sd, k) => ({ id: ids[k], a: sd.a, b: sd.b, t: fullRef.current.defT, color: WALL_COLOR }))] });
+      setNote(`Dikdörtgen eklendi (${fmt(q.w)} × ${fmt(q.d)} m)${sides.length < 4 ? ", mevcut duvarlarla çakışan kenarlar tekrar çizilmedi" : ""}. Bitince “✂️ Duvarları kes”.`);
       return;
     }
     if (d.kind === "rmove") {
@@ -1801,6 +1898,14 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
   }, [loaded]);
 
   // ---------- eylemler ----------
+  function deleteMulti() {
+    const m = multiRef.current, d = dataRef.current;
+    if (!m) return;
+    const W = new Set(m.walls), I = new Set(m.items), S = new Set(m.stairs), E = new Set(m.env);
+    apply({ ...d, walls: d.walls.filter((w) => !W.has(w.id)), openings: d.openings.filter((o) => !W.has(o.wall)), balconies: (d.balconies ?? []).filter((b) => !W.has(b.wall)), items: d.items.filter((q) => !I.has(q.id)), stairs: d.stairs.filter((q) => !S.has(q.id)), env: { ...d.env, objs: d.env.objs.filter((q) => !E.has(q.id)) } });
+    setMulti(null); setCorners([]); setCornerSel(-1);
+    setNote(`${W.size + I.size + S.size + E.size} öğe silindi. Beğenmezsen Geri al.`);
+  }
   function deleteSel() {
     const s = selRef.current;
     const d = dataRef.current;
@@ -2924,6 +3029,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && multiRef.current) {
+        deleteMulti();
       } else if ((e.key === "Delete" || e.key === "Backspace") && selRef.current) {
         deleteSel();
       } else if (toolRef.current === "poly" && polyRef.current && (e.key === "Enter" || e.key === "Escape")) {
@@ -3155,7 +3262,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
       ) : (
       <div className="tools modes groups">
         {!is3d && <button className="simpbtn" onClick={() => { setSimple(true); setGrp(null); chooseTool("select"); }} title="Sade 2D: sadece oda ve şekil">◻ Sade 2D</button>}
-        <button className={tool === "select" && !draw3 ? "on" : ""} onClick={() => { chooseTool("select"); setDraw3(null); setGrp(null); }}>Seç</button>
+        <button className={tool === "select" && !draw3 && !boxSel ? "on" : ""} onClick={() => { chooseTool("select"); setDraw3(null); setGrp(null); setBoxSel(false); }}>Seç</button>
+        {!is3d && <button className={boxSel && tool === "select" ? "on" : ""} title="Fareyi basılı tutup sürükle: kutunun içindeki duvar, eşya ve köşeler seçilir" onClick={() => { chooseTool("select"); setDraw3(null); setGrp(null); setBoxSel((v) => !v); }}>⬚ Kutuyla seç</button>}
         {GROUPS.map(([g, l, ts]) => (
           <button key={g} className={"grp" + (curGrp === g ? " on" : "") + (guideTool && ts.includes(guideTool as Tool) && curGrp !== g ? " glow" : "")} aria-expanded={curGrp === g} onClick={() => setGrp(curGrp === g ? null : g)}>
             {l} {curGrp === g ? "▴" : "▾"}
@@ -3296,7 +3404,8 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           )}
           {!is3d && tool !== "plot" && (
             <div className="draw2bar" onPointerDown={(e) => e.stopPropagation()}>
-              {simple && <button className={tool === "select" && !place2 ? "on" : ""} onClick={() => { chooseTool("select"); setPlace2(null); }}>👆 Seç / taşı</button>}
+              {simple && <button className={tool === "select" && !place2 && !boxSel ? "on" : ""} onClick={() => { chooseTool("select"); setPlace2(null); setBoxSel(false); }}>👆 Seç / taşı</button>}
+              {simple && <button className={boxSel && tool === "select" ? "on" : ""} title="Fareyi basılı tutup sürükle: kutunun içindeki duvar, eşya ve köşeler seçilir. Sonra sil ya da köşeyi tutup oynat." onClick={() => { chooseTool("select"); setPlace2(null); setBoxSel((v) => !v); }}>⬚ Kutuyla seç</button>}
               <button className={tool === "rect" ? "on" : ""} onClick={() => chooseTool(tool === "rect" ? "select" : "rect")}>▭ Dikdörtgen çiz</button>
               <button className={tool === "poly" ? "on" : ""} onClick={() => chooseTool(tool === "poly" ? "select" : "poly")}>⬠ Şekil çiz</button>
               {tool === "poly" && poly && poly.length >= 3 && <button className="primary" onClick={finishPoly}>✓ Şekli kapat</button>}
@@ -3329,8 +3438,28 @@ export default function Editor({ id, onBack }: { id: string; onBack: () => void 
           {marq && <div className="marq" style={{ left: Math.min(marq.x0, marq.x1), top: Math.min(marq.y0, marq.y1), width: Math.abs(marq.x1 - marq.x0), height: Math.abs(marq.y1 - marq.y0) }} />}
           {corners.map((c, i) => {
             const sp = toScreen(c.pt);
-            return <button key={i} className={"cmark" + (cornerSel === i ? " on" : "")} style={{ left: sp.x, top: sp.y }} aria-label="Köşe" onPointerDown={(e) => e.stopPropagation()} onClick={() => setCornerSel(i)} onDoubleClick={() => openCorner(i)} />;
+            return <button key={i} className={"cmark" + (cornerSel === i ? " on" : "")} style={{ left: sp.x, top: sp.y, touchAction: "none" }} aria-label="Köşe" onPointerDown={(e) => {
+              e.stopPropagation();
+              if (e.button !== 0) return;
+              setCornerSel(i);
+              try { cv.current?.setPointerCapture(e.pointerId); } catch { /* */ }
+              const lp = local(e);
+              drag.current = { kind: "cmove", i, src: c.src, from: { ...c.pt }, before: cloneFull(), moved: false, sx: lp.x, sy: lp.y };
+            }} />;
           })}
+          {multi && !is3d && (
+            <svg className="multisvg" width="100%" height="100%">
+              {multi.walls.map((id) => { const w = data.walls.find((q) => q.id === id); if (!w) return null; const a = toScreen(w.a), b = toScreen(w.b); return <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />; })}
+              {[...multi.items.map((id) => data.items.find((q) => q.id === id)), ...multi.stairs.map((id) => data.stairs.find((q) => q.id === id)), ...multi.env.map((id) => data.env.objs.find((q) => q.id === id))].map((o, k) => { if (!o) return null; const sp = toScreen({ x: o.x, y: o.y }); return <circle key={k} cx={sp.x} cy={sp.y} r={9} />; })}
+            </svg>
+          )}
+          {multi && !is3d && (
+            <div className="multibar" onPointerDown={(e) => e.stopPropagation()}>
+              <b>{multi.walls.length + multi.items.length + multi.stairs.length + multi.env.length} öğe seçili</b>
+              <button className="danger" onClick={deleteMulti}>🗑 Seçileni sil</button>
+              <button onClick={() => { setMulti(null); setCorners([]); setCornerSel(-1); }}>✕</button>
+            </div>
+          )}
           {cornerSel >= 0 && !cornerEdit && corners[cornerSel] && (() => { const sp = toScreen(corners[cornerSel].pt); return <button className="cedit" style={{ left: Math.min(sp.x + 14, (wrap.current?.clientWidth ?? 300) - 150), top: sp.y + 14 }} onPointerDown={(e) => e.stopPropagation()} onClick={() => openCorner(cornerSel)}>📐 Açı / ölçü</button>; })()}
           {cornerEdit && (() => {
             const sp = toScreen(cornerEdit.c.pt);
