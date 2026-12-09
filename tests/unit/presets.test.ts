@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PRESETS, buildPreset } from "../../lib/presets";
 
-test("10 hazır tasarım (1 numara hariç, o ortadaki hol planı): 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
-  assert.equal(PRESETS.length, 10);
-  for (const p of PRESETS.slice(1)) {
+test("10 hazır tasarım (1 ve 11 numara hariç: özel planlar): 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
+  assert.equal(PRESETS.length, 11);
+  for (const p of PRESETS.slice(1, 10)) {
     const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
     assert.deepEqual(warnings, [], `${p.name}: ${warnings.join(" | ")}`);
     assert.equal(full.floors.length, 2, p.name);
@@ -107,4 +107,16 @@ test("123: 122'nin planı + girişin üstünde dışarı uzanan, direkli balkon 
   const ew = g0.walls.find((q) => q.id === ent.wall)!;
   const ex = ew.a.x + ((ew.b.x - ew.a.x) / Math.hypot(ew.b.x - ew.a.x, ew.b.y - ew.a.y)) * ent.pos;
   assert.ok(Math.abs(ex - cx) < 0.6, "giriş kapısı balkonun altında");
+});
+
+test("Tasarım 11: 2 kat, salon-mutfak şeridi, 6x4 yatak, 4,5x4,5 misafir, ebeveyn+çocuk üstte, uyarısız", () => {
+  const p = PRESETS[10];
+  assert.equal(p.name, "Tasarım 11");
+  const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
+  assert.deepEqual(warnings, []);
+  assert.equal(full.floors.length, 2);
+  const names = (i: number) => full.floors[i].rooms.map((r) => r.name);
+  for (const n of ["Yatak odası", "Misafir odası", "Banyo", "WC", "Salon ve mutfak"]) assert.ok(names(0).includes(n), `zemin: ${n}`);
+  for (const n of ["Ebeveyn yatak odası", "Çocuk odası", "Banyo", "WC"]) assert.ok(names(1).includes(n), `üst: ${n}`);
+  assert.ok(full.floors[0].stairs.length >= 1);
 });

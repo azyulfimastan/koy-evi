@@ -127,7 +127,7 @@ const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
 };
 /** Seçilen 10 dış tasarım (eski numaralar, sıfırdan): 123, 88, 38, 25, 69, 5, 112, 119, 24, 31 */
 const KEEP = [122, 87, 37, 24, 68, 4, 111, 118, 23, 30];
-export const PRESET_COUNT = KEEP.length;
+export const PRESET_COUNT = KEEP.length + 1;
 
 function makePreset(i: number): PresetDef {
   if (i === 121) return make122();
@@ -372,6 +372,56 @@ function make122(): PresetDef {
   };
 }
 
+/* 11: örnek tasarım — 15,3 × 10,6 m, iki kat. Doğuda 4,5 × 10 salon-mutfak şeridi (üstü çatılı teras); batıda zeminde 6×4 yatak odası,
+   4,5×4,5 misafir odası, giriş + hol + U merdiven, banyo ve WC; üst katta 5,5×5,5 ebeveyn, 4,5×4,5 çocuk odası, hol, banyo, WC, balkon. */
+function plan11(fi: number): LayoutCell[] {
+  const hol = (x0: number, y0: number, x1: number, y1: number, name: string, hub = false): LayoutCell => ({ x0, y0, x1, y1, type: "hol", name, open: "hol", hub: hub || undefined });
+  const c = (x0: number, y0: number, x1: number, y1: number, type: LayoutCell["type"], name: string): LayoutCell => ({ x0, y0, x1, y1, type, name });
+  if (fi === 0) {
+    return [
+      c(0, 0, 6.25, 4.25, "yatak", "Yatak odası"),
+      c(6.25, 0, 8.5, 2.7, "banyo", "Banyo"),
+      c(8.5, 0, 10.5, 1.8, "wc", "WC"),
+      hol(8.5, 1.8, 10.5, 2.7, "Hol (kol)"), hol(6.25, 2.7, 10.5, 4.25, "Hol (kol)"), hol(0, 4.25, 10.5, 5.85, "Hol", true),
+      c(5.75, 5.85, 10.5, 10.6, "yatak", "Misafir odası"),
+      hol(0, 5.85, 2.8, 8.6, "Merdiven"), hol(2.8, 5.85, 5.75, 8.6, "Giriş holü"), hol(0, 8.6, 5.75, 10.6, "Giriş"),
+      c(10.5, 0, 15.3, 10.6, "salonmutfak", "Salon ve mutfak"),
+    ];
+  }
+  return [
+    c(0, 0, 5.75, 5.85, "yatak", "Ebeveyn yatak odası"),
+    c(5.75, 0, 10.5, 4.75, "cocuk", "Çocuk odası"),
+    hol(5.75, 4.75, 10.5, 6.35, "Üst hol", true),
+    hol(0, 5.85, 2.8, 8.6, "Sahanlık"), hol(2.8, 5.85, 5.75, 8.6, "Kat holü"), hol(0, 8.6, 5.75, 10.6, "Kat holü"),
+    c(5.75, 6.35, 8.1, 8.85, "banyo", "Banyo"),
+    c(8.1, 6.35, 10.5, 8.0, "wc", "WC"),
+    c(8.1, 8.0, 10.5, 10.6, "sundurma", "Balkon"),
+    c(5.75, 8.85, 8.1, 10.6, "sundurma", "Balkon"),
+    c(10.5, 0, 15.3, 10.6, "sundurma", "Teras"),
+  ];
+}
+function make11(): PresetDef {
+  const base = wizardSpec();
+  const spec: WSpec = {
+    ...base,
+    plotW: 30, plotD: 40, autoSize: false, houseW: 15.3, houseD: 10.6, floors: 2, corridor: false, innerStair: true, apartments: false,
+    roof: "shed", pitch: 10, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: false,
+    shape: "rect", wings: [], rooms: [[], []], balconies: [],
+    layout: [plan11(0), plan11(1)], layoutStair: { x: 1.4, y: 7.2, rot: 0, mirror: false },
+  };
+  return {
+    id: 11,
+    name: "Tasarım 11",
+    combo: "4,5x10 + 6x4 + 4,5x4,5 + 5,5x5,5",
+    desc: "Salon-mutfak 4,5x10 · zeminde 6x4 yatak + 4,5x4,5 misafir · üstte 5,5x5,5 ebeveyn + 4,5x4,5 çocuk · çatılı teras",
+    rooms: [{ name: "Ebeveyn", w: 5.5, d: 5.5 }, { name: "Yatak odası", w: 6, d: 4 }, { name: "Çocuk / misafir", w: 4.5, d: 4.5 }],
+    ext: "Tek eğimli çatı, salon üstü çatılı teras · sade giriş",
+    spec,
+    sty: { porch: "none", pfull: false, proof: "shed", pcols: 0, pdeco: false, look: LOOKS[1] },
+    garden: "agac",
+  };
+}
+
 /** 123: 122'nin planı; girişin üstünden üst kattan çıkan, evden dışarı uzanan ve zemine direkle inen ahşap korkuluklu balkon (girişe sundurma görevi görür) */
 function make123(): PresetDef {
   const p = make122();
@@ -392,7 +442,7 @@ function make123(): PresetDef {
   };
 }
 
-export const PRESETS: PresetDef[] = KEEP.map((old, n) => ({ ...makePreset(old), id: n + 1, name: `Tasarım ${n + 1}` }));
+export const PRESETS: PresetDef[] = [...KEEP.map((old, n) => ({ ...makePreset(old), id: n + 1, name: `Tasarım ${n + 1}` })), make11()];
 
 /** bahçe: evin etrafına ağaç, çalı ve lamba */
 function addGarden(full: FullData, kind: GardenKind) {

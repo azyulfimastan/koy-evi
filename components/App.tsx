@@ -9,7 +9,7 @@ import { installLocalFallback } from "@/lib/localApi";
 
 installLocalFallback(); // alt bileşenlerin ilk isteğinden önce kurulur
 
-export const VERSION = "v4.17";
+export const VERSION = "v4.18";
 
 export default function App() {
   const [auth, setAuth] = useState<null | boolean>(null);
