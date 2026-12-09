@@ -8,6 +8,7 @@ import { terrainFn } from "@/lib/terrain";
 import { buildHouse, disposeTree, fadeOccluders, floorBases, roomAtPoint, setNight, setSecPlane, type V3 } from "@/lib/scene3d";
 import dynamic from "next/dynamic";
 import type { PhotoCam } from "@/lib/photo";
+import { buildTour, type Tour } from "@/lib/tour3d";
 import { applyLookSun, disposeLook, renderLook, resizeLook, setLookClip, setupLook, type Look } from "@/lib/look";
 
 const Photo = dynamic(() => import("./Photo"), { ssr: false });
@@ -50,7 +51,7 @@ type Api = {
 
 export type View3DCmd = { preset: Preset; n: number; /** plan noktasına yakından bak (odaya gir) */ focus?: { x: number; y: number; h: number; r: number } };
 
-export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3, name, walk, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; /** seçili odayı tutup sürükleme (açıkken) */ roomDrag?: { floor: number; id: string } | null; onRoomMove?: (floor: number, id: string, dx: number, dy: number, phase: "start" | "move" | "end") => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** kamera yeniden kadrajı bu anahtar değişince olur (çizim modu değişince olmaz) */ camKey?: string; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
+export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, drawPrev, onDraw, onMenu, onOpMove, full, fi, v3: v3in, name, walk: walkIn, pan, sel, onPick, onExit, onWallH, onItemMove, onHouseDrag, onFly, onHouseMenu, hmOn, secPos = 0, secFlip = false, cmd }: { onFly?: () => void; /** seçili odayı tutup sürükleme (açıkken) */ roomDrag?: { floor: number; id: string } | null; onRoomMove?: (floor: number, id: string, dx: number, dy: number, phase: "start" | "move" | "end") => void; onHouseMenu?: () => void; hmOn?: boolean; full: FullData; fi: number; v3: V3; name: string; walk: Walk; pan: boolean; sel: Pick3 | null; onPick: (p: Pick3 | null) => void; onExit: () => void; onWallH?: (floor: number, id: string, h: number, phase: "start" | "move") => void; onItemMove?: (floor: number, id: string, x: number, y: number, phase: "start" | "move" | "end") => void; /** evi tutup sürükle: sol tuş/tek parmak = taşı (dx,dy metre), Shift/sağ tuş = döndür (dx,dy ekran pikseli) */ onHouseDrag?: (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => void; secPos?: number; secFlip?: boolean; cmd?: View3DCmd; /** kamera yeniden kadrajı bu anahtar değişince olur (çizim modu değişince olmaz) */ camKey?: string; /** duvar ölçü etiketlerini göster (seçili kat) */ dims?: boolean; /** 3D çizim modu: zemine tıklayarak duvar/oda */ drawOn?: boolean; drawPrev?: { x: number; y: number }[] | null; onDraw?: (x: number, y: number, phase: "move" | "click" | "end") => void; /** sağ tık (kısa): menü aç */ onMenu?: (p: Pick3 | null, pt: { x: number; y: number; h: number } | null, floor: number, cx: number, cy: number) => void; /** kapı/pencereyi duvar boyunca kaydır */ onOpMove?: (floor: number, id: string, pos: number, phase: "start" | "move" | "end") => void }) {
   const host = useRef<HTMLDivElement>(null);
   const compass = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -59,6 +60,13 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
   fullRef.current = full;
   const onHouseDragRef = useRef(onHouseDrag);
   onHouseDragRef.current = onHouseDrag;
+  /* ---------- 3D tur: girişten başlayıp tüm odaları otomatik gezer ---------- */
+  const [tourWalk, setTourWalk] = useState<Walk>(null);
+  const tourRef = useRef<Tour | null>(null);
+  const tourTxt = useRef<HTMLSpanElement>(null);
+  const walk: Walk = walkIn ?? tourWalk;
+  const touring = !walkIn && !!tourWalk;
+  const v3 = useMemo<V3>(() => (touring ? { ...v3in, floors: "all", sec: "none", cut: false } : v3in), [v3in, touring]);
   const walkRef = useRef(walk);
   walkRef.current = walk;
   const onPickRef = useRef(onPick);
@@ -1149,6 +1157,48 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
     a.render();
   }, [walk]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* tur animasyonu: kamera yol boyunca süzülür, süre dolunca ev dışı görünüme döner */
+  useEffect(() => {
+    const tour = tourRef.current;
+    const a = api.current;
+    if (!touring || !tour || !a) return;
+    const bases = floorBases(fullRef.current);
+    let id = 0;
+    let t0 = 0;
+    let done = 0;
+    motionRef.current?.start();
+    const step = (now: number) => {
+      if (!t0) t0 = now;
+      const t = (now - t0) / 1000;
+      const q = tour.sample(Math.min(t, tour.dur));
+      const w = ws.current;
+      w.x = q.x; w.z = q.y; w.y = q.z; w.yaw = q.yaw; w.pitch = q.pitch; w.fov = 70;
+      a.camera.position.set(q.x, q.z, q.y);
+      a.camera.rotation.set(q.pitch, q.yaw, 0);
+      const fl = fullRef.current.floors[q.floor];
+      a.lamp.position.set(q.x, (bases[q.floor] ?? 0) + (fl?.height ?? 2.8) - 0.4, q.y);
+      adaptRef.current?.(now);
+      a.render();
+      if (tourTxt.current) tourTxt.current.textContent = `${Math.min(tour.dur, Math.ceil(t))}/${Math.round(tour.dur)} sn · ${q.floor + 1}. kat`;
+      if (t >= tour.dur) {
+        if (!done) done = now;
+        if (now - done > 1200) { setTourWalk(null); return; }
+      }
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => { cancelAnimationFrame(id); motionRef.current?.end(); };
+  }, [touring]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function startTour() {
+    const f = fullRef.current;
+    const t = buildTour(f, floorBases(f));
+    if (!t) { alert("Tur için önce oda ve kapı ekleyin."); return; }
+    tourRef.current = t;
+    const q = t.sample(0);
+    setTourWalk({ x: q.x, y: q.y, floor: q.floor, yaw: q.yaw });
+  }
+
   function go(p: Preset) {
     const a = api.current;
     if (!a?.root || walkRef.current) return;
@@ -1199,7 +1249,12 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
     <div className="v3" ref={host}>
       <div className="dim3" ref={dimBox} />
       <div className="v3bar">
-        {walk ? (
+        {touring ? (
+          <>
+            <button className="exit" onClick={() => setTourWalk(null)}>⏹ Turu bitir</button>
+            <span className="tourtxt" ref={tourTxt}>🎬 Tur başlıyor…</span>
+          </>
+        ) : walk ? (
           <>
             <button className="exit" onClick={onExit}>⬅ Uçuşu bitir</button>
             <button onClick={snapshot}>📷<span className="lg"> Resim indir</span></button>
@@ -1215,11 +1270,12 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
             {onHouseMenu && <button className={"hmbtn" + (hmOn ? " on" : "")} onClick={onHouseMenu}>🏠<span className="lg"> Evin yerini değiştir</span><span className="sm"> Taşı</span></button>}
             <button onClick={snapshot}>📷<span className="lg"> Resim indir</span></button>
             <button className="ph" onClick={openPhoto}>📸<span className="lg"> Gerçekçi fotoğraf</span><span className="sm"> Foto</span></button>
+            <button className="tur3d" onClick={startTour}>🚶<span className="lg"> 3D tur</span><span className="sm"> Tur</span></button>
           </>
         )}
-        <button className={"hq" + (hq ? " on" : "")} onClick={() => setHq((v) => !v)} title="Gerçekçi gölgelendirme (yavaş cihazda kapat)">
+        {!touring && <button className={"hq" + (hq ? " on" : "")} onClick={() => setHq((v) => !v)} title="Gerçekçi gölgelendirme (yavaş cihazda kapat)">
           {hq ? <>✨<span className="lg"> Yüksek kalite</span></> : <>⚡<span className="lg"> Hızlı</span></>}
-        </button>
+        </button>}
       </div>
       {photo && <Photo full={full} fi={fi} cam={photo.cam} inside={photo.inside} aspect={photo.aspect} name={name} onClose={() => setPhoto(null)} />}
       <div
@@ -1259,7 +1315,7 @@ export default function View3D({ roomDrag, onRoomMove, camKey, dims, drawOn, dra
           <span>K</span>
         </div>
       </div>
-      {walk && (
+      {walk && !touring && (
         <>
           <div className="pad padl">
             <button className="up" {...hold("f")} aria-label="İleri">▲</button>
