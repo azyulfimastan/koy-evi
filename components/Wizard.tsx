@@ -27,7 +27,7 @@ import { addPorch } from "@/lib/quickHouse";
 import { addAwning } from "@/lib/awning";
 import { buildPreset, type PresetDef } from "@/lib/presets";
 import { getWho } from "@/lib/who";
-import { SITE0, SITE_COLORS, applySite, type SiteSpec } from "@/lib/siteComplete";
+import { SITE0, SITE_COLORS, applySite, moveHouse, rewalkPath, type SiteSpec } from "@/lib/siteComplete";
 import { FENCES, GATE_KINDS } from "@/lib/land";
 import { GARAGE_LABEL, GARAGE_ROOFS, isCustomGarage, isGarage, isHobi, type GarageKind, type GarageRoof } from "@/lib/outb";
 
@@ -162,6 +162,14 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   const res = useMemo(() => generate(ds), [ds]);
   const upd = (p: Partial<WSpec>) => setS((x) => ({ ...x, ...p }));
   const nudge = (dx: number, dy: number) => setS((x) => ({ ...x, hx: Math.round(((x.hx ?? 0) + dx) * 10) / 10, hy: Math.round(((x.hy ?? 0) + dy) * 10) / 10 }));
+  /** "Yapıların yerini değiştir": hangi yapı taşınıyor (null = menü kapalı) */
+  const [moveWhat, setMoveWhat] = useState<null | "ev" | "garage" | "hobi">(null);
+  const [moveMenu, setMoveMenu] = useState(false);
+  const moveSite = (k: "garage" | "hobi", dx: number, dy: number, dr = 0) => setSty((v) => {
+    const cur = v.site[k], pl = placedRef.current[k];
+    const x = (cur.x ?? pl?.x ?? 0) + dx, y = (cur.y ?? pl?.y ?? 0) + dy;
+    return { ...v, site: { ...v.site, touched: true, [k]: { ...cur, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, rot: (((cur.rot ?? 0) + dr) % 360 + 360) % 360 } } };
+  });
   const hbase = useRef({ hx: 0, hy: 0, hrot: 0 });
   const onHouseDrag = (kind: "move" | "rot", dx: number, dy: number, phase: "start" | "move" | "end") => {
     if (phase === "start") { hbase.current = { hx: sRef.current.hx ?? 0, hy: sRef.current.hy ?? 0, hrot: sRef.current.hrot ?? 0 }; return; }
@@ -176,6 +184,8 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
   /** sihirbaz evi + görünüm seçimleri */
   const fullV0 = useMemo(() => {
     let base0 = locked ? { ...locked, roof: { ...locked.roof, kind: s.roof, pitch: s.pitch } } : res.full;
+    // hazır / kilitli planda ev taşındıysa ya da döndüyse: ev gelir, giriş yolu da yeni kapıya uzanır
+    if (locked && (s.hx || s.hy || s.hrot)) { base0 = JSON.parse(JSON.stringify(base0)) as FullData; moveHouse(base0, s.hx ?? 0, s.hy ?? 0, s.hrot ?? 0); rewalkPath(base0, newId); }
     // kilitli (hazır / serbest düzenlenmiş) planda da gerçekçi eşyalama: boş odalar doldurulur
     if (locked && s.furnish) base0 = { ...base0, floors: base0.floors.map((fl) => { const r = furnishFloor(fl, newId); return { ...fl, rooms: dressRooms(fl.rooms), items: [...fl.items, ...r.items] }; }) };
     if (!sty.on) return base0;
@@ -209,11 +219,12 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
       if (sty.cafe) addAwning(f, sty.cafeOpen);
       return f;
     } catch { return base0; }
-  }, [res.full, sty, locked, s.roof, s.pitch]);
+  }, [res.full, sty, locked, s.roof, s.pitch, s.furnish, s.hx, s.hy, s.hrot]);
   /** çit, garaj, hobi yeri (6. adım): dokunulduysa evin arsasına uygulanır */
+  const placedRef = useRef<{ garage?: { x: number; y: number }; hobi?: { x: number; y: number } }>({});
   const fullV = useMemo(() => {
     if (!sty.site.touched) return fullV0;
-    try { const f = JSON.parse(JSON.stringify(fullV0)) as FullData; applySite(f, sty.site, newId, !!s.rupca); return f; } catch { return fullV0; }
+    try { const f = JSON.parse(JSON.stringify(fullV0)) as FullData; const r = applySite(f, sty.site, newId, !!s.rupca); placedRef.current = r.placed ?? {}; return f; } catch { return fullV0; }
   }, [fullV0, sty.site, s.rupca]);
   const fi = Math.min(fl, res.full.floors.length - 1);
   /** serbest düzenleme: o anki plan dondurulur, aynı ekranda elle değiştirilir */
@@ -353,16 +364,31 @@ export default function Wizard({ onClose, onCreated, initName, embed }: { onClos
             {!ed ? <button className="wz2d" onClick={() => { if (locked) { we.resume(locked); setLocked(null); } else if (draft && draft.key === specKey) we.resume(draft.ed); else we.start(fullV); setMode("2d"); }} title="Bu planı burada elle düzenle: odaya tıkla ölçü yaz, sürükle taşı, kendi şeklini çiz">✏️ Serbest düzenle</button> : <span className="wz2don">✏️ Serbest düzenleme</span>}
             <span className="wzdim">{(() => { const hb = ed ? houseBox(ed.floors[fi]) : null; return hb ? `${f2(hb.W)} × ${f2(hb.D)} m` : `${res.houseW.toFixed(1).replace(".", ",")} × ${res.houseD.toFixed(1).replace(".", ",")} m`; })()}</span>
           </div>
-          {!ed && mode === "3d" && <div className="hmove" role="group" aria-label="Evi taşı ve döndür">
-            <span className="hmt">🏠 Evi taşı:</span>
-            <button onClick={() => nudge(-1, 0)} aria-label="Sola">◀</button>
-            <button onClick={() => nudge(0, -1)} aria-label="Yukarı (kuzey)">▲</button>
-            <button onClick={() => nudge(0, 1)} aria-label="Aşağı (güney)">▼</button>
-            <button onClick={() => nudge(1, 0)} aria-label="Sağa">▶</button>
-            <button onClick={() => upd({ hrot: Math.round((((s.hrot ?? 0) - 5) % 360) * 10) / 10 })} aria-label="Sola döndür">⟲</button>
-            <button onClick={() => upd({ hrot: Math.round((((s.hrot ?? 0) + 5) % 360) * 10) / 10 })} aria-label="Sağa döndür">⟳</button>
-            <button onClick={() => upd({ hx: 0, hy: 0, hrot: 0 })} disabled={!s.hx && !s.hy && !s.hrot}>Sıfırla</button>
-            {mode === "3d" && <span className="hmt2">3D'de evi tutup sürükle · Shift veya sağ tuş: döndür</span>}
+          {!ed && mode === "3d" && <div className="hmove" role="group" aria-label="Yapıların yerini değiştir">
+            <button className={"hmbtn" + (moveMenu ? " on" : "")} onClick={() => { setMoveMenu((m) => !m); if (!moveMenu && !moveWhat) setMoveWhat("ev"); }}>📍 Yapıların yerini değiştir</button>
+            {moveMenu && <>
+              <span className="hmsep" />
+              <button className={moveWhat === "ev" ? "on" : ""} onClick={() => setMoveWhat("ev")}>🏠 Ev</button>
+              <button className={moveWhat === "garage" ? "on" : ""} disabled={!sty.site.garage.on} onClick={() => setMoveWhat("garage")} title={sty.site.garage.on ? "" : "Önce 6. adımda garajı ekle"}>🚗 Garaj</button>
+              <button className={moveWhat === "hobi" ? "on" : ""} disabled={!sty.site.hobi.on} onClick={() => setMoveWhat("hobi")} title={sty.site.hobi.on ? "" : "Önce 6. adımda hobi yerini ekle"}>🛠 Hobi yeri</button>
+              <span className="hmsep" />
+              {(() => {
+                const w = moveWhat === "garage" && !sty.site.garage.on ? "ev" : moveWhat === "hobi" && !sty.site.hobi.on ? "ev" : (moveWhat ?? "ev");
+                const mv = (dx: number, dy: number) => (w === "ev" ? nudge(dx, dy) : moveSite(w, dx * 0.5, dy * 0.5));
+                const rt = (d: number) => (w === "ev" ? upd({ hrot: Math.round((((s.hrot ?? 0) + d) % 360) * 10) / 10 }) : moveSite(w, 0, 0, d * 3));
+                const reset = () => (w === "ev" ? upd({ hx: 0, hy: 0, hrot: 0 }) : setSty((v) => ({ ...v, site: { ...v.site, [w]: { ...v.site[w], x: undefined, y: undefined, rot: 0 } } })));
+                return <>
+                  <button onClick={() => mv(-1, 0)} aria-label="Sola">◀</button>
+                  <button onClick={() => mv(0, -1)} aria-label="Yukarı (kuzey)">▲</button>
+                  <button onClick={() => mv(0, 1)} aria-label="Aşağı (güney)">▼</button>
+                  <button onClick={() => mv(1, 0)} aria-label="Sağa">▶</button>
+                  <button onClick={() => rt(-5)} aria-label="Sola döndür">⟲</button>
+                  <button onClick={() => rt(5)} aria-label="Sağa döndür">⟳</button>
+                  <button onClick={reset}>Sıfırla</button>
+                  <span className="hmt2">{w === "ev" ? "3D'de evi tutup da sürükleyebilirsin · Shift veya sağ tuş: döndür" : "Ok her basışta 50 cm kaydırır, döndürme 15°; haritadan sürüklemek de olur (6. adım)"}</span>
+                </>;
+              })()}
+            </>}
           </div>}
           {mode === "3d" && (
             <div className="wzv3bar" role="group" aria-label="3D görünüm">

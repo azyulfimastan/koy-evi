@@ -46,3 +46,38 @@ test("arsa yapıları: elle konum, özel garaj, çitsiz, tekrar uygulama kopya �
   applySite(f, { ...site, garage: { ...site.garage, on: false }, hobi: { ...site.hobi, on: false } }, id, false);
   assert.equal(f.env.objs.filter((o) => isGarage(o) || isCustomGarage(o) || isHobi(o)).length, 0, "kapatınca kalkar");
 });
+
+test("garaj ve hobi yeri döndürülebilir ve taşınabilir; yerleştirilen konum bildirilir", async () => {
+  const { buildPreset, PRESETS } = await import("../../lib/presets");
+  const { SITE0, applySite } = await import("../../lib/siteComplete");
+  const { full } = buildPreset(PRESETS[0], { rupca: false, w: 30, d: 40 });
+  let n = 0; const id = () => "r" + n++;
+  const site = { ...SITE0, touched: true, garage: { ...SITE0.garage, on: true, x: 8, y: 30, rot: 90 }, hobi: { ...SITE0.hobi, on: true, x: 20, y: 6, rot: 180 } };
+  const f = JSON.parse(JSON.stringify(full));
+  const r = applySite(f, site, id, false);
+  assert.deepEqual(r.placed?.garage, { x: 8, y: 30 });
+  assert.deepEqual(r.placed?.hobi, { x: 20, y: 6 });
+  const gar = f.env.objs.find((o: { name: string; kind: string }) => o.kind === "building" && /^Garaj/.test(o.name));
+  const hob = f.env.objs.find((o: { name: string }) => o.name.startsWith("Hobi yeri"));
+  assert.equal(gar.rot, 90);
+  assert.equal(hob.rot, 180);
+});
+
+test("ev taşınınca/dönünce giriş yolu yeni ev kapısına uzanır", async () => {
+  const { buildPreset, PRESETS } = await import("../../lib/presets");
+  const { moveHouse, rewalkPath } = await import("../../lib/siteComplete");
+  const { entranceDoor } = await import("../../lib/solar");
+  const { full } = buildPreset(PRESETS[120], { rupca: false, w: 30, d: 40 });
+  const walk = (f: typeof full) => f.env.objs.filter((o) => o.name === "Kaldırım taşı · Yürüme yolu");
+  assert.ok(walk(full).length > 0, "başlangıçta yol var");
+  for (const [hx, hy, hr] of [[0, 0, 0], [4, -3, 0], [0, 0, 30], [-3, 2, 90]] as const) {
+    const f = JSON.parse(JSON.stringify(full)) as typeof full;
+    moveHouse(f, hx, hy, hr);
+    let n = 0; rewalkPath(f, () => "x" + n++);
+    const d = entranceDoor(f)!;
+    const w = walk(f);
+    assert.ok(w.length > 0);
+    const near = Math.min(...w.flatMap((o) => { const a = (o.rot * Math.PI) / 180, h = o.w / 2; return [-h, h].map((t) => Math.hypot(o.x + Math.cos(a) * t - d.x, o.y + Math.sin(a) * t - d.y)); }));
+    assert.ok(near < 2.2, `yol kapıya ulaşmalı (${hx},${hy},${hr}) uzaklık ${near.toFixed(2)}`);
+  }
+});

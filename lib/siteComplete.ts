@@ -99,8 +99,8 @@ export type SiteSpec = {
   touched: boolean;
   fence: FenceKey | "yok";
   gate: GateKey | "yok";
-  garage: { on: boolean; kind: GarageKind | "ozel"; roof: GarageRoof; color: string; cars: boolean; w: number; d: number; h: number; x?: number; y?: number };
-  hobi: { on: boolean; roof: GarageRoof; color: string; w: number; d: number; x?: number; y?: number };
+  garage: { on: boolean; kind: GarageKind | "ozel"; roof: GarageRoof; color: string; cars: boolean; w: number; d: number; h: number; x?: number; y?: number; rot?: number };
+  hobi: { on: boolean; roof: GarageRoof; color: string; w: number; d: number; x?: number; y?: number; rot?: number };
 };
 export const SITE0: SiteSpec = {
   touched: false, fence: "lama", gate: "surgulu",
@@ -110,7 +110,8 @@ export const SITE0: SiteSpec = {
 /** "same" = evin dış sıva rengi; yoksa seçilen renk */
 export const SITE_COLORS: [string, string][] = [["same", "Ev ile aynı"], ["#efe6d2", "Krem"], ["#d4d0c8", "Açık gri"], ["#b9c7a8", "Fıstık yeşili"], ["#d3b896", "Toprak"], ["#a9bccb", "Gri mavi"], ["#6e6a64", "Antrasit"]];
 
-export function applySite(full: FullData, site: SiteSpec, newId: () => string, rupca: boolean): { warnings: string[] } {
+export type Placed = { garage?: { x: number; y: number }; hobi?: { x: number; y: number } };
+export function applySite(full: FullData, site: SiteSpec, newId: () => string, rupca: boolean): { warnings: string[]; placed?: Placed } {
   const warnings: string[] = [];
   const pl = full.plot.points;
   const pts = full.floors.flatMap((f) => f.walls.flatMap((w) => [w.a, w.b]));
@@ -147,7 +148,9 @@ export function applySite(full: FullData, site: SiteSpec, newId: () => string, r
     ped = { x: px, y: maxY };
   }
   if (g.on && g.x !== undefined && g.y !== undefined) { gx = g.x; gy = g.y; if (!rupca) veh = { x: gx, y: maxY }; }
-  const garR: R = { x0: gx - gs.w / 2, x1: gx + gs.w / 2, y0: gy - gs.d / 2, y1: gy + gs.d / 2 };
+  const quarter = Math.abs((g.rot ?? 0) % 180) === 90;
+  const gW = quarter ? gs.d : gs.w, gD = quarter ? gs.w : gs.d;
+  const garR: R = { x0: gx - gW / 2, x1: gx + gW / 2, y0: gy - gD / 2, y1: gy + gD / 2 };
 
   const gates: GatePt[] = [];
   if (site.gate !== "yok" && site.fence !== "yok") {
@@ -156,15 +159,17 @@ export function applySite(full: FullData, site: SiteSpec, newId: () => string, r
   }
   if (g.on) {
     const color = col(g.color);
-    if (g.kind === "ozel") full.env.objs.push({ ...customGarageObj(gx, gy, 0, g.w, g.d, g.h, g.roof, newId()), color });
-    else full.env.objs.push(...garageObjs(g.kind, gx, gy, g.cars, newId, { roof: g.roof, color }));
-    const p1 = { x: gx, y: gy + gs.d / 2 + 0.3 };
+    if (g.kind === "ozel") full.env.objs.push({ ...customGarageObj(gx, gy, g.rot ?? 0, g.w, g.d, g.h, g.roof, newId()), color });
+    else full.env.objs.push(...garageObjs(g.kind, gx, gy, g.cars, newId, { roof: g.roof, color, rot: g.rot }));
+    const gr = ((g.rot ?? 0) * Math.PI) / 180, door = gs.d / 2 + 0.3; // garaj kapısı döndükçe yol da döner
+    const p1 = { x: gx - Math.sin(gr) * door, y: gy + Math.cos(gr) * door };
     const L = Math.hypot(p1.x - veh.x, p1.y - veh.y);
     if (L > 1) full.env.objs.push({ id: newId(), kind: "ground", name: "Asfalt · Araç girişi", x: (veh.x + p1.x) / 2, y: (veh.y + p1.y) / 2, rot: (Math.atan2(p1.y - veh.y, p1.x - veh.x) * 180) / Math.PI, w: L + 1.6, d: 3.4, h: 0.03, color: "#4a4d52" });
     const clear = grow(garR, 2.2);
     full.env.objs = full.env.objs.filter((o) => !((o.kind === "tree" || o.kind === "pine" || o.kind === "bush") && o.x > clear.x0 && o.x < clear.x1 && o.y > clear.y0 && o.y < clear.y1));
   }
   const h = site.hobi;
+  let placedH: { x: number; y: number } | undefined;
   if (h.on) {
     let at: { x: number; y: number } | null = h.x !== undefined && h.y !== undefined ? { x: h.x, y: h.y } : null;
     if (!at) {
@@ -182,7 +187,8 @@ export function applySite(full: FullData, site: SiteSpec, newId: () => string, r
       }
       if (best) at = best; else { warnings.push("Hobi yeri için boş yer bulunamadı; haritada yerini sen seç."); at = { x: (hb.x0 + hb.x1) / 2, y: hb.y0 - h.d }; }
     }
-    full.env.objs.push(hobiObj(at.x, at.y, newId(), { roof: h.roof, color: col(h.color), w: h.w, d: h.d }));
+    placedH = at;
+    full.env.objs.push(hobiObj(at.x, at.y, newId(), { roof: h.roof, color: col(h.color), w: h.w, d: h.d, rot: h.rot }));
   }
   // yaya kapısı + yürüme yolu, sonra çit (kapı boşluklu)
   if (site.fence !== "yok") {
@@ -190,5 +196,32 @@ export function applySite(full: FullData, site: SiteSpec, newId: () => string, r
     gates.push({ ...ped, w: 1.4 });
     full.env.objs.push(...perimeterFence(pl, site.fence, newId, gates));
   }
-  return { warnings };
+  return { warnings, placed: { garage: g.on ? { x: gx, y: gy } : undefined, hobi: placedH } };
+}
+
+/** evi (tüm katlar) merkezi etrafında hrot° döndür, sonra (hx,hy) kadar taşı; duvara bağlı kapı/pencere/balkon/sundurma kendiliğinden gelir */
+export function moveHouse(full: FullData, hx: number, hy: number, hrot: number) {
+  if (!hx && !hy && !hrot) return;
+  const pts = full.floors.flatMap((f) => f.walls.flatMap((w) => [w.a, w.b]));
+  if (!pts.length) return;
+  const cx = (Math.min(...pts.map((q) => q.x)) + Math.max(...pts.map((q) => q.x))) / 2;
+  const cy = (Math.min(...pts.map((q) => q.y)) + Math.max(...pts.map((q) => q.y))) / 2;
+  const a = (hrot * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const T = (q: Pt): Pt => ({ x: cx + hx + cs * (q.x - cx) - sn * (q.y - cy), y: cy + hy + sn * (q.x - cx) + cs * (q.y - cy) });
+  const rr = (r: number) => (((r + hrot) % 360) + 360) % 360;
+  for (const fl of full.floors) {
+    for (const w of fl.walls) { w.a = T(w.a); w.b = T(w.b); }
+    for (const r of fl.rooms) r.seed = T(r.seed);
+    for (const st of fl.stairs) { const q = T(st); st.x = q.x; st.y = q.y; st.rot = rr(st.rot); }
+    for (const it of fl.items) { const q = T(it); it.x = q.x; it.y = q.y; it.rot = rr(it.rot); }
+    for (const c of fl.cols ?? []) { const q = T(c); c.x = q.x; c.y = q.y; }
+  }
+}
+
+/** ev taşındı/döndü: arsa yaya kapısından yeni ev girişine kaldırım taşı yolunu yeniden çiz (kapının kendisi yerinde kalır) */
+export function rewalkPath(full: FullData, newId: () => string) {
+  const gate = full.env.objs.find((o) => o.kind === "fence" && o.name.startsWith(GATE_PREFIX) && o.name.includes(YAYA));
+  if (!gate) return;
+  full.env.objs = full.env.objs.filter((o) => o.name !== "Kaldırım taşı · Yürüme yolu");
+  full.env.objs.push(...siteEntrance(full, newId, { gate: { x: gate.x, y: gate.y }, rot: gate.rot, w: gate.w, name: gate.name, onlyPath: true }));
 }

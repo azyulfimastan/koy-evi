@@ -68,11 +68,11 @@ export function steelEntrance(full: FullData) {
 }
 
 /** Arsa girişi: batı yoldan kapı (çit boşluğu), araç yolu garaja, yürüme yolu ev giriş kapısına */
-export function siteEntrance(full: FullData, newId: () => string, opt: { gate: { x: number; y: number }; garage?: { x: number; y: number; d: number }; rot?: number; w?: number; name?: string }): EnvObj[] {
+export function siteEntrance(full: FullData, newId: () => string, opt: { gate: { x: number; y: number }; garage?: { x: number; y: number; d: number }; rot?: number; w?: number; name?: string; /** true: kapı eklenmez, yalnız yürüme yolu çizilir */ onlyPath?: boolean }): EnvObj[] {
   const out: EnvObj[] = [];
   const g = opt.gate;
   const rot = opt.rot ?? 52.6; // sınır çizgisinin yönü (E→D kenarı)
-  out.push({ id: newId(), kind: "fence", name: opt.name ?? "Arsa giriş kapısı", x: g.x, y: g.y, rot, w: opt.w ?? 3.6, d: 0.25, h: 1.6, color: "#6b4a2b" });
+  if (!opt.onlyPath) out.push({ id: newId(), kind: "fence", name: opt.name ?? "Arsa giriş kapısı", x: g.x, y: g.y, rot, w: opt.w ?? 3.6, d: 0.25, h: 1.6, color: "#6b4a2b" });
   if (opt.garage) {
     const gx = opt.garage.x, gy = opt.garage.y + opt.garage.d / 2 + 1.8;
     out.push({ id: newId(), kind: "ground", name: "Asfalt · Araç girişi", x: (gx + g.x - 1.5) / 2, y: (gy + g.y) / 2, rot: (Math.atan2(gy - g.y, gx - g.x) * 180) / Math.PI, w: Math.hypot(gx - g.x, gy - g.y) + 3, d: 3.2, h: 0.04, color: "#4f5054" });
