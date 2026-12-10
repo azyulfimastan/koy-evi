@@ -1,4 +1,4 @@
-import { addCornerWindow } from "./cornerwin";
+import { addCornerWindow, addSalonLongWindow, salonCornerPoint } from "./cornerwin";
 import { completeSite } from "./siteComplete";
 import { generate, newId, wizardSpec, type LayoutCell, type RoomType, type WBalcony, type WRoom, type WSpec, type WWing } from "./wizard";
 import { filletCorner } from "./fillet";
@@ -11,7 +11,9 @@ export type PresetSty = { look?: string; rail?: "glass" | "concglass" | "hbar" |
 export type PresetDef = {
   id: number;
   /** köşe cam: kat, köşe noktası, iki duvardaki uzunluk, denizlik, yükseklik */
-  cornerWin?: { floor: number; corner: "NE" | "SE" | "SW" | "NW"; size: [number, number]; sill: number; h: number }[];
+  cornerWin?: { floor: number; corner: "salon" | "NE" | "SE" | "SW" | "NW"; size: [number, number]; sill: number; h: number }[];
+  /** salonun ön duvarında boydan boya cam (kat) */
+  longWin?: { floor: number; sill: number; h: number }[];
   name: string;
   /** kart altı kısa açıklama */
   desc: string;
@@ -130,7 +132,7 @@ const BAYS: Record<number, { kind: "rect" | "oval"; ext: number }> = {
 };
 /** Seçilen 10 dış tasarım (eski numaralar, sıfırdan): 123, 88, 38, 25, 69, 5, 112, 119, 24, 31 */
 const KEEP = [122, 87, 37, 24, 68, 4, 111, 118, 23, 30];
-export const PRESET_COUNT = KEEP.length + 1;
+export const PRESET_COUNT = KEEP.length + 1 + 9;
 
 function makePreset(i: number): PresetDef {
   if (i === 121) return make122();
@@ -234,6 +236,8 @@ type NSpec = {
   shape: string;
   /** bitmiş ev: çit, kapılar, garaj, hobi yeri */
   complete?: boolean;
+  /** yeni modern tasarımlar: köşe cam (salon köşesi), salonda boydan boya cam, korkuluk, çatı eğimi, bahçe, not */
+  cw?: [number, number]; lw?: boolean; rail?: PresetSty["rail"]; pitch?: number; garden?: GardenKind; note?: string; apt?: boolean;
 };
 const A = (n: number) => String(r1(n)).replace(".", ",");
 const NEW: NSpec[] = [
@@ -264,7 +268,9 @@ const NEW: NSpec[] = [
 ];
 
 function makeNew(n: number): PresetDef {
-  const sp = NEW[n];
+  return buildNew(NEW[n], 101 + n, n < 10);
+}
+function buildNew(sp: NSpec, id: number, twoFlats: boolean): PresetDef {
   const g: Geom = { ...G0, ...sp.g };
   const { W, D } = g;
   const roofDef = ROOFS[sp.roof];
@@ -305,7 +311,7 @@ function makeNew(n: number): PresetDef {
   const spec: WSpec = {
     ...base,
     plotW: 30, plotD: 40, autoSize: false, houseW: W, houseD: D, floors: 2, corridor: false, innerStair: true,
-    roof: roofDef.k, pitch: roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: false,
+    roof: roofDef.k, pitch: sp.pitch ?? roofDef.pitch, plinth: 0.45, entrySide: "S", entryStair: true, upperExt: false, furnish: false,
     shape: "rect", wings, rooms, balconies,
     layout: [cells(0), cells(1)], layoutStair: stair, layoutEntryX: entryX, apartments: true,
   };
@@ -316,18 +322,20 @@ function makeNew(n: number): PresetDef {
   const a0 = Math.round(area0 * 10) / 10, a1 = Math.round(area1 * 10) / 10;
   const same = Math.abs(a0 - a1) < 0.05;
   return {
-    id: 101 + n,
-    name: `Tasarım ${101 + n}`,
+    id,
+    name: `Tasarım ${id}`,
     combo: `${A(W)} × ${A(D)} m`,
     desc: `${same ? `Her kat ${A(a0)} m²` : `Alt ${A(a0)} · üst ${A(a1)} m²`} · Salon ${A(W - g.LW)}x${A(g.SAL)} · ${info.map((r) => `${A(r.w)}x${A(r.d)}`).join(" · ")}`,
     rooms: info,
-    ext: `${n < 10 ? "2 daire, " : ""}${sp.shape} · ${ext.name} · ${roofDef.name}`,
+    ext: `${twoFlats ? "2 daire, " : ""}${sp.shape} · ${ext.name} · ${roofDef.name}${sp.note ? " · " + sp.note : ""}`,
     complete: sp.complete,
     bay,
     spec,
-    sty: { ...ext.sty, look: LOOKS[sp.look] },
-    garden: ext.garden,
+    sty: { ...ext.sty, look: LOOKS[sp.look], ...(sp.rail ? { rail: sp.rail } : {}) },
+    garden: sp.garden ?? ext.garden,
     area: { a0, a1 },
+    ...(sp.cw ? { cornerWin: [{ floor: 0, corner: "salon" as const, size: sp.cw, sill: 0.45, h: 1.95 }] } : {}),
+    ...(sp.lw ? { longWin: [{ floor: 0, sill: 0.3, h: 2.1 }] } : {}),
   };
 }
 
@@ -446,7 +454,53 @@ function make123(): PresetDef {
   };
 }
 
-export const PRESETS: PresetDef[] = [...KEEP.map((old, n) => ({ ...makePreset(old), id: n + 1, name: `Tasarım ${n + 1}` })), make11()];
+
+/* ---- 12-20: yeni modern tasarımlar (iki daire, her kat ~120-140 m²; tercihleriniz: krem sıva + koyu ahşap üst kat, antrasit geniş saçaklı çatı,
+   taş kaide, cam/beton korkuluklu balkonlar, köşe ve boydan boya cam, ayrı banyo + WC + ebeveyn banyosu, dört yöne kırma çatı) ---- */
+const KG: NSpec["g"] = { W: 12.8, D: 8.7, SAL: 3.7, COL: 2.8, BAN: 1.7, STRIP: 1.2, ENS: 2.0 };
+const NEW2: NSpec[] = [
+  { g: KG, w: [3.3, 3.3, 3.4], mirror: false, ext: 3, roof: 0, look: 0, bal: 1, wings: [{ side: "S", align: 0.2, w: 3.4, d: 3, r: ["kisbahcesi", "calisma"] }], cw: [2.4, 2.4], rail: "concglass", garden: "klasik", shape: "L planlı, öne çıkan kış bahçesi", note: "salon köşe camı" },
+  { g: { W: 13.4, D: 9, SAL: 3.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: true, ext: 7, roof: 5, look: 1, bal: 2, wings: [{ side: "S", align: 0.1, w: 3.6, d: 1.2, r: ["calisma", "calisma"], up: true }], lw: true, rail: "glass", garden: "agac", shape: "Üst kat öne konsollu, düz çatı", note: "salonda boydan boya cam" },
+  { g: KG, w: [3.3, 3.3, 3.4], mirror: false, ext: 10, roof: 0, pitch: 22, look: 1, bal: 0, wings: [{ side: "S", align: 0.27, w: 4, d: 2.4, r: ["kisbahcesi", "calisma"] }], cw: [2.4, 2.4], rail: "concglass", garden: "genis", shape: "T planlı, taş kaideli, modern", note: "salon köşe camı" },
+  { g: { W: 14, D: 8.6, SAL: 3.8, STRIP: 1.2, ENS: 2.0 }, w: [3.4, 3.4, 4.0], mirror: true, ext: 1, roof: 4, pitch: 8, look: 2, bal: 1, lw: true, rail: "hbar", garden: "cay", shape: "Koyu modern, alçak tek eğimli çatı", note: "salonda boydan boya cam" },
+  { g: { W: 13.2, D: 8.8, SAL: 3.8, COL: 3.0, BAN: 1.9, STRIP: 1.2, ENS: 2.0 }, w: [3.3, 3.3, 3.6], mirror: true, ext: 7, roof: 2, look: 0, bal: 2, bay: { kind: "oval", d: 3.2, y0: 0.3 }, cw: [2.2, 2.2], rail: "glass", garden: "klasik", shape: "Oval çıkmalı yatak odası", note: "salon köşe camı" },
+  { g: KG, w: [3.3, 3.3, 3.4], mirror: false, ext: 11, roof: 0, pitch: 25, look: 1, bal: 1, wings: [{ side: "S", align: 0.04, w: 2.4, d: 2.2, r: ["calisma", "calisma"] }, { side: "S", align: 0.54, w: 2.4, d: 2.2, r: ["kisbahcesi", "calisma"] }], rail: "wood", garden: "agac", shape: "U planlı, iki ön çıkıntı" },
+  { g: KG, w: [3.3, 3.3, 3.4], mirror: true, ext: 0, roof: 1, pitch: 28, look: 2, bal: 0, wings: [{ side: "C", align: 0.05, w: 3, d: 3.4, r: ["calisma", "calisma"] }], cw: [2.4, 2.4], rail: "concglass", garden: "klasik", shape: "Yan çıkıntılı, beşik çatı", note: "salon köşe camı" },
+  { g: KG, w: [3.3, 3.3, 3.4], mirror: false, ext: 6, roof: 0, pitch: 25, look: 0, bal: 1, wings: [{ side: "S", align: 0.2, w: 3, d: 3, r: ["caybahcesi", "calisma"] }, { side: "M", align: 0.38, w: 2.2, d: 2, r: ["calisma", "calisma"], up: true }], cw: [2.6, 2.6], rail: "concglass", garden: "genis", shape: "Çay bahçeli, yanda konsol", note: "salon köşe camı" },
+  { g: { W: 15, D: 8, SAL: 3.6, STRIP: 1.2, ENS: 1.9 }, w: [3.5, 3.5, 4.8], mirror: false, ext: 2, roof: 0, pitch: 20, look: 1, bal: 1, lw: true, rail: "hbar", garden: "agac", shape: "Uzun cepheli modern", note: "salonda boydan boya cam" },
+];
+
+/** 1-10: küçük revizeler (çatı, cephe, korkuluk, köşe / boydan boya cam, bahçe) */
+type Rev = { roof?: { k: WSpec["roof"]; pitch: number }; look?: string; rail?: PresetSty["rail"]; garden?: GardenKind; cw?: [number, number]; lw?: boolean; note: string };
+const REVS: Rev[] = [
+  { look: "ustahsap", rail: "concglass", garden: "klasik", cw: [2.4, 2.4], note: "revize: krem + koyu ahşap cephe, köşe cam, beton-cam balkon" },
+  { look: "modern", rail: "glass", cw: [2.6, 2.6], note: "revize: modern cephe, cam korkuluk, köşe cam" },
+  { roof: { k: "hip", pitch: 25 }, look: "modern", rail: "hbar", note: "revize: dört yöne kırma çatı, yatay çubuk korkuluk" },
+  { roof: { k: "hip", pitch: 28 }, look: "ustahsap", rail: "concglass", lw: true, note: "revize: kırma çatı, salonda boydan boya cam" },
+  { look: "modern", rail: "wood", cw: [2.4, 2.4], note: "revize: modern cephe, ahşap lamel korkuluk, köşe cam" },
+  { look: "ustahsap", rail: "glass", garden: "klasik", cw: [2.4, 2.4], note: "revize: krem + koyu ahşap, cam korkuluk, köşe cam" },
+  { roof: { k: "halfhip", pitch: 28 }, look: "modern", rail: "concglass", cw: [2.2, 2.2], note: "revize: yarım kırma çatı, köşe cam" },
+  { roof: { k: "shed", pitch: 8 }, look: "koyu", rail: "hbar", garden: "cay", note: "revize: koyu cephe, alçak tek eğimli çatı, yatay çubuk korkuluk" },
+  { roof: { k: "hip", pitch: 25 }, look: "ustahsap", rail: "glass", cw: [2.4, 2.4], note: "revize: kırma çatı, krem + koyu ahşap, köşe cam" },
+  { roof: { k: "hip", pitch: 28 }, look: "modern", rail: "wood", garden: "agac", lw: true, note: "revize: kırma çatı, modern cephe, boydan boya cam" },
+];
+function revise(p: PresetDef, r: Rev): PresetDef {
+  return {
+    ...p,
+    ext: p.ext + " · " + r.note,
+    spec: r.roof ? { ...p.spec, roof: r.roof.k, pitch: r.roof.pitch } : p.spec,
+    sty: { ...p.sty, ...(r.look ? { look: r.look } : {}), ...(r.rail ? { rail: r.rail } : {}) },
+    garden: r.garden ?? p.garden,
+    ...(r.cw ? { cornerWin: [{ floor: 0, corner: "salon" as const, size: r.cw, sill: 0.45, h: 1.95 }] } : {}),
+    ...(r.lw ? { longWin: [{ floor: 0, sill: 0.3, h: 2.1 }] } : {}),
+  };
+}
+
+export const PRESETS: PresetDef[] = [
+  ...KEEP.map((old, n) => revise({ ...makePreset(old), id: n + 1, name: `Tasarım ${n + 1}` }, REVS[n])),
+  make11(),
+  ...NEW2.map((sp, i) => buildNew(sp, 12 + i, true)),
+];
 
 /** bahçe: evin etrafına ağaç, çalı ve lamba */
 function addGarden(full: FullData, kind: GardenKind) {
@@ -514,11 +568,17 @@ export function buildPreset(p: PresetDef, plot: { rupca: true; tri: boolean } | 
   if (p.cornerWin) {
     for (const c of p.cornerWin) {
       const fl = r.full.floors[c.floor];
+      if (c.corner === "salon") {
+        const pt = salonCornerPoint(fl);
+        if (pt) addCornerWindow(fl, pt, c.size, { sill: c.sill, h: c.h }, newId);
+        continue;
+      }
       const xs = fl.walls.flatMap((w) => [w.a.x, w.b.x]), ys = fl.walls.flatMap((w) => [w.a.y, w.b.y]);
       const x = c.corner.includes("E") ? Math.max(...xs) : Math.min(...xs), y = c.corner.includes("S") ? Math.max(...ys) : Math.min(...ys);
       addCornerWindow(fl, { x, y }, c.size, { sill: c.sill, h: c.h }, newId);
     }
   }
+  if (p.longWin) for (const c of p.longWin) addSalonLongWindow(r.full.floors[c.floor], { sill: c.sill, h: c.h }, newId);
   addGarden(r.full, p.garden);
   const warnings = [...r.warnings];
   if (p.complete) warnings.push(...completeSite(r.full, newId, plot.rupca).warnings);

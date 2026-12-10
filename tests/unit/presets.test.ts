@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PRESETS, buildPreset } from "../../lib/presets";
 
-test("10 hazır tasarım (1 ve 11 numara hariç: özel planlar): 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
-  assert.equal(PRESETS.length, 11);
-  for (const p of PRESETS.slice(1, 10)) {
+test("20 hazır tasarım (1 ve 11 numara hariç: özel planlar): 2 kat, salon + 3 oda, ayrı banyo/WC, ebeveyn banyosu, 2 balkon, uyarısız", () => {
+  assert.equal(PRESETS.length, 20);
+  for (const p of PRESETS.filter((q) => q.id !== 1 && q.id !== 11)) {
     const { full, warnings } = buildPreset(p, { rupca: false, w: 30, d: 40 });
     assert.deepEqual(warnings, [], `${p.name}: ${warnings.join(" | ")}`);
     assert.equal(full.floors.length, 2, p.name);
