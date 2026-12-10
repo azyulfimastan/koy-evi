@@ -3661,6 +3661,11 @@ export default function Editor({ id, onBack, onWizard }: { id: string; onBack: (
                     </div>
                   );
                 })()}
+                {!walk && <div className="furnrow3">
+                      <button onClick={furnish3} title="Bu kattaki boş odalara hazır eşya yerleştir">🛋 Bu katı eşyala</button>
+                      <button onClick={furnishAll3} title="Bütün katlardaki boş odalara hazır eşya yerleştir">🏠 Tüm evi eşyala</button>
+                      <button onClick={() => setShop3(true)} title="Eşyaları oda oda gerçek ürün ve fiyatla gör">🛒 Eşyaları görüntüle</button>
+                    </div>}
                 {(() => {
                   const fl = full.floors[fi];
                   const closed = fl?.rooms ?? [];
